@@ -1,0 +1,59 @@
+'use client';
+
+import type { CourierOption } from '@/lib/functions/callable';
+import { formatRupiah } from '@/lib/format';
+
+export function CourierSelector({
+  couriers,
+  loading,
+  selected,
+  onSelect,
+  onCheck,
+  canCheck,
+}: {
+  couriers: CourierOption[];
+  loading: boolean;
+  selected: CourierOption | null;
+  onSelect: (c: CourierOption) => void;
+  onCheck: () => void;
+  canCheck: boolean;
+}) {
+  if (couriers.length === 0) {
+    return (
+      <button
+        onClick={onCheck}
+        disabled={!canCheck || loading}
+        className="w-full rounded-md border border-neutral-300 py-2.5 text-sm font-medium text-neutral-700 disabled:opacity-40"
+      >
+        {loading ? 'Mengecek ongkir...' : 'Cek Ongkir'}
+      </button>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {couriers.map((c) => (
+        <label
+          key={`${c.courier_code}-${c.courier_service_code}`}
+          className={`flex cursor-pointer items-center justify-between rounded-md border p-2.5 text-sm ${
+            selected?.courier_code === c.courier_code && selected?.courier_service_code === c.courier_service_code
+              ? 'border-neutral-900'
+              : 'border-neutral-200'
+          }`}
+        >
+          <span>
+            <input
+              type="radio"
+              name="courier"
+              className="mr-2"
+              checked={selected?.courier_code === c.courier_code && selected?.courier_service_code === c.courier_service_code}
+              onChange={() => onSelect(c)}
+            />
+            {c.courier_name} · {c.courier_service_name} ({c.duration})
+          </span>
+          <span className="font-medium">{formatRupiah(c.price)}</span>
+        </label>
+      ))}
+    </div>
+  );
+}

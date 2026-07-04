@@ -1,0 +1,66 @@
+import { notFound } from 'next/navigation';
+import { getActiveProducts, getProductById } from '@/lib/data/products';
+import { StickyBuyBar } from '@/components/customer/StickyBuyBar';
+import { ProductGallery } from '@/components/customer/ProductGallery';
+import { ShopInfoBlock } from '@/components/customer/ShopInfoBlock';
+import { RelatedProducts } from '@/components/customer/RelatedProducts';
+import { ReviewSummary } from '@/components/customer/ReviewSummary';
+import { ReviewList } from '@/components/customer/ReviewList';
+import { WishlistButton } from '@/components/customer/WishlistButton';
+import { Badge } from '@/components/ui/Badge';
+import { StarRating } from '@/components/ui/StarRating';
+import { formatRupiah, formatSoldCount, formatDiscountPercent } from '@/lib/format';
+
+export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const product = await getProductById(id);
+
+  if (!product || !product.isActive) notFound();
+
+  const allProducts = await getActiveProducts();
+  const related = allProducts.filter((p) => p.id !== product.id && p.category === product.category).slice(0, 4);
+  const discount = product.compareAtPrice ? formatDiscountPercent(product.compareAtPrice, product.price) : null;
+
+  return (
+    <div className="pb-24">
+      <ProductGallery images={product.images} name={product.name} />
+
+      <div className="space-y-2 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-baseline gap-2">
+            <p className="text-xl font-bold text-neutral-900">{formatRupiah(product.price)}</p>
+            {product.compareAtPrice && product.compareAtPrice > product.price && (
+              <p className="text-sm text-neutral-400 line-through">{formatRupiah(product.compareAtPrice)}</p>
+            )}
+            {discount !== null && <Badge variant="urgent">-{discount}%</Badge>}
+          </div>
+          <WishlistButton productId={product.id} className="text-neutral-400" />
+        </div>
+        <h1 className="text-base text-neutral-900">{product.name}</h1>
+        <div className="flex items-center gap-2 text-xs text-neutral-500">
+          <StarRating value={product.ratingAvg} count={product.ratingCount} />
+          <span>{formatSoldCount(product.soldCount)}</span>
+          <span>·</span>
+          <span>{product.category}</span>
+        </div>
+      </div>
+
+      <ShopInfoBlock />
+
+      <div className="space-y-2 p-4">
+        <h2 className="text-sm font-semibold text-neutral-900">Deskripsi</h2>
+        <p className="whitespace-pre-line text-sm text-neutral-700">{product.description}</p>
+        <p className="text-xs text-neutral-400">Berat: {product.weight_grams}g</p>
+      </div>
+
+      <div className="border-t border-neutral-200">
+        <ReviewSummary product={product} />
+        <ReviewList productId={product.id} />
+      </div>
+
+      <RelatedProducts products={related} />
+
+      <StickyBuyBar product={product} />
+    </div>
+  );
+}

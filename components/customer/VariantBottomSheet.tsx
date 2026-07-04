@@ -1,0 +1,151 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Drawer } from 'vaul';
+import type { Product } from '@/lib/types/product';
+import { availableStock } from '@/lib/types/product';
+import { useCart } from '@/lib/data/cart';
+
+export function VariantBottomSheet({
+  product,
+  open,
+  mode,
+  onOpenChange,
+}: {
+  product: Product;
+  open: boolean;
+  mode: 'cart' | 'buy';
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const { addItem } = useCart();
+  const [size, setSize] = useState<string | null>(null);
+  const [color, setColor] = useState<string | null>(null);
+  const [qty, setQty] = useState(1);
+  const [adding, setAdding] = useState(false);
+
+  const sizes = useMemo(() => Array.from(new Set(product.variants.map((v) => v.size))), [product.variants]);
+  const colors = useMemo(() => Array.from(new Set(product.variants.map((v) => v.color))), [product.variants]);
+
+  const selectedVariant = useMemo(
+    () => product.variants.find((v) => v.size === size && v.color === color) ?? null,
+    [product.variants, size, color]
+  );
+
+  const stockFor = (s: string, c: string) => {
+    const v = product.variants.find((variant) => variant.size === s && variant.color === c);
+    return v ? availableStock(v) : 0;
+  };
+
+  const canConfirm = selectedVariant !== null && availableStock(selectedVariant) >= qty;
+
+  async function handleConfirm() {
+    if (!selectedVariant) return;
+
+    if (mode === 'buy') {
+      onOpenChange(false);
+      const params = new URLSearchParams({
+        productId: product.id,
+        sku: selectedVariant.sku,
+        qty: String(qty),
+      });
+      router.push(`/checkout?${params.toString()}`);
+      return;
+    }
+
+    setAdding(true);
+    await addItem({
+      productId: product.id,
+      sku: selectedVariant.sku,
+      name: product.name,
+      image: product.images[0] ?? '',
+      price: product.price,
+      size: selectedVariant.size,
+      color: selectedVariant.color,
+      quantity: qty,
+    });
+    setAdding(false);
+    onOpenChange(false);
+  }
+
+  return (
+    <Drawer.Root open={open} onOpenChange={onOpenChange}>
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Drawer.Content className="fixed bottom-0 left-0 right-0 z-50 mx-auto flex max-h-[85vh] w-full max-w-3xl flex-col rounded-t-2xl bg-white p-4">
+          <Drawer.Title className="mb-3 text-sm font-semibold text-neutral-900">
+            Pilih Varian — {product.name}
+          </Drawer.Title>
+
+          <div className="flex-1 overflow-y-auto">
+            <p className="mb-1 text-xs font-medium text-neutral-500">Warna</p>
+            <div className="mb-4 flex flex-wrap gap-2">
+              {colors.map((c) => (
+                <button
+                  key={c}
+                  onClick={() => setColor(c)}
+                  className={`rounded-full border px-3 py-1.5 text-sm ${
+                    color === c ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300 text-neutral-700'
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+
+            <p className="mb-1 text-xs font-medium text-neutral-500">Ukuran</p>
+            <div className="mb-4 flex flex-wrap gap-2">
+              {sizes.map((s) => {
+                const disabled = color !== null && stockFor(s, color) <= 0;
+                return (
+                  <button
+                    key={s}
+                    disabled={disabled}
+                    onClick={() => setSize(s)}
+                    className={`rounded-md border px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${
+                      size === s ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300 text-neutral-700'
+                    }`}
+                  >
+                    {s}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-xs font-medium text-neutral-500">Jumlah</p>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setQty((q) => Math.max(1, q - 1))}
+                  className="h-7 w-7 rounded-full border border-neutral-300 text-neutral-700"
+                >
+                  −
+                </button>
+                <span className="w-6 text-center text-sm">{qty}</span>
+                <button
+                  onClick={() => setQty((q) => (selectedVariant ? Math.min(availableStock(selectedVariant), q + 1) : q + 1))}
+                  className="h-7 w-7 rounded-full border border-neutral-300 text-neutral-700"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            {selectedVariant && (
+              <p className="text-xs text-neutral-500">Stok tersedia: {availableStock(selectedVariant)}</p>
+            )}
+          </div>
+
+          <button
+            onClick={handleConfirm}
+            disabled={!canConfirm || adding}
+            className="mt-4 w-full rounded-md bg-neutral-900 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {mode === 'cart' ? (adding ? 'Menambahkan...' : 'Masukkan Keranjang') : 'Beli Sekarang'}
+          </button>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}

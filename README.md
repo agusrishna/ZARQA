@@ -1,0 +1,90 @@
+# ZARQA Fashion — E-Commerce Scaffold
+
+Full-stack fashion e-commerce app: Next.js (customer storefront + Seller
+Center) on Firebase (Firestore, Auth, Storage, Cloud Functions for Firebase
+in Python), Midtrans (payment) and Biteship (shipping) — both mocked until
+real sandbox API keys are added.
+
+Architecture, data model, and security-rule rationale are in
+[`docs/architecture.md`](docs/architecture.md) (mirrors the implementation plan this
+was built from).
+
+## Prerequisites
+
+- Node.js 20+
+- Python 3.12 specifically (`py -3.12` on Windows) — Cloud Functions for
+  Firebase does not yet support newer Python runtimes. Verify with `py -0p`.
+- Firebase CLI (`npm i -g firebase-tools`)
+
+## First-time setup
+
+```bash
+npm install
+
+cd functions
+py -3.12 -m venv venv
+venv\Scripts\pip install -r requirements-dev.txt   # Windows
+cd ..
+```
+
+Copy the env templates and fill in real values only if you have them —
+everything works out of the box in mock/emulator mode:
+
+```bash
+cp .env.local.example .env.local              # already pre-filled for this project
+cp functions/.env.local.example functions/.env.local
+```
+
+## Running locally (emulators — never touches the real Firebase project)
+
+```bash
+npm run dev:all       # Next.js dev server + full Firebase Emulator Suite
+npm run seed          # seeds 3 role accounts + 10 sample products (run once, emulators must be up)
+```
+
+- App: http://localhost:3000
+- Seller Center: http://localhost:3000/seller/dashboard
+- Emulator UI (Firestore/Auth/Functions inspector): http://localhost:4000
+
+Seed accounts (password `password123` for all):
+
+| Email | Role |
+|---|---|
+| customer@zarqa.test | customer |
+| gudang@zarqa.test | warehouse_manager |
+| owner@zarqa.test | owner |
+
+## Verifying the security rules
+
+```bash
+npm run test:rules    # emulators must already be running
+```
+
+## Adding real Midtrans / Biteship keys
+
+Set `MIDTRANS_SERVER_KEY` / `BITESHIP_API_KEY` in `functions/.env.local` (local)
+or via `firebase functions:secrets:set` (deployed). The adapters in
+`functions/adapters/` automatically switch from mock to real API calls once a
+key is present — no other code changes needed.
+
+## Bootstrapping the first Owner account (real project only)
+
+`set_user_role` requires an existing owner to call it, so the very first
+owner has no one to promote them. Run once, directly with Admin SDK
+credentials for the target project:
+
+```bash
+python scripts/bootstrap_owner.py owner@yourdomain.com
+```
+
+It refuses to run if an owner already exists — every promotion after the
+first goes through the `/seller/users` page instead.
+
+## Deploying
+
+```bash
+firebase deploy --only firestore:rules,firestore:indexes,storage,functions
+```
+
+The Next.js app deploys via Firebase App Hosting (connect the repo in the
+Firebase console, or `firebase apphosting:backends:create`).

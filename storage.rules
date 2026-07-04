@@ -1,0 +1,26 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return request.auth.token.get('role', null);
+    }
+
+    function isStaff() {
+      return isSignedIn() && (role() == 'owner' || role() == 'warehouse_manager');
+    }
+
+    // Product images/video — public read (storefront), staff-only upload.
+    match /products/{productId}/{fileName} {
+      allow read: if true;
+      allow write: if isStaff()
+                   && request.resource.size < 10 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*|video/.*');
+    }
+  }
+}

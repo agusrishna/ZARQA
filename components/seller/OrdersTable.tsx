@@ -1,0 +1,74 @@
+import Link from 'next/link';
+import type { Order } from '@/lib/types/order';
+
+function formatRupiah(amount: number): string {
+  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
+}
+
+export function OrdersTable({
+  orders,
+  selected,
+  onToggle,
+  onToggleAll,
+}: {
+  orders: Order[];
+  selected: Set<string>;
+  onToggle: (id: string) => void;
+  onToggleAll: () => void;
+}) {
+  const allSelected = orders.length > 0 && orders.every((o) => selected.has(o.id));
+
+  return (
+    <div className="overflow-x-auto rounded-lg border border-neutral-200">
+      <table className="w-full text-sm">
+        <thead className="bg-neutral-50 text-left text-xs text-neutral-500">
+          <tr>
+            <th className="w-10 p-3">
+              <input type="checkbox" checked={allSelected} onChange={onToggleAll} />
+            </th>
+            <th className="p-3">No. Pesanan</th>
+            <th className="p-3">Pelanggan</th>
+            <th className="p-3">Total</th>
+            <th className="p-3">Pembayaran</th>
+            <th className="p-3">Pengiriman</th>
+          </tr>
+        </thead>
+        <tbody>
+          {orders.map((order) => (
+            <tr key={order.id} className="border-t border-neutral-100">
+              <td className="p-3">
+                <input
+                  type="checkbox"
+                  checked={selected.has(order.id)}
+                  onChange={() => onToggle(order.id)}
+                  disabled={order.payment.status !== 'paid'}
+                />
+              </td>
+              <td className="p-3">
+                <Link href={`/seller/orders/${order.id}`} className="font-mono text-xs underline">
+                  {order.id}
+                </Link>
+              </td>
+              <td className="p-3">{order.shipping.customer_name}</td>
+              <td className="p-3">{formatRupiah(order.financials.total)}</td>
+              <td className="p-3">{order.payment.status}</td>
+              <td className="p-3">
+                {order.shipping.status}
+                {order.shipping.waybill_number && (
+                  <span className="ml-1 font-mono text-xs text-neutral-500">({order.shipping.waybill_number})</span>
+                )}
+              </td>
+            </tr>
+          ))}
+          {orders.length === 0 && (
+            <tr>
+              <td colSpan={6} className="p-6 text-center text-neutral-400">
+                Belum ada pesanan.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}

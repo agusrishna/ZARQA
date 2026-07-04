@@ -1,0 +1,37 @@
+export interface ProductVariant {
+  sku: string;
+  size: string;
+  color: string;
+  stock: number;
+  reserved: number;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  category: string;
+  price: number;
+  compareAtPrice?: number;
+  weight_grams: number;
+  variants: ProductVariant[];
+  images: string[];
+  videoUrl?: string;
+  isActive: boolean;
+  soldCount: number;
+  ratingAvg?: number;
+  ratingCount?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ProductCosts {
+  base_hpp: number;
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export function availableStock(variant: ProductVariant): number {
+  return variant.stock - variant.reserved;
+}

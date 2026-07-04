@@ -1,0 +1,42 @@
+import 'server-only';
+
+import { adminDb } from '@/lib/firebase/admin';
+import type { Product } from '@/lib/types/product';
+
+function toProduct(id: string, data: FirebaseFirestore.DocumentData): Product {
+  return {
+    id,
+    name: data.name,
+    slug: data.slug,
+    description: data.description,
+    category: data.category,
+    price: data.price,
+    compareAtPrice: data.compareAtPrice ?? undefined,
+    weight_grams: data.weight_grams,
+    variants: data.variants ?? [],
+    images: data.images ?? [],
+    videoUrl: data.videoUrl,
+    isActive: data.isActive,
+    soldCount: data.soldCount ?? 0,
+    ratingAvg: data.ratingAvg ?? undefined,
+    ratingCount: data.ratingCount ?? undefined,
+    createdAt: data.createdAt?.toMillis?.() ?? 0,
+    updatedAt: data.updatedAt?.toMillis?.() ?? 0,
+  };
+}
+
+export async function getActiveProducts(): Promise<Product[]> {
+  const snap = await adminDb
+    .collection('products')
+    .where('isActive', '==', true)
+    .orderBy('createdAt', 'desc')
+    .get();
+
+  return snap.docs.map((d) => toProduct(d.id, d.data()));
+}
+
+export async function getProductById(id: string): Promise<Product | null> {
+  const snap = await adminDb.collection('products').doc(id).get();
+  if (!snap.exists) return null;
+  return toProduct(snap.id, snap.data()!);
+}

@@ -1,0 +1,128 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return request.auth.token.get('role', null);
+    }
+
+    function isOwner() {
+      return isSignedIn() && role() == 'owner';
+    }
+
+    function isWarehouse() {
+      return isSignedIn() && role() == 'warehouse_manager';
+    }
+
+    function isStaff() {
+      return isOwner() || isWarehouse();
+    }
+
+    // Profile documents. `role` mirrors the JWT custom claim for display only —
+    // it can never be set/changed by a direct client write, only by the
+    // set_user_role Cloud Function (Admin SDK, bypasses these rules).
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isStaff());
+
+      allow create: if isSignedIn() && request.auth.uid == uid
+                    && !('role' in request.resource.data);
+
+      allow update: if isSignedIn() && request.auth.uid == uid
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['displayName', 'phone', 'addresses', 'updatedAt']);
+
+      allow delete: if false;
+
+      // Heart-toggle set — doc id is the productId, so membership checks
+      // and toggles are single-document reads/writes, no query needed.
+      match /wishlist/{productId} {
+        allow read, write: if isSignedIn() && request.auth.uid == uid;
+      }
+    }
+
+    // Public catalog. Cost price lives in the costs/ subcollection below,
+    // never on this document, so it can be public-read without leaking HPP.
+    match /products/{productId} {
+      allow read: if true;
+      allow update, create: if isStaff();
+      allow delete: if isOwner();
+
+      // base_hpp — owner-only, never exposed to warehouse_manager or customers.
+      match /costs/{costId} {
+        allow read, write: if isOwner();
+      }
+
+      // Reviews — public read, create only by the reviewer's own completed
+      // order that actually contains this product (verified via get()
+      // against orders/{orderId}.productIds, a flat array written at
+      // checkout time specifically so this rule can check it). Immutable
+      // once posted, same philosophy as orders never being client-mutated.
+      match /reviews/{reviewId} {
+        allow read: if true;
+        allow create: if isSignedIn()
+                      && request.auth.uid == request.resource.data.userId
+                      && request.resource.data.rating is int
+                      && request.resource.data.rating >= 1
+                      && request.resource.data.rating <= 5
+                      && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.userId == request.auth.uid
+                      && get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.status == 'completed'
+                      && productId in get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.productIds;
+        allow update, delete: if false;
+      }
+    }
+
+    // Orders are never created or mutated directly by clients. checkout_payment,
+    // midtrans_webhook and biteship_request_pickup use the Admin SDK, which
+    // bypasses these rules entirely.
+    match /orders/{orderId} {
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+      allow read: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || isStaff());
+
+      // net_profit / hpp snapshots — owner-only, kept out of the top-level
+      // order doc so warehouse_manager reads of `orders/{id}` can't see them.
+      match /internal/{docId} {
+        allow read, write: if isOwner();
+      }
+    }
+
+    // Persistent shopping cart — client-authored (not a financial record;
+    // checkout re-validates stock/price server-side regardless).
+    match /carts/{uid} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Vouchers — public read (customers browse/apply at checkout), staff
+    // manage. Discount amounts are always recomputed server-side in
+    // checkout_payment, never trusted from the client.
+    match /vouchers/{code} {
+      allow read: if true;
+      allow create, update: if isStaff();
+      allow delete: if isOwner();
+    }
+
+    // Distributed aggregation targets — written only by Cloud Functions.
+    match /daily_stats/{date} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /daily_stats_financials/{date} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
+    // Webhook idempotency ledger — functions-only, no client access at all.
+    match /processed_webhooks/{transactionId} {
+      allow read, write: if false;
+    }
+  }
+}

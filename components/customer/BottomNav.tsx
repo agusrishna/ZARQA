@@ -1,0 +1,67 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { Home, LayoutGrid, ShoppingCart, Package, User } from 'lucide-react';
+import { useAuth } from '@/lib/auth/AuthProvider';
+import { useCart } from '@/lib/data/cart';
+import { cn } from '@/lib/cn';
+
+const tabs = [
+  { href: '/', label: 'Beranda', icon: Home, match: (p: string) => p === '/' },
+  { href: '/kategori', label: 'Kategori', icon: LayoutGrid, match: (p: string) => p.startsWith('/kategori') },
+  { href: '/cart', label: 'Keranjang', icon: ShoppingCart, match: (p: string) => p.startsWith('/cart') },
+  { href: '/orders', label: 'Pesanan', icon: Package, match: (p: string) => p.startsWith('/orders') },
+];
+
+// These routes render their own fixed bottom action bar, so the tab nav
+// would overlap it — Shopee's own app hides the tab bar the same way.
+const hiddenPrefixes = ['/product/', '/checkout', '/cart'];
+
+export function BottomNav() {
+  const pathname = usePathname();
+  const { user } = useAuth();
+  const { itemCount: cartCount } = useCart();
+  const profileHref = user ? '/profile' : '/login';
+  const profileActive = pathname.startsWith('/profile') || pathname.startsWith('/login') || pathname.startsWith('/register');
+
+  if (hiddenPrefixes.some((prefix) => pathname.startsWith(prefix))) return null;
+
+  return (
+    <nav className="fixed bottom-0 left-0 right-0 z-30 mx-auto flex w-full max-w-3xl items-stretch border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)]">
+      {tabs.map(({ href, label, icon: Icon, match }) => {
+        const active = match(pathname);
+        return (
+          <Link
+            key={href}
+            href={href}
+            className={cn(
+              'relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px]',
+              active ? 'text-neutral-900' : 'text-neutral-400'
+            )}
+          >
+            <span className="relative">
+              <Icon size={20} strokeWidth={active ? 2.5 : 2} />
+              {href === '/cart' && cartCount > 0 && (
+                <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold leading-none text-white">
+                  {cartCount > 99 ? '99+' : cartCount}
+                </span>
+              )}
+            </span>
+            {label}
+          </Link>
+        );
+      })}
+      <Link
+        href={profileHref}
+        className={cn(
+          'flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px]',
+          profileActive ? 'text-neutral-900' : 'text-neutral-400'
+        )}
+      >
+        <User size={20} strokeWidth={profileActive ? 2.5 : 2} />
+        Saya
+      </Link>
+    </nav>
+  );
+}

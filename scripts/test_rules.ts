@@ -1,0 +1,81 @@
+/**
+ * Firestore security rules smoke test against the running emulator.
+ * Run with: npx tsx scripts/test_rules.ts   (emulators must already be running)
+ */
+import {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails,
+  type RulesTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import { readFileSync } from 'fs';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+
+const PROJECT_ID = 'zarqa-rules-test';
+
+let failures = 0;
+
+function check(name: string, ok: boolean) {
+  console.log(`${ok ? 'PASS' : 'FAIL'} — ${name}`);
+  if (!ok) failures++;
+}
+
+async function main() {
+  const testEnv: RulesTestEnvironment = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules: readFileSync('firestore.rules', 'utf8'),
+      host: '127.0.0.1',
+      port: 8080,
+    },
+  });
+
+  await testEnv.clearFirestore();
+
+  // Seed a product + its cost subdoc, and an order, as an unauthenticated
+  // context bypassing rules (withSecurityRulesDisabled = admin-equivalent).
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.doc('products/p1').set({ name: 'Test Product', price: 100000, isActive: true });
+    await db.doc('products/p1/costs/current').set({ base_hpp: 40000 });
+    await db.doc('orders/o1').set({ userId: 'customer-uid', financials: { total: 100000 } });
+    await db.doc('orders/o1/internal/financials').set({ net_profit: 60000 });
+  });
+
+  const anon = testEnv.unauthenticatedContext().firestore();
+  const customer = testEnv.authenticatedContext('customer-uid', { role: 'customer' }).firestore();
+  const otherCustomer = testEnv.authenticatedContext('other-uid', { role: 'customer' }).firestore();
+  const warehouse = testEnv.authenticatedContext('wh-uid', { role: 'warehouse_manager' }).firestore();
+  const owner = testEnv.authenticatedContext('owner-uid', { role: 'owner' }).firestore();
+
+  check('anon can read public product', await assertSucceeds(getDoc(doc(anon, 'products/p1'))).then(() => true, () => false));
+  check('anon CANNOT read product costs', await assertFails(getDoc(doc(anon, 'products/p1/costs/current'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT read product costs', await assertFails(getDoc(doc(warehouse, 'products/p1/costs/current'))).then(() => true, () => false));
+  check('owner CAN read product costs', await assertSucceeds(getDoc(doc(owner, 'products/p1/costs/current'))).then(() => true, () => false));
+
+  check('warehouse_manager CAN read order', await assertSucceeds(getDoc(doc(warehouse, 'orders/o1'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT read order internal financials', await assertFails(getDoc(doc(warehouse, 'orders/o1/internal/financials'))).then(() => true, () => false));
+  check('owner CAN read order internal financials', await assertSucceeds(getDoc(doc(owner, 'orders/o1/internal/financials'))).then(() => true, () => false));
+
+  check('order owner CAN read own order', await assertSucceeds(getDoc(doc(customer, 'orders/o1'))).then(() => true, () => false));
+  check('other customer CANNOT read someone else\'s order', await assertFails(getDoc(doc(otherCustomer, 'orders/o1'))).then(() => true, () => false));
+
+  check('customer CANNOT create an order directly', await assertFails(setDoc(doc(customer, 'orders/o2'), { userId: 'customer-uid' })).then(() => true, () => false));
+  check('customer CANNOT update an order directly', await assertFails(updateDoc(doc(customer, 'orders/o1'), { status: 'paid' })).then(() => true, () => false));
+
+  check('customer CANNOT set their own role via profile write', await assertFails(setDoc(doc(customer, 'users/customer-uid'), { role: 'owner' })).then(() => true, () => false));
+  check('customer CAN create their own profile without role', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid'), { displayName: 'Budi' })).then(() => true, () => false));
+
+  await testEnv.cleanup();
+
+  if (failures > 0) {
+    console.error(`\n${failures} rule check(s) failed.`);
+    process.exit(1);
+  }
+  console.log('\nAll Firestore rules checks passed.');
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

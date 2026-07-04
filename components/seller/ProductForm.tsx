@@ -1,0 +1,135 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { addDoc, collection, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase/client';
+import type { Product, ProductVariant } from '@/lib/types/product';
+import { useRole } from '@/lib/auth/useRole';
+
+function slugify(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+}
+
+export function ProductForm({ initial }: { initial?: Product & { base_hpp?: number } }) {
+  const router = useRouter();
+  const { isOwner } = useRole();
+
+  const [name, setName] = useState(initial?.name ?? '');
+  const [category, setCategory] = useState(initial?.category ?? '');
+  const [description, setDescription] = useState(initial?.description ?? '');
+  const [price, setPrice] = useState(initial?.price ?? 0);
+  const [compareAtPrice, setCompareAtPrice] = useState(initial?.compareAtPrice ?? 0);
+  const [baseHpp, setBaseHpp] = useState(initial?.base_hpp ?? 0);
+  const [weight, setWeight] = useState(initial?.weight_grams ?? 0);
+  const [imageUrl, setImageUrl] = useState(initial?.images?.[0] ?? '');
+  const [isActive, setIsActive] = useState(initial?.isActive ?? true);
+  const [variants, setVariants] = useState<ProductVariant[]>(
+    initial?.variants ?? [{ sku: '', size: '', color: '', stock: 0, reserved: 0 }]
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function updateVariant(index: number, patch: Partial<ProductVariant>) {
+    setVariants((prev) => prev.map((v, i) => (i === index ? { ...v, ...patch } : v)));
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const payload = {
+        name,
+        slug: slugify(name),
+        description,
+        category,
+        price: Number(price),
+        ...(compareAtPrice ? { compareAtPrice: Number(compareAtPrice) } : {}),
+        weight_grams: Number(weight),
+        variants: variants.map((v) => ({ ...v, stock: Number(v.stock), reserved: Number(v.reserved) })),
+        images: imageUrl ? [imageUrl] : [],
+        isActive,
+        soldCount: initial?.soldCount ?? 0,
+        updatedAt: serverTimestamp(),
+        ...(initial ? {} : { createdAt: serverTimestamp() }),
+      };
+
+      let productId = initial?.id;
+      if (initial) {
+        await updateDoc(doc(db, 'products', initial.id), payload);
+      } else {
+        const ref = await addDoc(collection(db, 'products'), payload);
+        productId = ref.id;
+        await updateDoc(ref, { id: ref.id });
+      }
+
+      if (isOwner && productId) {
+        await setDoc(doc(db, 'products', productId, 'costs', 'current'), {
+          base_hpp: Number(baseHpp),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      router.push('/seller/products');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan produk.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="max-w-xl space-y-3">
+      <input required placeholder="Nama Produk" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={name} onChange={(e) => setName(e.target.value)} />
+      <input placeholder="Kategori" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={category} onChange={(e) => setCategory(e.target.value)} />
+      <textarea placeholder="Deskripsi" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={description} onChange={(e) => setDescription(e.target.value)} />
+      <input placeholder="URL Gambar" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
+      <div className="grid grid-cols-2 gap-2">
+        <input required type="number" placeholder="Harga Jual" className="rounded-md border border-neutral-300 p-2 text-sm" value={price} onChange={(e) => setPrice(Number(e.target.value))} />
+        <input type="number" placeholder="Berat (gram)" className="rounded-md border border-neutral-300 p-2 text-sm" value={weight} onChange={(e) => setWeight(Number(e.target.value))} />
+      </div>
+      <input type="number" placeholder="Harga Coret (opsional)" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={compareAtPrice || ''} onChange={(e) => setCompareAtPrice(Number(e.target.value))} />
+
+      {isOwner && (
+        <input
+          type="number"
+          placeholder="HPP (Harga Pokok Penjualan) — hanya Owner"
+          className="w-full rounded-md border border-amber-300 bg-amber-50 p-2 text-sm"
+          value={baseHpp}
+          onChange={(e) => setBaseHpp(Number(e.target.value))}
+        />
+      )}
+
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+        Aktif (tampil di katalog)
+      </label>
+
+      <div className="space-y-2">
+        <p className="text-sm font-semibold text-neutral-900">Varian</p>
+        {variants.map((v, i) => (
+          <div key={i} className="grid grid-cols-4 gap-2">
+            <input placeholder="SKU" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.sku} onChange={(e) => updateVariant(i, { sku: e.target.value })} />
+            <input placeholder="Ukuran" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.size} onChange={(e) => updateVariant(i, { size: e.target.value })} />
+            <input placeholder="Warna" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.color} onChange={(e) => updateVariant(i, { color: e.target.value })} />
+            <input type="number" placeholder="Stok" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.stock} onChange={(e) => updateVariant(i, { stock: Number(e.target.value) })} />
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() => setVariants((prev) => [...prev, { sku: '', size: '', color: '', stock: 0, reserved: 0 }])}
+          className="text-xs underline"
+        >
+          + Tambah Varian
+        </button>
+      </div>
+
+      {error && <p className="text-sm text-red-600">{error}</p>}
+
+      <button type="submit" disabled={saving} className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+        {saving ? 'Menyimpan...' : 'Simpan Produk'}
+      </button>
+    </form>
+  );
+}

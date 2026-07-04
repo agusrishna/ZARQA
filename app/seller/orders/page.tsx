@@ -1,0 +1,63 @@
+'use client';
+
+import { useState } from 'react';
+import { useSellerOrders } from '@/lib/data/orders';
+import { OrdersTable } from '@/components/seller/OrdersTable';
+import { BulkActionBar } from '@/components/seller/BulkActionBar';
+import { biteshipRequestPickup } from '@/lib/functions/callable';
+
+export default function SellerOrdersPage() {
+  const { orders, loading } = useSellerOrders();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [processing, setProcessing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const eligibleOrders = orders.filter((o) => o.payment.status === 'paid');
+
+  function toggle(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    setSelected((prev) => {
+      if (eligibleOrders.length > 0 && eligibleOrders.every((o) => prev.has(o.id))) return new Set();
+      return new Set(eligibleOrders.map((o) => o.id));
+    });
+  }
+
+  async function handleMarkReady() {
+    setProcessing(true);
+    setError(null);
+    try {
+      await biteshipRequestPickup(Array.from(selected));
+      setSelected(new Set());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memproses pesanan.');
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  function handlePrintAwb() {
+    const ids = Array.from(selected).join(',');
+    window.open(`/seller/orders/print-awb?ids=${ids}`, '_blank');
+  }
+
+  return (
+    <div className="space-y-3">
+      <h1 className="text-lg font-semibold text-neutral-900">Pesanan</h1>
+      <BulkActionBar count={selected.size} onMarkReady={handleMarkReady} onPrintAwb={handlePrintAwb} processing={processing} />
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      {loading ? (
+        <p className="text-neutral-500">Memuat pesanan...</p>
+      ) : (
+        <OrdersTable orders={orders} selected={selected} onToggle={toggle} onToggleAll={toggleAll} />
+      )}
+    </div>
+  );
+}

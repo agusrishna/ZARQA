@@ -1,0 +1,169 @@
+'use client';
+
+import { use, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '@/lib/firebase/client';
+import { completeOrder } from '@/lib/functions/callable';
+import { hasReviewed } from '@/lib/data/reviews';
+import { useCart } from '@/lib/data/cart';
+import { ReviewFormSheet } from '@/components/customer/ReviewFormSheet';
+import { OrderTimeline } from '@/components/customer/OrderTimeline';
+import { Button } from '@/components/ui/Button';
+import type { Order, OrderItem } from '@/lib/types/order';
+import { formatRupiah } from '@/lib/format';
+
+const STATUS_LABEL: Record<Order['status'], string> = {
+  awaiting_payment: 'Menunggu Pembayaran',
+  paid: 'Sudah Dibayar',
+  processing: 'Diproses',
+  shipped: 'Dikirim',
+  completed: 'Selesai',
+  cancelled: 'Dibatalkan',
+};
+
+export default function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const router = useRouter();
+  const cart = useCart();
+  const [order, setOrder] = useState<Order | null>(null);
+  const [completing, setCompleting] = useState(false);
+  const [reordering, setReordering] = useState(false);
+  const [reviewedSkus, setReviewedSkus] = useState<Set<string>>(new Set());
+  const [reviewTarget, setReviewTarget] = useState<OrderItem | null>(null);
+
+  useEffect(() => {
+    return onSnapshot(doc(db, 'orders', id), (snap) => {
+      if (snap.exists()) setOrder({ id: snap.id, ...(snap.data() as Omit<Order, 'id'>) });
+    });
+  }, [id]);
+
+  useEffect(() => {
+    if (!order || order.status !== 'completed') return;
+    Promise.all(
+      order.items.map(async (item) => ({ sku: item.sku, reviewed: await hasReviewed(order.id, item.productId) }))
+    ).then((results) => {
+      setReviewedSkus(new Set(results.filter((r) => r.reviewed).map((r) => r.sku)));
+    });
+  }, [order]);
+
+  if (!order) return <p className="p-6 text-center text-neutral-500">Memuat pesanan...</p>;
+
+  async function handleComplete() {
+    setCompleting(true);
+    try {
+      await completeOrder(id);
+    } finally {
+      setCompleting(false);
+    }
+  }
+
+  async function handleReorder() {
+    if (!order) return;
+    setReordering(true);
+    try {
+      for (const item of order.items) {
+        await cart.addItem({
+          productId: item.productId,
+          sku: item.sku,
+          name: item.name,
+          image: item.image,
+          price: item.price_at_purchase,
+          size: item.size,
+          color: item.color,
+          quantity: item.quantity,
+        });
+      }
+      router.push('/cart');
+    } finally {
+      setReordering(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4 p-4">
+      <div className="rounded-lg border border-neutral-200 p-3">
+        <p className="text-xs text-neutral-500">No. Pesanan</p>
+        <p className="font-mono text-sm font-semibold">{order.id}</p>
+        <p className="mt-2 inline-block rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700">
+          {STATUS_LABEL[order.status]}
+        </p>
+      </div>
+
+      <OrderTimeline order={order} />
+
+      <div className="space-y-2 rounded-lg border border-neutral-200 p-3">
+        {order.items.map((item) => (
+          <div key={item.sku} className="flex items-center justify-between gap-2 text-sm">
+            <span>{item.name} ({item.color}, {item.size}) x{item.quantity}</span>
+            <div className="flex items-center gap-2">
+              <span>{formatRupiah(item.price_at_purchase * item.quantity)}</span>
+              {order.status === 'completed' && !reviewedSkus.has(item.sku) && (
+                <button onClick={() => setReviewTarget(item)} className="text-xs font-semibold text-neutral-900 underline">
+                  Nilai
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+        <div className="flex justify-between border-t border-neutral-200 pt-2 text-sm text-neutral-600">
+          <span>Ongkir</span>
+          <span>{formatRupiah(order.financials.shipping_fee)}</span>
+        </div>
+        {!!order.financials.discount && (
+          <div className="flex justify-between text-sm text-accent">
+            <span>Diskon Voucher</span>
+            <span>-{formatRupiah(order.financials.discount)}</span>
+          </div>
+        )}
+        <div className="flex justify-between font-semibold text-neutral-900">
+          <span>Total</span>
+          <span>{formatRupiah(order.financials.total)}</span>
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-neutral-200 p-3 text-sm text-neutral-600">
+        <p className="font-medium text-neutral-900">Alamat Pengiriman</p>
+        <p>{order.shipping.customer_name} · {order.shipping.phone}</p>
+        <p>{order.shipping.address.detail}, {order.shipping.address.district}, {order.shipping.address.city}, {order.shipping.address.province} {order.shipping.address.postalCode}</p>
+        {order.shipping.waybill_number && <p className="mt-1">No. Resi: <span className="font-mono">{order.shipping.waybill_number}</span></p>}
+      </div>
+
+      {order.payment.status === 'pending' && order.payment.snap_token && (
+        order.payment.snap_token.startsWith('MOCK-') ? (
+          <p className="rounded-md bg-amber-50 p-3 text-xs text-amber-800">
+            Pembayaran (mode simulasi) — Midtrans belum terhubung dengan API key asli.
+            Snap token: <span className="font-mono">{order.payment.snap_token}</span>
+          </p>
+        ) : (
+          <Button className="w-full" onClick={() => window.snap?.pay(order.payment.snap_token!)}>
+            Lanjutkan Pembayaran
+          </Button>
+        )
+      )}
+
+      {order.shipping.status === 'delivered' && order.status !== 'completed' && (
+        <Button className="w-full" onClick={handleComplete} disabled={completing}>
+          {completing ? 'Memproses...' : 'Selesaikan Pesanan'}
+        </Button>
+      )}
+
+      {(order.status === 'completed' || order.status === 'cancelled') && (
+        <Button variant="secondary" className="w-full" onClick={handleReorder} disabled={reordering}>
+          {reordering ? 'Menambahkan...' : 'Beli Lagi'}
+        </Button>
+      )}
+
+      {reviewTarget && (
+        <ReviewFormSheet
+          open={!!reviewTarget}
+          onOpenChange={(open) => !open && setReviewTarget(null)}
+          orderId={order.id}
+          productId={reviewTarget.productId}
+          productName={reviewTarget.name}
+          onSubmitted={() => setReviewedSkus((prev) => new Set(prev).add(reviewTarget.sku))}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,36 @@
+import { formatRupiah } from '@/lib/format';
+
+export function PriceBreakdown({
+  subtotal,
+  shippingFee,
+  discount = 0,
+}: {
+  subtotal: number;
+  shippingFee: number | null;
+  discount?: number;
+}) {
+  const total = subtotal + (shippingFee ?? 0) - discount;
+
+  return (
+    <div className="space-y-1.5 rounded-lg border border-neutral-200 p-3 text-sm">
+      <div className="flex justify-between text-neutral-600">
+        <span>Subtotal</span>
+        <span>{formatRupiah(subtotal)}</span>
+      </div>
+      <div className="flex justify-between text-neutral-600">
+        <span>Ongkos Kirim</span>
+        <span>{shippingFee === null ? 'Pilih ekspedisi' : formatRupiah(shippingFee)}</span>
+      </div>
+      {discount > 0 && (
+        <div className="flex justify-between text-accent">
+          <span>Diskon Voucher</span>
+          <span>-{formatRupiah(discount)}</span>
+        </div>
+      )}
+      <div className="flex justify-between border-t border-neutral-200 pt-1.5 font-semibold text-neutral-900">
+        <span>Total</span>
+        <span>{formatRupiah(total)}</span>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,76 @@
+export type PaymentStatus = 'pending' | 'paid' | 'expired' | 'failed' | 'refunded';
+export type ShippingStatus =
+  | 'pending'
+  | 'ready_to_ship'
+  | 'picked_up'
+  | 'in_transit'
+  | 'delivered'
+  | 'cancelled';
+export type OrderStatus =
+  | 'awaiting_payment'
+  | 'paid'
+  | 'processing'
+  | 'shipped'
+  | 'completed'
+  | 'cancelled';
+
+export interface OrderItem {
+  productId: string;
+  sku: string;
+  name: string;
+  size: string;
+  color: string;
+  quantity: number;
+  price_at_purchase: number;
+  image: string;
+}
+
+export interface OrderAddress {
+  province: string;
+  city: string;
+  district: string;
+  district_id: string;
+  postalCode: string;
+  detail: string;
+}
+
+export interface Order {
+  id: string;
+  userId: string;
+  items: OrderItem[];
+  productIds: string[];
+  financials: {
+    subtotal: number;
+    shipping_fee: number;
+    discount?: number;
+    total: number;
+  };
+  shipping: {
+    courier: string;
+    courier_service: string;
+    biteship_order_id?: string;
+    waybill_number?: string;
+    status: ShippingStatus;
+    customer_name: string;
+    phone: string;
+    address: OrderAddress;
+  };
+  payment: {
+    method: 'midtrans';
+    transaction_id?: string;
+    snap_token?: string;
+    status: PaymentStatus;
+    paid_at?: number;
+  };
+  status: OrderStatus;
+  reservation_expires_at?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface OrderInternalFinancials {
+  hpp_at_purchase_total: number;
+  net_profit: number;
+  item_costs: Array<{ sku: string; hpp_at_purchase: number }>;
+  createdAt: number;
+}
