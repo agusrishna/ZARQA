@@ -3,6 +3,7 @@ import uuid
 
 from google.cloud import firestore
 
+from adapters import biteship
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
 from services.stock_service import InsufficientStockError, find_variant, with_reserved_delta
@@ -45,9 +46,56 @@ def _resolve_voucher(transaction, voucher_code: str | None, subtotal: int) -> tu
     return voucher, discount
 
 
+def validate_courier(courier: dict, destination_district_id: str, total_weight_grams: int) -> dict:
+    """Validates the client-selected courier against live Biteship rates.
+
+    The client picks a courier from the list returned by calculate_shipping,
+    but that list is not authoritative — the price is re-fetched here so a
+    tampered client payload cannot set an arbitrary shipping fee.
+    """
+    if not isinstance(courier, dict):
+        raise CheckoutError('Ekspedisi tidak valid')
+
+    courier_code = courier.get('courier_code')
+    service_code = courier.get('courier_service_code', '')
+
+    if not isinstance(courier_code, str) or not courier_code.strip():
+        raise CheckoutError('Ekspedisi tidak valid')
+
+    rates = biteship.get_rates(destination_district_id, max(total_weight_grams, 1))
+    matching = next(
+        (
+            rate
+            for rate in rates
+            if rate.get('courier_code') == courier_code
+            and rate.get('courier_service_code') == service_code
+        ),
+        None,
+    )
+
+    if matching is None:
+        raise CheckoutError(f'Ekspedisi {courier_code} tidak tersedia untuk alamat ini')
+
+    expected_price = int(matching['price'])
+    actual_price = courier.get('price')
+
+    if not isinstance(actual_price, (int, float)) or float(actual_price) != float(expected_price):
+        raise CheckoutError(
+            f'Ongkir tidak sesuai: server {expected_price}, client {actual_price}'
+        )
+
+    return matching
+
+
 @firestore.transactional
 def _run_checkout_transaction(
-    transaction, uid: str, items_input: list[dict], shipping: dict, courier: dict, voucher_code: str | None = None
+    transaction,
+    uid: str,
+    items_input: list[dict],
+    shipping: dict,
+    courier: dict,
+    destination_district_id: str,
+    voucher_code: str | None = None,
 ) -> dict:
     order_id = f'ORD-{uuid.uuid4().hex[:12].upper()}'
     order_ref = db.collection('orders').document(order_id)
@@ -67,6 +115,7 @@ def _run_checkout_transaction(
     item_costs = []
     subtotal = 0
     hpp_total = 0
+    total_weight = 0
     staged_variant_updates: dict = {}
 
     for item, product_ref, product_snap, cost_snap in reads:
@@ -79,6 +128,7 @@ def _run_checkout_transaction(
         qty = int(item['quantity'])
         if qty < 1:
             raise CheckoutError(f'Invalid quantity for SKU {item["sku"]}')
+        total_weight += int(variant.get('weight_grams', 0)) * qty
         if (variant['stock'] - variant['reserved']) < qty:
             raise InsufficientStockError(item['sku'])
 
@@ -110,7 +160,10 @@ def _run_checkout_transaction(
     # never taken from the client.
     voucher, discount = _resolve_voucher(transaction, voucher_code, subtotal)
 
-    shipping_fee = int(courier['price'])
+    # Shipping fee is validated server-side against live Biteship rates —
+    # the client-provided price is never used directly.
+    validated_courier = validate_courier(courier, destination_district_id, total_weight)
+    shipping_fee = int(validated_courier['price'])
     total = subtotal + shipping_fee - discount
     net_profit = subtotal - hpp_total
     now = firestore.SERVER_TIMESTAMP
@@ -163,7 +216,14 @@ def _run_checkout_transaction(
 
 
 def run_checkout(
-    uid: str, items_input: list[dict], shipping: dict, courier: dict, voucher_code: str | None = None
+    uid: str,
+    items_input: list[dict],
+    shipping: dict,
+    courier: dict,
+    destination_district_id: str,
+    voucher_code: str | None = None,
 ) -> dict:
     transaction = db.transaction()
-    return _run_checkout_transaction(transaction, uid, items_input, shipping, courier, voucher_code)
+    return _run_checkout_transaction(
+        transaction, uid, items_input, shipping, courier, destination_district_id, voucher_code
+    )

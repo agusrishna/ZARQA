@@ -39,6 +39,11 @@ def calculate_shipping(req: https_fn.CallableRequest) -> dict:
                 code=https_fn.FunctionsErrorCode.NOT_FOUND,
                 message=f'Product {item["productId"]} not found',
             )
+        if not isinstance(item.get('quantity'), (int, float)):
+            raise https_fn.HttpsError(
+                code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                message=f'Invalid quantity for product {item["productId"]}',
+            )
         weight = product_snap.to_dict().get('weight_grams', 0)
         total_weight += weight * int(item.get('quantity', 1))
 
@@ -65,7 +70,9 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
         )
 
     try:
-        result = run_checkout(req.auth.uid, items, shipping, courier, voucher_code)
+        result = run_checkout(
+            req.auth.uid, items, shipping, courier, req.data.get('destination_district_id'), voucher_code
+        )
     except InsufficientStockError as exc:
         raise https_fn.HttpsError(
             code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
@@ -222,6 +229,9 @@ def biteship_request_pickup(req: https_fn.CallableRequest) -> dict:
             'order_id': order_id,
             'destination_address': order_data['shipping']['address'],
             'items': order_data['items'],
+            # create_order re-checks payment.status as a defense-in-depth
+            # guard, so pass it through (it is stripped from the API payload).
+            'payment': order_data.get('payment', {}),
         })
         pickup = biteship.request_pickup(created['biteship_order_id'])
 
@@ -261,28 +271,43 @@ def set_user_role(req: https_fn.CallableRequest) -> dict:
 
 
 @scheduler_fn.on_schedule(schedule='every 15 minutes')
-def release_expired_reservations(event: scheduler_fn.ScheduledEvent) -> None:
+@firestore.transactional
+def release_expired_reservations(transaction, event: scheduler_fn.ScheduledEvent) -> None:
     now = firestore.SERVER_TIMESTAMP
 
+    # Reads and writes live in the same transaction. The read of the order
+    # doubles as the precondition: if Midtrans settled the payment in the
+    # meantime, the transaction fails and the expired reservation is left
+    # untouched for the next run instead of cancelling a paid order (which
+    # would also double-release stock against a permanent webhook deduction).
     expired_orders = (
         db.collection('orders')
         .where('payment.status', '==', 'pending')
         .where('reservation_expires_at', '<', time.time())
-        .stream()
+        .stream(transaction=transaction)
     )
 
     for order_snap in expired_orders:
         order_data = order_snap.to_dict()
+        if order_data.get('payment', {}).get('status') != 'pending':
+            continue
+
         for item in order_data.get('items', []):
             product_ref = db.collection('products').document(item['productId'])
-            product_snap = product_ref.get()
+            product_snap = product_ref.get(transaction=transaction)
             if not product_snap.exists:
                 continue
             variants = product_snap.to_dict().get('variants', [])
-            product_ref.update({'variants': with_reserved_delta(variants, item['sku'], -item['quantity'])})
+            product_ref.update(
+                {'variants': with_reserved_delta(variants, item['sku'], -item['quantity'])},
+                transaction=transaction,
+            )
 
-        order_snap.reference.update({
-            'payment.status': 'expired',
-            'status': 'cancelled',
-            'updatedAt': now,
-        })
+        order_snap.reference.update(
+            {
+                'payment.status': 'expired',
+                'status': 'cancelled',
+                'updatedAt': now,
+            },
+            transaction=transaction,
+        )

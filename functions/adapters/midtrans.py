@@ -4,6 +4,7 @@ https://docs.midtrans.com/reference/snap-api-overview.
 """
 import base64
 import hashlib
+import hmac
 
 import requests
 
@@ -46,4 +47,7 @@ def verify_signature(order_id: str, status_code: str, gross_amount: str, signatu
     expected = hashlib.sha512(
         f'{order_id}{status_code}{gross_amount}{MIDTRANS_SERVER_KEY}'.encode()
     ).hexdigest()
-    return expected == signature_key
+    # Constant-time comparison: `==` on strings short-circuits at the first
+    # differing byte, leaking how much of the expected signature matched via
+    # response timing. hmac.compare_digest is timing-safe.
+    return hmac.compare_digest(expected, signature_key)

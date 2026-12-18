@@ -53,7 +53,14 @@ export async function checkoutPayment(
   courier: CourierOption,
   voucherCode?: string
 ) {
-  const res = await checkoutPaymentFn({ items, shipping, courier, voucherCode });
+  // The price is never sent from the client — the server re-fetches it from
+  // Biteship inside the checkout transaction (see checkout_service.validate_courier).
+  const res = await checkoutPaymentFn({
+    items,
+    shipping: { ...shipping, district_id: shipping.address.district_id },
+    courier: { courier_code: courier.courier_code, courier_service_code: courier.courier_service_code },
+    voucherCode,
+  });
   return res.data;
 }
 
