@@ -1,12 +1,12 @@
 # Skor inventaris awal
 
-Angka di bawah dihitung dari penilaian awal kode pada commit `da6e73e`. Ini bukan hasil uji fungsional maupun klaim kesetaraan Shopee. PR #12–#15 belum masuk `main` saat penilaian. Status `partial` dapat berubah setelah tes alur dan observasi fitur asal.
+Dihitung dari matriks pada commit `fd62665` di `main`, setelah PR #12–#14 tergabung. Ini penilaian kode, bukan uji fungsional atau klaim kesetaraan Shopee. PR #15 masih terbuka. Status `partial` dapat berubah setelah tes alur dan observasi fitur asal.
 
-## Parity: 46.7 / 100
+## Parity: 48.1 / 100
 
-features 46.7  (41 counted, must-haves 2 of 26 done)
+features 48.1  (41 counted, must-haves 3 of 26 done)
 
-Not shippable yet: 24 must-have features are not done.
+Not shippable yet: 23 must-have features are not done.
 
 ## By area, weakest first
 - buyer support                  0.0  (2 features)
@@ -21,10 +21,10 @@ Not shippable yet: 24 must-have features are not done.
 - seller orders                 50.0  (2 features)
 - seller logistics              50.0  (2 features)
 - seller aftersales             50.0  (1 features)
-- seller finance                50.0  (2 features)
 - seller analytics              50.0  (1 features)
 - seller settings               50.0  (2 features)
 - buyer checkout                66.7  (6 features)
+- seller finance                75.0  (2 features)
 - buyer retention              100.0  (1 features)
 
 ## Missing, in build order
@@ -37,14 +37,13 @@ Not shippable yet: 24 must-have features are not done.
 - [must] buyer discovery: Browse home and campaigns, partial  (Home exists; campaign scheduling remains open)
 - [must] buyer discovery: Search and sort products, partial  (Search exists; pagination and typo handling need review)
 - [must] buyer orders: Order list and status tabs, partial  (Order route exists; detailed tabs incomplete)
-- [must] buyer orders: Shipment tracking timeline, partial  (Open PR 14 adds history; not on main)
+- [must] buyer orders: Shipment tracking timeline, partial  (History and status display merged; live provider validation pending)
 - [must] buyer product: Product media and variant selection, partial  (Gallery and SKU selection exist; real media pending)
 - [must] seller aftersales: Return and refund review, partial  (Return review exists; money movement manual)
 - [must] seller catalog: Inventory availability and reservation, partial  (Transactional stock exists; seller stock tools limited)
 - [must] seller catalog: Product CRUD with SKU matrix, partial  (Product pages exist; media and validation gaps)
 - [must] seller catalog: Product media management, partial  (Storage integration needs production verification)
 - [must] seller dashboard: Seller task dashboard, partial  (GMV and order count exist; task queue incomplete)
-- [must] seller finance: Payment reconciliation queue, partial  (Open PR 12 not on main)
 - [must] seller finance: Revenue fees and refunds ledger, partial  (GMV exists; full settlement and cost ledger pending)
 - [must] seller logistics: Bulk shipment and label print, partial  (Local bulk preview and PDF path exist)
 - [must] seller logistics: Shipment exception handling, partial  (Open PR 15 proposes returned shipment actions)
@@ -62,7 +61,7 @@ Not shippable yet: 24 must-have features are not done.
 - [should] buyer aftersales: Verified postpurchase review, partial  (Review flow exists; end to end validation pending)
 - [should] buyer discovery: Filter by size color price and stock, partial  (Some filters exist)
 - [should] buyer product: Ratings and verified reviews, partial  (Review flow exists but production validation pending)
-- [should] buyer product: Size guide and care details, partial  (Size guide display exists; seller editing in open PR 13)
+- [should] buyer product: Size guide and care details, partial  (Size guide display and seller editing merged; production validation pending)
 - [should] seller analytics: Sales traffic and conversion analytics, partial  (Daily sales metric exists; traffic funnel absent)
 - [should] seller settings: Warehouse and courier settings, partial  (Single origin config exists; settings UI absent)
 - [could] seller customers: Opt in broadcast, no  (Requires consent and delivery controls)

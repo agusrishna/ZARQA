@@ -35,7 +35,7 @@ Nama entitas baru di atas adalah rancangan, bukan klaim bahwa koleksi sudah dibu
 
 | Gelombang | Hasil yang dapat didemonstrasikan | Gerbang kelulusan |
 | --- | --- | --- |
-| A. Transaksi dan operasi | Gabungkan PR rekonsiliasi, panduan ukuran, pelacakan, pengiriman balik setelah CI; tutup gap pembayaran/retur | Order dari beli sampai selesai/retur pada emulator; stok, kas dan status konsisten |
+| A. Transaksi dan operasi | Rekonsiliasi, panduan ukuran, dan pelacakan sudah tergabung; selesaikan PR tindak lanjut kiriman setelah CI dan tutup gap refund/retur | Order dari beli sampai selesai/retur pada emulator; stok, kas dan status konsisten |
 | B. Seller harian | Dashboard tugas, antrean SLA, filter pesanan, stok tersedia/terpesan, aksi massal dengan hasil per order | Staf menyelesaikan 20 order fixture tanpa duplikasi pickup atau label |
 | C. Katalog dan promosi | Editor produk lengkap, impor/ekspor pratinjau, voucher kuota, bundel dan kampanye | Baris gagal dapat diperbaiki; promo tidak membuat total negatif atau melampaui kuota |
 | D. Layanan dan retensi | Chat pembeli–seller, notifikasi, rincian pembeli, broadcast berbasis izin | Izin dan privasi diuji; pesan duplikat dan retry aman |

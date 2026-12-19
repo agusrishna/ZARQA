@@ -21,7 +21,7 @@ Pembeli menemukan produk → memilih varian → membayar → memantau kiriman �
 
 ## Inventaris layar
 
-Kolom “status ZARQA” adalah pembacaan kode pada commit `da6e73e`; PR #12–#15 masih terbuka saat pemetaan.
+Kolom “status ZARQA” adalah pembacaan kode hingga commit `fd62665` di `main`; PR #15 untuk tindak lanjut kiriman masih terbuka saat pembaruan.
 
 | ID | Layar / tujuan | Status ZARQA | Keadaan yang harus diuji |
 | --- | --- | --- | --- |
