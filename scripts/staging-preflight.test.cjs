@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {resolve} = require('node:path');
 const {
   stagingProject, checkFunctionsDotenv, stagingFunctionsEnvText, verifyDeployedFunctions,
-  STAGING_RUNTIME_SERVICE_ACCOUNT,
+  STAGING_RUNTIME_SERVICE_ACCOUNT, STAGING_PROVIDER_SECRETS,
 } = require('./staging-preflight.cjs');
 
 const root = resolve(__dirname, '..');
@@ -115,6 +115,9 @@ const deployed = (id, extra = {}) => ({
       ZARQA_APP_ENVIRONMENT: 'staging', ZARQA_FIRESTORE_DATABASE: 'zarqa-staging',
       MIDTRANS_IS_PRODUCTION: 'false', BITESHIP_AUTO_RECONCILE: 'false', GCLOUD_PROJECT: 'zarqa-erp-system',
     },
+    secretEnvironmentVariables: STAGING_PROVIDER_SECRETS.map(secret => ({
+      key: secret, projectId: '1035955203879', secret, version: 'latest',
+    })),
   },
   ...extra,
 });
@@ -145,6 +148,13 @@ test('rejects deployed staging Functions that could reach shared resources', () 
     list => { list[1].eventTrigger.eventFilters[0].value = '(default)'; },
     list => { list[0].labels['firebase-functions-codebase'] = 'default'; },
     list => list.splice(1, 1),
+    list => { list[0].serviceConfig.secretEnvironmentVariables.pop(); },
+    list => { list[0].serviceConfig.secretEnvironmentVariables[0].secret = 'BITESHIP_API_KEY'; },
+    list => {
+      list[0].serviceConfig.secretEnvironmentVariables.push({key: 'MIDTRANS_SERVER_KEY', secret: 'MIDTRANS_SERVER_KEY'});
+    },
+    list => { list[0].serviceConfig.environmentVariables.MIDTRANS_SERVER_KEY = 'SB-Mid-server-plain'; },
+    list => { list[0].serviceConfig.environmentVariables.ZARQA_STAGING_BITESHIP_API_KEY = 'biteship_test.plain'; },
   ];
   for (const mutate of mutations) {
     const list = healthyDeploy();

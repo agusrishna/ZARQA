@@ -111,17 +111,24 @@ for name, fn in serving.get_functions().items():
         "serviceAccount": endpoint.serviceAccountEmail if isinstance(endpoint.serviceAccountEmail, str) else None,
         "database": (trigger.get("eventFilters") or {}).get("database"),
         "event": bool(trigger),
+        "secrets": sorted(s["key"] for s in (endpoint.secretEnvironmentVariables or []) if isinstance(s, dict)),
     }
 print(json.dumps(endpoints))
 '''
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
+STAGING_PROVIDER_SECRETS = [
+    'ZARQA_STAGING_BITESHIP_API_KEY',
+    'ZARQA_STAGING_BITESHIP_WEBHOOK_SECRET',
+    'ZARQA_STAGING_MIDTRANS_SERVER_KEY',
+]
+PROVIDER_ENV = ('MIDTRANS_SERVER_KEY', 'MIDTRANS_IS_PRODUCTION', 'BITESHIP_API_KEY', 'BITESHIP_WEBHOOK_SECRET',
+                *STAGING_PROVIDER_SECRETS)
 
 
-def discover(project, environment=None, database=None):
+def clean_env(project):
     env = os.environ.copy()
-    for key in ('GOOGLE_APPLICATION_CREDENTIALS', 'ZARQA_APP_ENVIRONMENT', 'ZARQA_FIRESTORE_DATABASE',
-                'MIDTRANS_SERVER_KEY', 'BITESHIP_API_KEY'):
+    for key in ('GOOGLE_APPLICATION_CREDENTIALS', 'ZARQA_APP_ENVIRONMENT', 'ZARQA_FIRESTORE_DATABASE', *PROVIDER_ENV):
         env.pop(key, None)
     env.update({
         'GCLOUD_PROJECT': project,
@@ -129,6 +136,11 @@ def discover(project, environment=None, database=None):
         'FIRESTORE_EMULATOR_HOST': '127.0.0.1:8080',
         'METADATA_SERVER_DETECTION': 'none',
     })
+    return env
+
+
+def discover(project, environment=None, database=None):
+    env = clean_env(project)
     if environment:
         env['ZARQA_APP_ENVIRONMENT'] = environment
     if database:
@@ -156,3 +168,69 @@ def test_default_discovery_keeps_default_database_and_runtime_identity():
     assert all(not e['serviceAccount'] for e in endpoints.values())
     events = {name: e['database'] for name, e in endpoints.items() if e['event']}
     assert events == {'on_order_paid_aggregate': '(default)', 'on_review_created': '(default)'}
+
+
+def test_staging_discovery_binds_only_staging_provider_secrets():
+    endpoints = discover('zarqa-erp-system', 'staging', 'zarqa-staging')
+    assert {tuple(e['secrets']) for e in endpoints.values()} == {tuple(STAGING_PROVIDER_SECRETS)}
+
+
+def test_default_discovery_binds_no_secrets():
+    endpoints = discover('demo-zarqa')
+    assert all(e['secrets'] == [] for e in endpoints.values())
+
+
+CONFIG_PROBE = '''
+import os
+if os.getenv("ZARQA_TEST_DLL_DIR"):
+    os.add_dll_directory(os.environ["ZARQA_TEST_DLL_DIR"])
+from shared import config
+print(config.MIDTRANS_SERVER_KEY, config.BITESHIP_API_KEY, config.BITESHIP_WEBHOOK_SECRET)
+'''
+
+
+def load_config(environment=None, **values):
+    env = clean_env('zarqa-erp-system')
+    if environment:
+        env['ZARQA_APP_ENVIRONMENT'] = environment
+    env.update(values)
+    return subprocess.run(
+        [sys.executable, '-c', CONFIG_PROBE], cwd=FUNCTIONS_DIR, env=env,
+        text=True, capture_output=True, check=False, timeout=30,
+    )
+
+
+def test_staging_reads_provider_values_only_from_staging_secret_names():
+    result = load_config(
+        'staging',
+        MIDTRANS_SERVER_KEY='Mid-server-shared', BITESHIP_API_KEY='biteship_live.shared',
+        BITESHIP_WEBHOOK_SECRET='shared',
+        ZARQA_STAGING_MIDTRANS_SERVER_KEY='SB-Mid-server-test',
+        ZARQA_STAGING_BITESHIP_API_KEY='biteship_test.test',
+        ZARQA_STAGING_BITESHIP_WEBHOOK_SECRET='staging-hook',
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ['SB-Mid-server-test', 'biteship_test.test', 'staging-hook']
+
+
+def test_staging_without_secrets_stays_mock():
+    result = load_config('staging', MIDTRANS_SERVER_KEY='Mid-server-shared')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ['None', 'None', 'None']
+
+
+def test_default_environment_keeps_existing_provider_names():
+    result = load_config(MIDTRANS_SERVER_KEY='SB-Mid-server-local', ZARQA_STAGING_MIDTRANS_SERVER_KEY='ignored')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split()[0] == 'SB-Mid-server-local'
+
+
+def test_staging_rejects_production_provider_settings():
+    for values, message in (
+        ({'ZARQA_STAGING_MIDTRANS_SERVER_KEY': 'Mid-server-live'}, 'sandbox server key'),
+        ({'ZARQA_STAGING_BITESHIP_API_KEY': 'biteship_live.key'}, 'testing key'),
+        ({'MIDTRANS_IS_PRODUCTION': 'true'}, 'Midtrans sandbox'),
+    ):
+        result = load_config('staging', **values)
+        assert result.returncode != 0
+        assert message in result.stderr

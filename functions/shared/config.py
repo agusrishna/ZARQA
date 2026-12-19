@@ -6,10 +6,36 @@ from dotenv import load_dotenv
 # Cloud Functions secrets/env config instead of a .env file.
 load_dotenv(os.path.join(os.path.dirname(__file__), '..', '.env.local'))
 
-MIDTRANS_SERVER_KEY = os.environ.get('MIDTRANS_SERVER_KEY')
+IS_STAGING = os.environ.get('ZARQA_APP_ENVIRONMENT') == 'staging'
+
+# Staging shares the Firebase project, so its provider credentials live in
+# Secret Manager under their own names. They are bound to the staging codebase
+# only and reach the runtime as environment variables of the same name.
+STAGING_PROVIDER_SECRETS = (
+    'ZARQA_STAGING_MIDTRANS_SERVER_KEY',
+    'ZARQA_STAGING_BITESHIP_API_KEY',
+    'ZARQA_STAGING_BITESHIP_WEBHOOK_SECRET',
+)
+
+
+def _provider_value(name: str) -> str | None:
+    return os.environ.get(f'ZARQA_STAGING_{name}' if IS_STAGING else name) or None
+
+
+MIDTRANS_SERVER_KEY = _provider_value('MIDTRANS_SERVER_KEY')
 MIDTRANS_IS_PRODUCTION = os.environ.get('MIDTRANS_IS_PRODUCTION', 'false').lower() == 'true'
 
-BITESHIP_API_KEY = os.environ.get('BITESHIP_API_KEY')
+BITESHIP_API_KEY = _provider_value('BITESHIP_API_KEY')
+BITESHIP_WEBHOOK_SECRET = _provider_value('BITESHIP_WEBHOOK_SECRET')
+
+if IS_STAGING:
+    # Fail closed rather than let staging charge real money or book real couriers.
+    if MIDTRANS_IS_PRODUCTION:
+        raise RuntimeError('Staging must use the Midtrans sandbox.')
+    if MIDTRANS_SERVER_KEY and not MIDTRANS_SERVER_KEY.startswith('SB-Mid-server-'):
+        raise RuntimeError('Staging Midtrans key must be a sandbox server key.')
+    if BITESHIP_API_KEY and not BITESHIP_API_KEY.startswith('biteship_test.'):
+        raise RuntimeError('Staging Biteship key must be a testing key.')
 
 # Origin warehouse location used for all shipping rate calculations.
 BITESHIP_ORIGIN_DISTRICT_ID = os.environ.get('BITESHIP_ORIGIN_DISTRICT_ID', 'IDNP6IDNC135IDND654')

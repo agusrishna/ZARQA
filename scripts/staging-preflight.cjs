@@ -103,6 +103,14 @@ const STAGING_FUNCTIONS_ENV = Object.freeze({
 });
 const STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com';
 const STAGING_FIRESTORE_TRIGGERS = ['on_order_paid_aggregate', 'on_review_created'];
+// Secret Manager names are project-wide, so staging uses its own and never the
+// plain provider names another codebase in this project might bind.
+const STAGING_PROVIDER_SECRETS = Object.freeze([
+  'ZARQA_STAGING_BITESHIP_API_KEY',
+  'ZARQA_STAGING_BITESHIP_WEBHOOK_SECRET',
+  'ZARQA_STAGING_MIDTRANS_SERVER_KEY',
+]);
+const PROVIDER_CREDENTIAL_ENV = ['MIDTRANS_SERVER_KEY', 'BITESHIP_API_KEY', 'BITESHIP_WEBHOOK_SECRET', ...STAGING_PROVIDER_SECRETS];
 const FORBIDDEN_STAGING_FUNCTIONS = ['set_user_role'];
 
 function checkFunctionsDotenv(files, project) {
@@ -151,6 +159,13 @@ function verifyDeployedFunctions(list) {
     for (const [key, value] of Object.entries(STAGING_FUNCTIONS_ENV)) {
       if (env[key] !== value) throw new Error(`${name} harus memiliki ${key}=${value}.`);
     }
+    const leaked = PROVIDER_CREDENTIAL_ENV.filter(key => key in env);
+    if (leaked.length) throw new Error(`${name} tidak boleh menyimpan ${leaked.join(', ')} sebagai env biasa.`);
+    const secrets = (fn.serviceConfig?.secretEnvironmentVariables ?? [])
+      .map(item => (item?.key === item?.secret ? item.key : `${item?.key}->${item?.secret}`)).sort();
+    if (secrets.join(',') !== STAGING_PROVIDER_SECRETS.join(',')) {
+      throw new Error(`${name} harus mengikat tepat secret ${STAGING_PROVIDER_SECRETS.join(', ')}.`);
+    }
     if (fn.eventTrigger && String(fn.eventTrigger.eventType ?? '').startsWith('google.cloud.firestore.') &&
         eventFilter(fn, 'database') !== STAGING_DATABASE) {
       throw new Error(`Trigger ${name} harus menunjuk ke database ${STAGING_DATABASE}.`);
@@ -161,7 +176,7 @@ function verifyDeployedFunctions(list) {
 
 module.exports = {
   stagingProject, checkFunctionsDotenv, stagingFunctionsEnvText, verifyDeployedFunctions,
-  STAGING_FUNCTIONS_ENV, STAGING_FUNCTIONS_ENV_FILE, STAGING_RUNTIME_SERVICE_ACCOUNT,
+  STAGING_FUNCTIONS_ENV, STAGING_FUNCTIONS_ENV_FILE, STAGING_RUNTIME_SERVICE_ACCOUNT, STAGING_PROVIDER_SECRETS,
 };
 if (require.main === module) {
   try {
