@@ -33,6 +33,8 @@ RECONCILE_INTERVAL_SECONDS = 30
 RECOVERY_DELAY_SECONDS = 60 * 60
 RECOVERY_BATCH_SIZE = 8
 RECOVERY_FIELD = 'shipping.reconcile_due_at'
+# Status changes ZARQA observed, newest last; enough for a buyer and staff view.
+HISTORY_LIMIT = 20
 
 
 class ConcurrentShipmentUpdate(Exception):
@@ -46,7 +48,7 @@ def _tracking_fields(order):
     ))
 
 
-def shipment_patch(order, provider_status, waybill):
+def shipment_patch(order, provider_status, waybill, now=None):
     if order.get('payment', {}).get('status') != 'paid' or order.get('status') == 'cancelled':
         return {}
     _, current, previous_provider, previous_waybill = _tracking_fields(order)
@@ -73,6 +75,12 @@ def shipment_patch(order, provider_status, waybill):
         updates['shipping.provider_status'] = provider_status
     if waybill and waybill != previous_waybill:
         updates['shipping.waybill_number'] = waybill
+    if 'shipping.status' in updates or 'shipping.provider_status' in updates:
+        history = (order.get('shipping') or {}).get('history')
+        history = history if isinstance(history, list) else []
+        entry = {'status': incoming, 'provider_status': provider_status,
+                 'at': time.time() if now is None else now}
+        updates['shipping.history'] = [*history[-(HISTORY_LIMIT - 1):], entry]
     if order.get('status') in {'paid', 'processing'}:
         if incoming in {'picked_up', 'in_transit', 'delivered'}:
             updates['status'] = 'shipped'

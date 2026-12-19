@@ -389,6 +389,8 @@ async function nextCheckout(browser,db,query,paidId,rustPage){
       assert.equal(await returns.getByRole('link',{name:/PAGED-23/}).count(),0)
       console.log('Next buyer return filter OK')
 
+      await nextShippingStatus(page,owner,db,nextOrigin,paidId)
+
       await owner.goto(nextOrigin+'/seller/orders/print-awb?ids='+[paidId,'RECOVER-SHIPMENT'].join(','))
       await owner.getByText('2 pesanan siap dicetak. Pratinjau untuk pemeriksaan internal.',{exact:true}).waitFor()
       await owner.getByLabel('Ukuran kertas').selectOption('8x10cm')
@@ -888,6 +890,36 @@ async function orderPagination(page,db,ownOrder){
   console.log('Buyer order pagination, filters, reload, previous page and ownership OK')
 }
 
+async function nextShippingStatus(page,owner,db,origin,paidId){
+  const source=(await db.doc('orders/'+paidId).get()).data()
+  delete source.return_request
+  const ref=db.doc('orders/NEXT-SHIPPING-RETURN')
+  await ref.set({...source,id:ref.id,status:'shipped',createdAt:new Date(2026,3,1),
+    shipping:{...source.shipping,status:'in_transit',provider_status:'return_in_transit',waybill_number:'RESI-KEMBALI',
+      history:[
+        {status:'ready_to_ship',provider_status:'confirmed',at:1767225600},
+        {status:'in_transit',provider_status:'in_transit',at:1767312000},
+        {status:'in_transit',provider_status:'return_in_transit',at:1767398400},
+      ]}})
+  try{
+    await page.goto(origin+'/orders/'+ref.id)
+    const status=page.getByRole('region',{name:'Status pengiriman'})
+    await status.getByText('Paket dalam perjalanan kembali ke pengirim',{exact:true}).first().waitFor()
+    await status.getByText(/Paket sedang dikembalikan ke toko/).waitFor()
+    const history=status.getByRole('list',{name:'Riwayat pengiriman'}).getByRole('listitem')
+    assert.equal(await history.count(),3)
+    assert.match(await history.first().innerText(),/^Paket dalam perjalanan kembali ke pengirim/)
+    assert.match(await history.last().innerText(),/^Siap dikirim/)
+
+    await owner.goto(origin+'/seller/orders/'+ref.id)
+    await owner.getByText(/^Perlu tindakan: Paket dalam perjalanan kembali ke pengirim/).waitFor()
+    assert.equal(await owner.getByRole('list',{name:'Riwayat pengiriman'}).getByRole('listitem').count(),3)
+    console.log('Next buyer and staff see a returning package with its shipping history')
+  }finally{
+    await ref.delete()
+  }
+}
+
 module.exports=async function verify(page,browser){
   assert.equal(process.env.GCLOUD_PROJECT,'demo-zarqa')
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080')
@@ -934,6 +966,11 @@ module.exports=async function verify(page,browser){
     assert.equal(await page.getByText('Ajukan retur',{exact:true}).count(),0)
     assert.equal((await shippingNotice('on_hold',webhookSecret)).status,204)
     await page.getByText('Pengiriman tertunda',{exact:true}).waitFor()
+    // Biteship documents camelCase status names as well as snake_case.
+    assert.equal((await shippingNotice('droppingOff',webhookSecret)).status,204)
+    await page.getByText('Kurir sedang mengantar paket',{exact:true}).waitFor()
+    assert.deepEqual((await shipment.get()).get('shipping.history').map(entry=>entry.provider_status).slice(-3),
+      ['in_transit','on_hold','dropping_off'])
     assert.equal((await shippingNotice('delivered',webhookSecret)).status,204)
     await page.getByRole('button',{name:'Pesanan diterima',exact:true}).waitFor()
     const delivered=await shipment.get()

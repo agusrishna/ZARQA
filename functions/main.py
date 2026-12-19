@@ -428,7 +428,7 @@ def biteship_webhook(req: https_fn.Request) -> https_fn.Response:
     if not demo and (biteship.IS_MOCK or provider_id.startswith('MOCK-')):
         return https_fn.Response(status=503)
     try:
-        sync_shipping_notice(provider_id, status, waybill.strip(), demo=demo)
+        sync_shipping_notice(provider_id, biteship.normalize_status(status), waybill.strip(), demo=demo)
     except ConcurrentShipmentUpdate:
         return https_fn.Response('Retry shipment update.', status=503)
     except Exception:

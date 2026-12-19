@@ -4,6 +4,7 @@ import { use, useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Order } from '@/lib/types/order';
+import { formatShippingTime, shippingHistory, shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
 
 function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
@@ -26,7 +27,22 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
       <div className="rounded-lg border border-neutral-200 bg-white p-3">
         <p className="text-xs text-neutral-500">No. Pesanan</p>
         <p className="font-mono text-sm font-semibold">{order.id}</p>
-        <p className="mt-1 text-sm">Status: {order.status} · Pembayaran: {order.payment.status} · Pengiriman: {order.shipping.status}</p>
+        <p className="mt-1 text-sm">Status: {order.status} · Pembayaran: {order.payment.status} · Pengiriman: {shippingLabel(order.shipping)}</p>
+        {shippingNeedsAttention(order.shipping) && (
+          <p role="status" className="mt-2 rounded-md bg-amber-50 p-2 text-sm text-amber-900">
+            Perlu tindakan: {shippingLabel(order.shipping)}. Hubungi pembeli dan atur pengiriman ulang atau pengembalian dana.
+          </p>
+        )}
+        {shippingHistory(order).length > 0 && (
+          <ol aria-label="Riwayat pengiriman" className="mt-2 space-y-1 border-t border-neutral-100 pt-2 text-xs text-neutral-600">
+            {shippingHistory(order).map((entry, i) => (
+              <li key={`${entry.at}-${i}`} className="flex justify-between gap-2">
+                <span>{entry.label}</span>
+                <span className="text-neutral-400">{formatShippingTime(entry.at)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
         {order.shipping.waybill_number && <p className="mt-1 text-sm">No. Resi: <span className="font-mono">{order.shipping.waybill_number}</span></p>}
       </div>
 
