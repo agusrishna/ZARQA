@@ -135,6 +135,13 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Payments that need a person: written only by Cloud Functions, and
+    // financial, so only the owner may read them.
+    match /payment_reconciliation/{recordId} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
     // Webhook idempotency ledger — functions-only, no client access at all.
     match /processed_webhooks/{transactionId} {
       allow read, write: if false;
