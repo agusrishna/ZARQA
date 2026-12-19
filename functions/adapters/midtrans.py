@@ -5,6 +5,8 @@ https://docs.midtrans.com/reference/snap-api-overview.
 import base64
 import hashlib
 import hmac
+import time
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -16,6 +18,23 @@ SNAP_URL = (
     else 'https://app.sandbox.midtrans.com/snap/v1/transactions'
 )
 IS_MOCK = not MIDTRANS_SERVER_KEY
+STATUS_HOST = 'api.midtrans.com' if MIDTRANS_IS_PRODUCTION else 'api.sandbox.midtrans.com'
+# Snap closes this long before the stock reservation ends, so a payment
+# cannot arrive after the scheduler has released the items.
+SNAP_EXPIRY_MARGIN_MINUTES = 10
+JAKARTA = timezone(timedelta(hours=7))
+
+
+def snap_expiry(reservation_expires_at: float, now: float | None = None) -> dict:
+    now = time.time() if now is None else now
+    minutes = int((reservation_expires_at - now) // 60) - SNAP_EXPIRY_MARGIN_MINUTES
+    if minutes < 1:
+        raise ValueError('Reservation ends before payment can start')
+    return {
+        'start_time': datetime.fromtimestamp(now, JAKARTA).strftime('%Y-%m-%d %H:%M:%S +0700'),
+        'unit': 'minute',
+        'duration': minutes,
+    }
 
 
 def _auth_header() -> dict:
@@ -23,7 +42,8 @@ def _auth_header() -> dict:
     return {'Authorization': f'Basic {token}', 'Content-Type': 'application/json'}
 
 
-def create_snap_transaction(order_id: str, gross_amount: int, item_details: list[dict], customer_details: dict) -> dict:
+def create_snap_transaction(order_id: str, gross_amount: int, item_details: list[dict], customer_details: dict,
+                            reservation_expires_at: float | None = None) -> dict:
     if IS_MOCK:
         return {
             'token': f'MOCK-SNAP-{order_id}',
@@ -35,6 +55,8 @@ def create_snap_transaction(order_id: str, gross_amount: int, item_details: list
         'item_details': item_details,
         'customer_details': customer_details,
     }
+    if reservation_expires_at is not None:
+        payload['expiry'] = snap_expiry(reservation_expires_at)
     resp = requests.post(SNAP_URL, headers=_auth_header(), json=payload, timeout=10)
     resp.raise_for_status()
     return resp.json()
@@ -54,7 +76,20 @@ def verify_signature(order_id: str, status_code: str, gross_amount: str, signatu
 
 
 def transaction_status(transaction_id: str) -> dict:
-    host = 'api.midtrans.com' if MIDTRANS_IS_PRODUCTION else 'api.sandbox.midtrans.com'
-    resp = requests.get(f'https://{host}/v2/{transaction_id}/status', headers=_auth_header(), timeout=10)
+    resp = requests.get(f'https://{STATUS_HOST}/v2/{transaction_id}/status', headers=_auth_header(), timeout=10)
     resp.raise_for_status()
     return resp.json()
+
+
+def order_payment_status(order_id: str) -> dict | None:
+    """Midtrans status for an order, or None when no transaction exists for it."""
+    resp = requests.get(f'https://{STATUS_HOST}/v2/{order_id}/status', headers=_auth_header(),
+                        timeout=8, allow_redirects=False)
+    if resp.status_code == 404:
+        return None
+    resp.raise_for_status()
+    body = resp.json()
+    # The Status API may also report a missing transaction in the body.
+    if str(body.get('status_code')) == '404':
+        return None
+    return body

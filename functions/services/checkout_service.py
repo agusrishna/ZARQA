@@ -304,6 +304,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         'order_items': order_items,
         'customer_name': shipping['customer_name'],
         'phone': shipping['phone'],
+        'reservation_expires_at': reservation_expires_at,
     }
 
 

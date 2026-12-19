@@ -5,7 +5,7 @@ Dokumen ini mendampingi [grandplan](GRANDPLAN.md). Status di sini membedakan imp
 | Tahap | Implementasi lokal | Gate yang belum lulus |
 |---|---|---|
 | 0 Baseline | Rute awal, fixture emulator, dan skrip rilis tersedia | Ulangi gate penuh pada checkout bersih di CI |
-| 1 Integritas transaksi | Reservasi banyak SKU, webhook idempoten, rekonsiliasi, dan tes emulator tersedia | Validasi provider dan pemulihan pembayaran yang belum pasti |
+| 1 Integritas transaksi | Reservasi banyak SKU, webhook idempoten, rekonsiliasi, dan tes emulator tersedia | Validasi provider asli, termasuk cek status sebelum pelepasan stok dan expiry Snap. Keputusan atas pesanan yang ditahan masih manual |
 | 2 Fondasi Rust | Prototipe Axum dan Leptos, SSR katalog, sesi emulator, serta tes Rust tersedia | Mode live Rust belum memilih Firestore bernama dan tidak boleh diarahkan ke project bersama |
 | 3 Pembelian | Keranjang, Beli Sekarang, alamat, ongkir, voucher, dan riwayat tersedia untuk uji lokal | Skenario sandbox pembayaran dan pengiriman, serta pemulihan sesi di perangkat nyata |
 | 4 Operasional | Pickup, status kurir, label, retur, dan keputusan stok retur tersedia dalam implementasi lokal | Validasi provider asli, refund aktual, impor, rekonsiliasi laporan dan kebijakan operasi |
