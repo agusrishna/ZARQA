@@ -17,7 +17,8 @@ export function OrdersTable({
   onToggle: (id: string) => void;
   onToggleAll: () => void;
 }) {
-  const allSelected = orders.length > 0 && orders.every((o) => selected.has(o.id));
+  const eligible = orders.filter((order) => order.payment.status === 'paid');
+  const allSelected = eligible.length > 0 && eligible.every((order) => selected.has(order.id));
 
   return (
     <div className="overflow-x-auto rounded-lg border border-neutral-200">
@@ -25,7 +26,7 @@ export function OrdersTable({
         <thead className="bg-neutral-50 text-left text-xs text-neutral-500">
           <tr>
             <th className="w-10 p-3">
-              <input type="checkbox" checked={allSelected} onChange={onToggleAll} />
+              <input type="checkbox" aria-label="Pilih semua pesanan lunas di halaman ini" checked={allSelected} onChange={onToggleAll} disabled={eligible.length === 0} />
             </th>
             <th className="p-3">No. Pesanan</th>
             <th className="p-3">Pelanggan</th>
