@@ -18,6 +18,14 @@ $env:BITESHIP_AUTO_RECONCILE='false'
 $env:BITESHIP_WEBHOOK_SECRET='demo-zarqa-biteship-secret'
 $env:MIDTRANS_IS_PRODUCTION='false'
 if($env:JAVA_HOME){$env:Path="$env:JAVA_HOME\bin;$env:Path"}
+# Java on Windows opens NIO pipes over Unix domain sockets in TEMP; when that
+# fails the Firestore Emulator exits with "Unable to establish loopback
+# connection". A short socket directory inside the repo avoids it.
+$javaSockets=Join-Path $root '.rust-local\jtmp'
+if(($env:JAVA_TOOL_OPTIONS -notmatch 'jdk\.net\.unixdomain\.tmpdir') -and ($javaSockets -notmatch '\s')){
+ New-Item -Force -ItemType Directory $javaSockets | Out-Null
+ $env:JAVA_TOOL_OPTIONS=("$env:JAVA_TOOL_OPTIONS -Djdk.net.unixdomain.tmpdir=$javaSockets").Trim()
+}
 New-Item -Force -ItemType Directory "$demo/functions","$demo/public/pkg" | Out-Null
 Copy-Item firebase.json,firestore.rules,firestore.indexes.json,storage.rules $demo
 Copy-Item functions/main.py,functions/requirements.txt "$demo/functions"
