@@ -33,6 +33,8 @@ def get_rates(destination_district_id: str, items: list[dict]) -> list[dict]:
         return MOCK_COURIERS
     if str(destination_district_id).startswith('LOCAL-'):
         raise BiteshipError('Alamat simulasi hanya dapat digunakan dengan ongkir simulasi.')
+    if not BITESHIP_ORIGIN_DISTRICT_ID:
+        raise BiteshipError('Area gudang belum dikonfigurasi untuk ongkir.')
 
     resp = requests.post(
         f'{BASE_URL}/rates/couriers',

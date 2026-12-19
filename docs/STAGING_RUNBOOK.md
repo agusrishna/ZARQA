@@ -38,11 +38,26 @@ Workflow manual `.github/workflows/deploy-staging-functions.yml` sudah disiapkan
 
 1. `scripts/staging-preflight.cjs --ci` memeriksa target, lalu `functions/tests/test_firestore_target.py` menjalankan discovery `main.py` dengan env staging. Tes gagal bila ada trigger Firestore di luar `zarqa-staging`, fungsi yang tidak berjalan sebagai service account runtime staging, atau `set_user_role` ikut terdaftar.
 2. Setelah OIDC, CI memastikan database `zarqa-staging` ada di `asia-southeast2`, service account runtime `zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com` sudah dibuat, dan ketiga secret provider staging (lihat di bawah) memiliki versi aktif.
-3. `--write-functions-env` menulis `functions/.env.staging` di runner saja, berisi tepat `ZARQA_APP_ENVIRONMENT=staging`, `ZARQA_FIRESTORE_DATABASE=zarqa-staging`, `MIDTRANS_IS_PRODUCTION=false`, dan `BITESHIP_AUTO_RECONCILE=false`. Guard menolak bila `functions/.env`, `.env.zarqa-erp-system`, `.env.default`, atau `.env.staging` sudah ada, karena dua berkas pertama juga terbaca oleh deploy produksi project ini.
+3. `--write-functions-env` menulis `functions/.env.staging` di runner saja, berisi tepat `ZARQA_APP_ENVIRONMENT=staging`, `ZARQA_FIRESTORE_DATABASE=zarqa-staging`, `MIDTRANS_IS_PRODUCTION=false`, dan `BITESHIP_AUTO_RECONCILE=false`, ditambah data gudang bila diisi (lihat di bawah). Guard menolak bila `functions/.env`, `.env.zarqa-erp-system`, `.env.default`, atau `.env.staging` sudah ada, karena dua berkas pertama juga terbaca oleh deploy produksi project ini.
 4. Deploy memakai `--project staging` (alias, agar Firebase CLI memuat `.env.staging`) dan `--only functions:zarqa-staging`. Jangan menambah `--force`: Firebase CLI hanya menghapus fungsi di codebase `zarqa-staging`, dan tanpa `--force` mode non-interaktif berhenti alih-alih menghapus.
 5. Postcheck `--functions-postcheck` membaca `gcloud functions list` dan gagal bila fungsi berawalan `zarqa-staging-` tidak berlabel codebase staging, tidak berjalan sebagai service account runtime staging, tidak membawa keempat env di atas, tidak mengikat tepat tiga secret staging, menyimpan kunci provider sebagai env biasa, memiliki trigger Firestore ke database lain, atau memuat `set_user_role`. Fungsi aplikasi lain diabaikan dan tidak diubah.
 
 Selama staging, `functions/main.py` memasang `service_account` khusus lewat `set_global_options`. Fungsi staging tidak berjalan sebagai service account compute default, yang biasanya memiliki Editor di seluruh project. Fungsi staging hanya membutuhkan Firestore; Storage dan Auth Admin tidak dipakai karena `set_user_role` tidak dideploy.
+
+### Data gudang staging
+
+Pickup Biteship membutuhkan kontak dan alamat gudang asal. Data ini berisi nama dan nomor telepon, jadi disimpan sebagai **secret environment GitHub `staging`**, bukan di repository, agar tersamarkan di log CI. Isi keempatnya sekaligus atau kosongkan semuanya:
+
+| Secret environment `staging` | Ditulis ke env fungsi | Validasi |
+|---|---|---|
+| `ZARQA_STAGING_ORIGIN_CONTACT_NAME` | `BITESHIP_ORIGIN_CONTACT_NAME` | Minimal 2 karakter |
+| `ZARQA_STAGING_ORIGIN_CONTACT_PHONE` | `BITESHIP_ORIGIN_CONTACT_PHONE` | Nomor ponsel Indonesia (`08…`, `628…`, atau `+628…`); spasi dan tanda hubung dibuang |
+| `ZARQA_STAGING_ORIGIN_ADDRESS` | `BITESHIP_ORIGIN_ADDRESS` | Minimal 10 karakter |
+| `ZARQA_STAGING_ORIGIN_DISTRICT_ID` | `BITESHIP_ORIGIN_DISTRICT_ID` | ID area Biteship berformat `IDNP…IDNC…IDND…` (opsional `IDZ…`); ID simulasi `LOCAL-`/`DEMO-` ditolak |
+
+Semua nilai maksimal 300 karakter dan tidak boleh berisi tanda kutip ganda, backslash, atau baris baru, karena ditulis dalam tanda kutip di `.env.staging`. Pesan error hanya menyebut nama input, tidak pernah nilainya. Bila sebagian saja yang diisi, workflow berhenti sebelum deploy; postcheck juga menolak fungsi dengan data gudang tidak lengkap atau area palsu.
+
+Tanpa data gudang, staging tidak memakai ID area bawaan seperti produksi. Ongkir nyata ditolak dengan pesan "Area gudang belum dikonfigurasi untuk ongkir." dan pickup menolak karena data gudang belum tersedia; keduanya kembali ke klien sebagai `FAILED_PRECONDITION`. Data gudang tetap terlihat sebagai env fungsi bagi pemilik izin baca Cloud Functions di project.
 
 ### Secret provider staging
 
@@ -81,7 +96,7 @@ Izin deploy Functions di atas berlaku di seluruh project, karena Cloud Functions
 
 Setelah IAM dan ketiga secret siap:
 1. Jalankan workflow dari `main`, lalu panggil `zarqa-staging-healthcheck` dan periksa log tidak ada akses ke database `(default)`.
-2. Pickup kurir nyata masih membutuhkan alamat gudang (`BITESHIP_ORIGIN_CONTACT_NAME`, `BITESHIP_ORIGIN_CONTACT_PHONE`, `BITESHIP_ORIGIN_ADDRESS`, `BITESHIP_ORIGIN_DISTRICT_ID`) yang belum dimasukkan ke env staging. Sampai itu disetujui, pickup gagal tertutup dengan pesan data gudang belum tersedia.
+2. Isi data gudang staging (lihat bagian berikut) sebelum menguji ongkir atau pickup nyata.
 3. Fungsi berjalan di `us-central1` sementara database staging ada di `asia-southeast2`. Trigger Firestore tetap berada di region database, tetapi setiap baca/tulis menyeberang region. Ukur latensinya sebelum memutuskan memindahkan region fungsi staging (perubahan region juga menyentuh `lib/firebase/client.ts`).
 4. Uji bahwa checkout, webhook, dan scheduler tidak menyentuh database default atau pengguna aplikasi lain. Setelah itu baru jalankan rollout App Hosting staging.
 

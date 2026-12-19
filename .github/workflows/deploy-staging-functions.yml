@@ -96,7 +96,14 @@ jobs:
 
       # Firebase CLI loads functions/.env.<alias>; only the `staging` alias reads
       # this file, so production deploys of the same project never pick it up.
+      # Warehouse contact details stay in the `staging` environment's secrets so
+      # they are masked in logs; all four or none must be set.
       - name: Write ephemeral staging runtime env
+        env:
+          ZARQA_STAGING_ORIGIN_CONTACT_NAME: ${{ secrets.ZARQA_STAGING_ORIGIN_CONTACT_NAME }}
+          ZARQA_STAGING_ORIGIN_CONTACT_PHONE: ${{ secrets.ZARQA_STAGING_ORIGIN_CONTACT_PHONE }}
+          ZARQA_STAGING_ORIGIN_ADDRESS: ${{ secrets.ZARQA_STAGING_ORIGIN_ADDRESS }}
+          ZARQA_STAGING_ORIGIN_DISTRICT_ID: ${{ secrets.ZARQA_STAGING_ORIGIN_DISTRICT_ID }}
         run: node scripts/staging-preflight.cjs --ci --write-functions-env
 
       # The process env keeps discovery on staging even if the dotenv file were
