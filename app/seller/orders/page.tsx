@@ -1,19 +1,42 @@
 'use client';
 
-import { useState } from 'react';
-import { SELLER_ORDER_FILTERS, SELLER_ORDER_PAGE_SIZE, useSellerOrders, type SellerOrderFilter } from '@/lib/data/orders';
+import { Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { SELLER_ORDER_FILTERS, SELLER_ORDER_PAGE_SIZE, parseSellerOrderFilter, useSellerOrders, type SellerOrderFilter } from '@/lib/data/orders';
 import { OrdersTable } from '@/components/seller/OrdersTable';
 import { BulkActionBar } from '@/components/seller/BulkActionBar';
 import { biteshipRequestPickup } from '@/lib/functions/callable';
 
-export default function SellerOrdersPage() {
-  const { orders, loading, error: loadError, filter, setFilter, pageIndex, hasNext, nextPage, previousPage, reload } = useSellerOrders();
+function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
+  const router = useRouter();
+  const { orders, loading, error: loadError, pageIndex, hasNext, nextPage, previousPage, reload } = useSellerOrders(filter);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [orderId, setOrderId] = useState('');
+  const [lookupError, setLookupError] = useState('');
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const eligibleOrders = orders.filter((o) => o.payment.status === 'paid');
   const selected = new Set((loading || loadError ? [] : eligibleOrders).filter((order) => selectedIds.has(order.id)).map((order) => order.id));
+
+  function changeFilter(next: SellerOrderFilter) {
+    if (next === filter) return;
+    const url = new URL(window.location.href);
+    if (next === 'all') url.searchParams.delete('queue');
+    else url.searchParams.set('queue', next);
+    window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  function openOrder(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const id = orderId.trim();
+    if (!id || id.length > 128 || id === '.' || id === '..' || id.includes('/') || id.includes('\\')) {
+      setLookupError('Masukkan ID pesanan yang valid.');
+      return;
+    }
+    setLookupError('');
+    router.push(`/seller/orders/${encodeURIComponent(id)}`);
+  }
 
   function toggle(id: string) {
     setSelectedIds((prev) => {
@@ -56,11 +79,26 @@ export default function SellerOrdersPage() {
   return (
     <div className="space-y-3">
       <h1 className="text-lg font-semibold text-neutral-900">Pesanan</h1>
+      <form onSubmit={openOrder} className="flex flex-wrap items-end gap-2">
+        <label className="grid gap-1 text-sm text-neutral-700">
+          Cari nomor pesanan
+          <input
+            value={orderId}
+            onChange={(event) => { setOrderId(event.target.value); setLookupError(''); }}
+            placeholder="Masukkan ID lengkap"
+            maxLength={128}
+            autoComplete="off"
+            className="w-full rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-neutral-900 sm:w-72"
+          />
+        </label>
+        <button type="submit" className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white">Buka pesanan</button>
+        {lookupError && <p role="alert" className="w-full text-sm text-red-700">{lookupError}</p>}
+      </form>
       <label className="flex flex-wrap items-center gap-2 text-sm text-neutral-700">
         Antrean
         <select
           value={filter}
-          onChange={(event) => { setSelectedIds(new Set()); setFilter(event.target.value as SellerOrderFilter); }}
+          onChange={(event) => changeFilter(event.target.value as SellerOrderFilter)}
           disabled={processing}
           className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-neutral-900"
         >
@@ -83,4 +121,14 @@ export default function SellerOrdersPage() {
       </div>
     </div>
   );
+}
+
+function SellerOrdersFromUrl() {
+  const searchParams = useSearchParams();
+  const filter = parseSellerOrderFilter(searchParams.get('queue'));
+  return <SellerOrdersContent key={filter} filter={filter} />;
+}
+
+export default function SellerOrdersPage() {
+  return <Suspense fallback={<p role="status" className="text-neutral-500">Memuat antrean pesanan...</p>}><SellerOrdersFromUrl /></Suspense>;
 }

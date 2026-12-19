@@ -14,16 +14,21 @@ function formatRupiah(amount: number): string {
 
 export default function SellerOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const [order, setOrder] = useState<Order | null>(null);
+  const [result, setResult] = useState<{ id: string; order: Order | null; error: string }>();
   const { isOwner } = useRole();
 
   useEffect(() => {
     return onSnapshot(doc(db, 'orders', id), (snap) => {
-      if (snap.exists()) setOrder({ id: snap.id, ...(snap.data() as Omit<Order, 'id'>) });
+      setResult({ id, order: snap.exists() ? { id: snap.id, ...(snap.data() as Omit<Order, 'id'>) } : null, error: '' });
+    }, () => {
+      setResult({ id, order: null, error: 'Pesanan belum dapat dimuat. Coba lagi.' });
     });
   }, [id]);
 
-  if (!order) return <p className="text-neutral-500">Memuat pesanan...</p>;
+  if (!result || result.id !== id) return <p role="status" className="text-neutral-500">Memuat pesanan...</p>;
+  if (result.error) return <p role="alert" className="text-red-700">{result.error}</p>;
+  if (!result.order) return <p role="status" className="text-neutral-600">Pesanan tidak ditemukan.</p>;
+  const order = result.order;
 
   return (
     <div className="max-w-xl space-y-4">

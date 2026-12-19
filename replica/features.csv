@@ -19,8 +19,8 @@ Cancel and return request,buyer aftersales,must,yes,partial,Return routes exist;
 Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exists; end to end validation pending
 Buyer seller messaging,buyer support,should,yes,no,No conversation data model or UI
 Buyer notifications,buyer support,should,yes,no,No notification center
-Seller task dashboard,seller dashboard,must,yes,partial,GMV and order count exist; task queue incomplete
-Seller order queue and filters,seller orders,must,yes,partial,Bounded live pages now filter payment or shipping status in Firestore; combined filters SLA and saved views remain open
+Seller task dashboard,seller dashboard,must,yes,partial,GMV and order count plus task shortcuts exist; queue counts and SLA remain open
+Seller order queue and filters,seller orders,must,yes,partial,Bounded status filters have shareable URLs and exact ID lookup; combined filters SLA and saved views remain open
 Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and labels exist; live provider unverified
 Bulk shipment and label print,seller logistics,must,yes,partial,Local bulk preview and PDF path exist
 Shipment exception handling,seller logistics,must,yes,partial,Open PR 15 proposes returned shipment actions

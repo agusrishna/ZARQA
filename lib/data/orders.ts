@@ -18,6 +18,10 @@ export const SELLER_ORDER_FILTERS = [
 
 export type SellerOrderFilter = (typeof SELLER_ORDER_FILTERS)[number]['value'];
 
+export function parseSellerOrderFilter(value: string | null): SellerOrderFilter {
+  return SELLER_ORDER_FILTERS.find((option) => option.value === value)?.value ?? 'all';
+}
+
 function filterConstraint(filter: SellerOrderFilter): QueryConstraint[] {
   switch (filter) {
     case 'payment_pending': return [where('payment.status', '==', 'pending')];
@@ -30,7 +34,7 @@ function filterConstraint(filter: SellerOrderFilter): QueryConstraint[] {
   }
 }
 
-export function useSellerOrders() {
+export function useSellerOrders(filter: SellerOrderFilter) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -39,7 +43,6 @@ export function useSellerOrders() {
   const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot | null>(null);
   const [hasNext, setHasNext] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const [filter, setCurrentFilter] = useState<SellerOrderFilter>('all');
   const pageStart = pageStarts[pageIndex];
 
   useEffect(() => {
@@ -64,18 +67,6 @@ export function useSellerOrders() {
     });
   }, [filter, pageStart, refresh]);
 
-  function setFilter(next: SellerOrderFilter) {
-    if (next === filter) return;
-    setOrders([]);
-    setLastVisible(null);
-    setHasNext(false);
-    setLoading(true);
-    setError('');
-    setPageStarts([null]);
-    setPageIndex(0);
-    setCurrentFilter(next);
-  }
-
   function goToPage(index: number, start?: QueryDocumentSnapshot) {
     if (start) setPageStarts((previous) => [...previous.slice(0, index), start]);
     setOrders([]);
@@ -87,7 +78,7 @@ export function useSellerOrders() {
   }
 
   return {
-    orders, loading, error, filter, setFilter, pageIndex, hasNext,
+    orders, loading, error, pageIndex, hasNext,
     nextPage: () => { if (hasNext && lastVisible) goToPage(pageIndex + 1, lastVisible); },
     previousPage: () => { if (pageIndex > 0) goToPage(pageIndex - 1); },
     reload: () => { setLoading(true); setError(''); setRefresh((value) => value + 1); },
