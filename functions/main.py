@@ -26,7 +26,14 @@ from services.shipment_sync import (
 )
 from services.webhook_ledger import apply_webhook, expire_order, PaymentMismatch
 
-options.set_global_options(region='us-central1')
+STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
+
+# Staging shares the Firebase project with other apps, so its Functions run as a
+# dedicated identity instead of the project-wide default compute account.
+if is_staging:
+    options.set_global_options(region='us-central1', service_account=STAGING_RUNTIME_SERVICE_ACCOUNT)
+else:
+    options.set_global_options(region='us-central1')
 
 
 @https_fn.on_request()

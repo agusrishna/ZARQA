@@ -1,5 +1,5 @@
 // Validate every deployment target before contacting or changing Firebase.
-const {readFileSync} = require('node:fs');
+const {readdirSync, readFileSync, writeFileSync} = require('node:fs');
 const {resolve} = require('node:path');
 
 const STAGING_DATABASE = 'zarqa-staging';
@@ -91,11 +91,88 @@ function stagingProject(config, env, {ci = false, deployConfig, indexConfig, rul
   return project;
 }
 
-module.exports = {stagingProject};
+// Firebase CLI loads functions/.env, .env.<projectId> and .env.<alias>. Staging
+// deploys with alias `staging`, so only .env.staging may carry its runtime config;
+// the other two would also be read by production deploys of this project.
+const STAGING_FUNCTIONS_ENV_FILE = '.env.staging';
+const STAGING_FUNCTIONS_ENV = Object.freeze({
+  ZARQA_APP_ENVIRONMENT: 'staging',
+  ZARQA_FIRESTORE_DATABASE: STAGING_DATABASE,
+  MIDTRANS_IS_PRODUCTION: 'false',
+  BITESHIP_AUTO_RECONCILE: 'false',
+});
+const STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com';
+const STAGING_FIRESTORE_TRIGGERS = ['on_order_paid_aggregate', 'on_review_created'];
+const FORBIDDEN_STAGING_FUNCTIONS = ['set_user_role'];
+
+function checkFunctionsDotenv(files, project) {
+  const shared = files.filter(name => ['.env', `.env.${project}`, '.env.default', STAGING_FUNCTIONS_ENV_FILE].includes(name));
+  if (shared.length) {
+    throw new Error(`Folder functions tidak boleh berisi ${shared.join(', ')} sebelum deploy staging.`);
+  }
+}
+
+function stagingFunctionsEnvText() {
+  return Object.entries(STAGING_FUNCTIONS_ENV).map(([key, value]) => `${key}=${value}`).join('\n') + '\n';
+}
+
+function shortName(fullName) {
+  return String(fullName ?? '').split('/').pop();
+}
+
+function eventFilter(fn, attribute) {
+  const filters = fn.eventTrigger?.eventFilters;
+  if (Array.isArray(filters)) return filters.find(item => item?.attribute === attribute)?.value;
+  return filters?.[attribute];
+}
+
+// Checks `gcloud functions list --format=json` output after a staging deploy.
+function verifyDeployedFunctions(list) {
+  if (!Array.isArray(list)) throw new Error('Daftar Functions dari gcloud tidak valid.');
+  const prefix = `${STAGING_FUNCTIONS_PREFIX}-`;
+  const staging = list.filter(fn => shortName(fn?.name).startsWith(prefix) ||
+    fn?.labels?.['firebase-functions-codebase'] === STAGING_FUNCTIONS_CODEBASE);
+  const names = new Set(staging.map(fn => shortName(fn.name).slice(prefix.length)));
+  for (const required of ['healthcheck', ...STAGING_FIRESTORE_TRIGGERS]) {
+    if (!names.has(required)) throw new Error(`Function staging ${required} tidak ditemukan.`);
+  }
+  for (const forbidden of FORBIDDEN_STAGING_FUNCTIONS) {
+    if (names.has(forbidden)) throw new Error(`Function ${forbidden} tidak boleh ada di staging.`);
+  }
+  for (const fn of staging) {
+    const name = shortName(fn.name);
+    const env = fn.serviceConfig?.environmentVariables ?? {};
+    if (!name.startsWith(prefix) || fn.labels?.['firebase-functions-codebase'] !== STAGING_FUNCTIONS_CODEBASE) {
+      throw new Error(`${name} harus memakai prefix dan codebase staging.`);
+    }
+    if (fn.serviceConfig?.serviceAccountEmail !== STAGING_RUNTIME_SERVICE_ACCOUNT) {
+      throw new Error(`${name} harus berjalan sebagai ${STAGING_RUNTIME_SERVICE_ACCOUNT}.`);
+    }
+    for (const [key, value] of Object.entries(STAGING_FUNCTIONS_ENV)) {
+      if (env[key] !== value) throw new Error(`${name} harus memiliki ${key}=${value}.`);
+    }
+    if (fn.eventTrigger && String(fn.eventTrigger.eventType ?? '').startsWith('google.cloud.firestore.') &&
+        eventFilter(fn, 'database') !== STAGING_DATABASE) {
+      throw new Error(`Trigger ${name} harus menunjuk ke database ${STAGING_DATABASE}.`);
+    }
+  }
+  return [...names].sort();
+}
+
+module.exports = {
+  stagingProject, checkFunctionsDotenv, stagingFunctionsEnvText, verifyDeployedFunctions,
+  STAGING_FUNCTIONS_ENV, STAGING_FUNCTIONS_ENV_FILE, STAGING_RUNTIME_SERVICE_ACCOUNT,
+};
 if (require.main === module) {
   try {
     const root = resolve(__dirname, '..');
     const readJson = name => JSON.parse(readFileSync(resolve(root, name), 'utf8'));
+    const postcheck = process.argv.indexOf('--functions-postcheck');
+    if (postcheck !== -1) {
+      const names = verifyDeployedFunctions(JSON.parse(readFileSync(process.argv[postcheck + 1], 'utf8')));
+      console.log(`Functions staging terverifikasi (${names.length}):`, names.join(', '));
+      return;
+    }
     const project = stagingProject(readJson('.firebaserc'), process.env, {
       ci: process.argv.includes('--ci'),
       deployConfig: readJson('firebase.staging.json'),
@@ -105,6 +182,12 @@ if (require.main === module) {
       productionConfig: readJson('firebase.json'),
     });
     console.log('Target staging terverifikasi:', project, STAGING_DATABASE, STAGING_BUCKET);
+    if (process.argv.includes('--write-functions-env')) {
+      const functionsDir = resolve(root, 'functions');
+      checkFunctionsDotenv(readdirSync(functionsDir), project);
+      writeFileSync(resolve(functionsDir, STAGING_FUNCTIONS_ENV_FILE), stagingFunctionsEnvText(), {flag: 'wx'});
+      console.log(`Env runtime staging ditulis ke functions/${STAGING_FUNCTIONS_ENV_FILE}.`);
+    }
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

@@ -2,7 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {resolve} = require('node:path');
-const {stagingProject} = require('./staging-preflight.cjs');
+const {
+  stagingProject, checkFunctionsDotenv, stagingFunctionsEnvText, verifyDeployedFunctions,
+  STAGING_RUNTIME_SERVICE_ACCOUNT,
+} = require('./staging-preflight.cjs');
 
 const root = resolve(__dirname, '..');
 const readJson = name => JSON.parse(readFileSync(resolve(root, name), 'utf8'));
@@ -83,4 +86,69 @@ test('rejects changing both Firebase aliases away from the approved project', ()
   changed.projects.staging = 'other-firebase-project';
   changed.targets['other-firebase-project'] = changed.targets['zarqa-erp-system'];
   assert.throws(() => stagingProject(changed, {...env, FIREBASE_STAGING_PROJECT: 'other-firebase-project'}, options));
+});
+
+test('rejects Functions dotenv files that production deploys would also load', () => {
+  assert.doesNotThrow(() => checkFunctionsDotenv(['.env.local', '.env.local.example', 'main.py'], 'zarqa-erp-system'));
+  for (const name of ['.env', '.env.zarqa-erp-system', '.env.default', '.env.staging']) {
+    assert.throws(() => checkFunctionsDotenv([name], 'zarqa-erp-system'));
+  }
+});
+
+test('writes only the approved staging runtime variables', () => {
+  assert.equal(stagingFunctionsEnvText(), [
+    'ZARQA_APP_ENVIRONMENT=staging',
+    'ZARQA_FIRESTORE_DATABASE=zarqa-staging',
+    'MIDTRANS_IS_PRODUCTION=false',
+    'BITESHIP_AUTO_RECONCILE=false',
+    '',
+  ].join('\n'));
+});
+
+const deployed = (id, extra = {}) => ({
+  name: `projects/zarqa-erp-system/locations/us-central1/functions/zarqa-staging-${id}`,
+  environment: 'GEN_2',
+  labels: {'deployment-tool': 'cli-firebase', 'firebase-functions-codebase': 'zarqa-staging'},
+  serviceConfig: {
+    serviceAccountEmail: STAGING_RUNTIME_SERVICE_ACCOUNT,
+    environmentVariables: {
+      ZARQA_APP_ENVIRONMENT: 'staging', ZARQA_FIRESTORE_DATABASE: 'zarqa-staging',
+      MIDTRANS_IS_PRODUCTION: 'false', BITESHIP_AUTO_RECONCILE: 'false', GCLOUD_PROJECT: 'zarqa-erp-system',
+    },
+  },
+  ...extra,
+});
+const firestoreTrigger = database => ({
+  eventTrigger: {
+    eventType: 'google.cloud.firestore.document.v1.updated',
+    eventFilters: [{attribute: 'database', value: database}, {attribute: 'namespace', value: '(default)'}],
+  },
+});
+const healthyDeploy = () => [
+  deployed('healthcheck'),
+  deployed('on_order_paid_aggregate', firestoreTrigger('zarqa-staging')),
+  deployed('on_review_created', firestoreTrigger('zarqa-staging')),
+  {name: 'projects/zarqa-erp-system/locations/us-central1/functions/other_app_fn', labels: {}},
+];
+
+test('accepts an isolated staging Functions deployment and ignores other apps', () => {
+  assert.deepEqual(verifyDeployedFunctions(healthyDeploy()),
+    ['healthcheck', 'on_order_paid_aggregate', 'on_review_created']);
+});
+
+test('rejects deployed staging Functions that could reach shared resources', () => {
+  const mutations = [
+    list => list.push(deployed('set_user_role')),
+    list => { list[0].serviceConfig.serviceAccountEmail = '1035955203879-compute@developer.gserviceaccount.com'; },
+    list => { list[0].serviceConfig.environmentVariables.ZARQA_FIRESTORE_DATABASE = '(default)'; },
+    list => { delete list[0].serviceConfig.environmentVariables.ZARQA_APP_ENVIRONMENT; },
+    list => { list[1].eventTrigger.eventFilters[0].value = '(default)'; },
+    list => { list[0].labels['firebase-functions-codebase'] = 'default'; },
+    list => list.splice(1, 1),
+  ];
+  for (const mutate of mutations) {
+    const list = healthyDeploy();
+    mutate(list);
+    assert.throws(() => verifyDeployedFunctions(list));
+  }
 });
