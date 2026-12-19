@@ -5,7 +5,16 @@ on:
   push:
     branches: [main, master]
   workflow_dispatch:
+    inputs:
+      full_release:
+        description: Run the full Rust and emulator release gate
+        type: boolean
+        default: true
   workflow_call:
+    inputs:
+      full_release:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -17,7 +26,7 @@ concurrency:
 jobs:
   release-check:
     name: Build and test on Firebase Emulator
-    runs-on: windows-2022
+    runs-on: ${{ inputs.full_release && 'windows-2022' || 'ubuntu-latest' }}
     timeout-minutes: 45
     env:
       NEXT_TELEMETRY_DISABLED: "1"
@@ -45,24 +54,41 @@ jobs:
           distribution: temurin
           java-version: "25"
 
-      - name: Install web and Python dependencies
+      - name: Install web and Python dependencies for full release
+        if: ${{ inputs.full_release }}
         shell: pwsh
         run: |
           npm ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm install --prefix .rust-local --no-save --ignore-scripts playwright-core@1.66.1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m venv functions/venv
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & functions/venv/Scripts/python.exe -m pip install -r functions/requirements-dev.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install web and Python dependencies for quick gate
+        if: ${{ !inputs.full_release }}
+        shell: bash
+        run: |
+          npm ci
+          python -m venv functions/venv
+          functions/venv/bin/python -m pip install -r functions/requirements-dev.txt
+
+      - name: Prepare browser test dependency
+        if: ${{ inputs.full_release }}
+        shell: pwsh
+        run: |
+          npm install --prefix .rust-local --no-save --ignore-scripts playwright-core@1.66.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify Python Firestore isolation
+        if: ${{ inputs.full_release }}
         shell: pwsh
         run: |
           & functions/venv/Scripts/python.exe -m pytest -q functions/tests/test_firestore_target.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Prepare Rust and WASM tooling
+        if: ${{ inputs.full_release }}
         shell: pwsh
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt --target wasm32-unknown-unknown
@@ -74,14 +100,30 @@ jobs:
           cargo fetch --locked --manifest-path rust/Cargo.toml
 
       - name: Verify demo release
+        if: ${{ inputs.full_release }}
         shell: powershell
         run: |
           npm run lint
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/release-check.ps1
 
+      - name: Verify primary app and Firestore rules
+        if: ${{ !inputs.full_release }}
+        shell: bash
+        env:
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: demo-zarqa
+          NEXT_PUBLIC_FIREBASE_API_KEY: demo-key
+          NEXT_PUBLIC_USE_EMULATOR: 'true'
+        run: |
+          npm run lint
+          ./node_modules/.bin/tsc --noEmit --incremental false
+          node --test scripts/staging-web.test.cjs scripts/staging-preflight.test.cjs
+          PYTHONPATH=functions functions/venv/bin/python -m pytest -q functions/tests/test_firestore_target.py functions/tests/test_return_inventory.py functions/tests/test_local_shipping.py functions/tests/test_payment_recovery.py
+          npm run build
+          ./node_modules/.bin/firebase emulators:exec --only firestore --project demo-zarqa "npm run test:rules"
+
       - name: Save demo measurement reports
-        if: always()
+        if: ${{ always() && inputs.full_release }}
         uses: actions/upload-artifact@v4
         with:
           name: zarqa-demo-measurements
