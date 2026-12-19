@@ -253,6 +253,51 @@ async function nextConcurrentCart(page,db,origin,paidId){
   }
 }
 
+async function nextAddressAreaPicker(page,db,origin,paidId){
+  const profile=db.doc('users/'+(await db.doc('orders/'+paidId).get()).get('userId'))
+  const addresses=(await profile.get()).get('addresses')
+  const searches=[]
+  const countSearch=route=>{
+    if(route.request().method()==='POST')searches.push(route.request().postDataJSON().data.query)
+    return route.continue()
+  }
+  const label='Alamat Wilayah Uji'
+  try{
+    await page.route('**/search_areas',countSearch)
+    await page.goto(origin+'/profile/addresses')
+    await page.getByRole('button',{name:'Tambah',exact:true}).click()
+    assert.equal(await page.locator('input[placeholder*="district_id"]').count(),0)
+    await page.getByPlaceholder('Label (mis. Rumah, Kantor)').fill(label)
+    await page.getByPlaceholder('Nama Penerima').fill('Penerima Uji')
+    await page.getByPlaceholder('No. Telepon').fill('081200000000')
+    await page.getByPlaceholder('Detail alamat (jalan, no. rumah, patokan)').fill('Jalan Uji No. 1')
+    await page.getByRole('button',{name:'Simpan Alamat',exact:true}).click()
+    await page.getByText('Pilih kecamatan dari daftar agar ongkir bisa dihitung.',{exact:true}).waitFor()
+
+    const search=page.getByRole('combobox',{name:'Cari kecamatan, kota, atau kode pos'})
+    await search.pressSequentially('ta',{delay:40})
+    await page.getByText('Ketik minimal 3 huruf, atau 5 angka kode pos.',{exact:true}).waitFor()
+    await search.pressSequentially('man',{delay:40})
+    const option=page.getByRole('option',{name:'Taman, Kota Contoh, Provinsi Contoh. 01234'})
+    await option.waitFor()
+    // Typing pauses gate the search, so one word costs one provider lookup.
+    assert.deepEqual(searches,['taman'])
+    await option.getByRole('button').click()
+    await page.getByRole('button',{name:'Ganti',exact:true}).waitFor()
+    await page.getByRole('button',{name:'Simpan Alamat',exact:true}).click()
+    await page.getByText(label,{exact:true}).waitFor()
+
+    const saved=(await profile.get()).get('addresses').find(entry=>entry.label===label)
+    assert.deepEqual(
+      ['district_id','province','city','district','postalCode'].map(key=>saved[key]),
+      ['LOCAL-01234-taman','Provinsi Contoh','Kota Contoh','Taman','01234'])
+    console.log('Next address form picks a searched shipping area without typing its ID')
+  }finally{
+    await page.unroute('**/search_areas',countSearch)
+    await profile.update({addresses})
+  }
+}
+
 async function nextShippingQuote(page,db,origin,query,paidId){
   const order=(await db.doc('orders/'+paidId).get()).data()
   const profile=db.doc('users/'+order.userId)
@@ -352,6 +397,7 @@ async function nextCheckout(browser,db,query,paidId,rustPage){
     await nextRelatedProducts(page,db,'http://127.0.0.1:3101')
     await nextConcurrentCart(page,db,'http://127.0.0.1:3101',paidId)
     const nextOrigin='http://127.0.0.1:3101'
+    await nextAddressAreaPicker(page,db,nextOrigin,paidId)
     const unpaidId=await nextShippingQuote(page,db,nextOrigin,query,paidId)
     await page.goto(nextOrigin+'/orders?tab=unpaid')
     await page.getByRole('link',{name:new RegExp(unpaidId)}).waitFor()

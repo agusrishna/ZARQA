@@ -69,6 +69,22 @@ def calculate_shipping(req: https_fn.CallableRequest) -> dict:
     return {'couriers': couriers}
 
 
+@https_fn.on_call(timeout_sec=15)
+def search_areas(req: https_fn.CallableRequest) -> dict:
+    # Signed-in buyers only: live Maps searches count against the provider quota.
+    if not req.auth:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAUTHENTICATED, 'Masuk untuk mencari wilayah.')
+    try:
+        query = req.data.get('query') if isinstance(req.data, dict) else None
+        return {'areas': biteship.search_areas(query)}
+    except biteship.BiteshipError as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
+    except biteship.requests.RequestException as exc:
+        logging.warning('Biteship area search failed: %s', type(exc).__name__)
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAVAILABLE,
+                                  'Pencarian wilayah sedang tidak tersedia. Coba lagi.') from exc
+
+
 @https_fn.on_call()
 def checkout_payment(req: https_fn.CallableRequest) -> dict:
     if req.auth is None:

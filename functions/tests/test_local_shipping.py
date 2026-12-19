@@ -212,3 +212,76 @@ def test_bulk_label_reports_partial_pdf_without_leaking_provider_error():
         data['bulk_label']['order_ids'] = ['other-order']
         with pytest.raises(biteship.BiteshipError):
             biteship.retrieve_bulk_labels('batch-123', ['carrier-1', 'carrier-2'], 'a4')
+
+
+AREA_RESPONSE = {
+    'success': True,
+    'areas': [
+        {
+            'id': 'IDNP6IDNC148IDND843IDZ12250', 'name': 'Pesanggrahan, Jakarta Selatan, DKI Jakarta. 12250',
+            'country_name': 'Indonesia', 'country_code': 'ID',
+            'administrative_division_level_1_name': 'DKI Jakarta', 'administrative_division_level_1_type': 'province',
+            'administrative_division_level_2_name': 'Jakarta Selatan', 'administrative_division_level_2_type': 'city',
+            'administrative_division_level_3_name': 'Pesanggrahan', 'administrative_division_level_3_type': 'district',
+            'postal_code': 12250,
+        },
+        {'name': 'Area tanpa ID'},
+    ],
+}
+
+
+@pytest.fixture(autouse=False)
+def empty_area_cache():
+    biteship._AREA_CACHE.clear()
+    yield
+    biteship._AREA_CACHE.clear()
+
+
+def test_simulated_area_search_stays_local():
+    with patch.object(biteship, 'IS_MOCK', True), patch.object(biteship.requests, 'get') as get:
+        assert [a['id'] for a in biteship.search_areas('taman')] == ['LOCAL-01234-taman']
+        assert [a['id'] for a in biteship.search_areas('  Kota   Contoh ')] == [
+            'LOCAL-01234-taman', 'LOCAL-56789-kebun']
+        assert [a['id'] for a in biteship.search_areas('56789')] == ['LOCAL-56789-kebun']
+        assert biteship.search_areas('tidak ada') == []
+        get.assert_not_called()
+
+
+@pytest.mark.parametrize('query', [None, '', 'ab', '1234', 'x' * 61, 'taman<script>', 'taman;kebun', 42])
+def test_area_search_rejects_short_or_unsafe_input(query):
+    with patch.object(biteship, 'IS_MOCK', False), patch.object(biteship.requests, 'get') as get:
+        with pytest.raises(biteship.BiteshipError):
+            biteship.search_areas(query)
+        get.assert_not_called()
+
+
+def test_live_area_search_maps_fields_and_uses_documented_request(empty_area_cache):
+    with patch.object(biteship, 'IS_MOCK', False), patch.object(biteship.requests, 'get') as get:
+        get.return_value.json.return_value = AREA_RESPONSE
+        assert biteship.search_areas(' Pesanggrahan ', now=1000) == [{
+            'id': 'IDNP6IDNC148IDND843IDZ12250', 'name': 'Pesanggrahan, Jakarta Selatan, DKI Jakarta. 12250',
+            'province': 'DKI Jakarta', 'city': 'Jakarta Selatan', 'district': 'Pesanggrahan', 'postal_code': '12250',
+        }]
+        get.assert_called_once_with(
+            f'{biteship.BASE_URL}/maps/areas', headers=biteship._headers(),
+            params={'countries': 'ID', 'input': 'Pesanggrahan', 'type': 'single'},
+            timeout=8, allow_redirects=False,
+        )
+
+
+def test_live_area_search_reuses_recent_results_to_save_quota(empty_area_cache):
+    with patch.object(biteship, 'IS_MOCK', False), patch.object(biteship.requests, 'get') as get:
+        get.return_value.json.return_value = AREA_RESPONSE
+        biteship.search_areas('Pesanggrahan', now=1000)
+        biteship.search_areas('pesanggrahan', now=1000 + 60)
+        assert get.call_count == 1
+        biteship.search_areas('Pesanggrahan', now=1000 + biteship.AREA_CACHE_TTL_SECONDS + 1)
+        assert get.call_count == 2
+
+
+def test_live_area_search_does_not_cache_failures(empty_area_cache):
+    with patch.object(biteship, 'IS_MOCK', False), patch.object(biteship.requests, 'get') as get:
+        get.return_value.raise_for_status.side_effect = biteship.requests.HTTPError('422')
+        with pytest.raises(biteship.requests.HTTPError):
+            biteship.search_areas('Pesanggrahan', now=1000)
+        assert biteship._AREA_CACHE == {}
