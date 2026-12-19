@@ -1,0 +1,45 @@
+feature,area,priority,original,clone,notes
+Browse home and campaigns,buyer discovery,must,yes,partial,Home exists; campaign scheduling remains open
+Browse categories,buyer discovery,must,yes,partial,Category routes exist; full facet coverage remains open
+Search and sort products,buyer discovery,must,yes,partial,Search exists; pagination and typo handling need review
+Filter by size color price and stock,buyer discovery,should,yes,partial,Some filters exist
+Product media and variant selection,buyer product,must,yes,partial,Gallery and SKU selection exist; real media pending
+Size guide and care details,buyer product,should,yes,partial,Size guide display exists; seller editing in open PR 13
+Ratings and verified reviews,buyer product,should,yes,partial,Review flow exists but production validation pending
+Wishlist,buyer retention,should,yes,yes,Wishlist route exists
+Cart selection and quantity,buyer checkout,must,yes,yes,Cart route and selected items exist
+Buy now separate from cart,buyer checkout,must,yes,yes,Separate purchase intent tested locally
+Address book and area picker,buyer checkout,must,yes,partial,Local and optional provider area lookup exist
+Shipping quote and delivery estimate,buyer checkout,must,yes,partial,Mock flow works; provider validation pending
+Voucher application and clear savings,buyer checkout,must,yes,partial,Voucher exists; campaign stacking rules pending
+Idempotent payment recovery,buyer checkout,must,yes,partial,Checkout and reconciliation exist; staging unverified
+Order list and status tabs,buyer orders,must,yes,partial,Order route exists; detailed tabs incomplete
+Shipment tracking timeline,buyer orders,must,yes,partial,Open PR 14 adds history; not on main
+Cancel and return request,buyer aftersales,must,yes,partial,Return routes exist; refund execution manual
+Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exists; end to end validation pending
+Buyer seller messaging,buyer support,should,yes,no,No conversation data model or UI
+Buyer notifications,buyer support,should,yes,no,No notification center
+Seller task dashboard,seller dashboard,must,yes,partial,GMV and order count exist; task queue incomplete
+Seller order queue and filters,seller orders,must,yes,partial,Order list exists; SLA and saved filters incomplete
+Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and labels exist; live provider unverified
+Bulk shipment and label print,seller logistics,must,yes,partial,Local bulk preview and PDF path exist
+Shipment exception handling,seller logistics,must,yes,partial,Open PR 15 proposes returned shipment actions
+Return and refund review,seller aftersales,must,yes,partial,Return review exists; money movement manual
+Product CRUD with SKU matrix,seller catalog,must,yes,partial,Product pages exist; media and validation gaps
+Product media management,seller catalog,must,yes,partial,Storage integration needs production verification
+Bulk product import export,seller catalog,should,yes,no,No preview and per row result flow
+Inventory availability and reservation,seller catalog,must,yes,partial,Transactional stock exists; seller stock tools limited
+Store vouchers,seller promotion,must,yes,partial,Basic voucher page exists; quotas and margin guard absent
+Bundles and flash sales,seller promotion,should,yes,no,No campaign engine
+Internal promotion attribution,seller promotion,should,yes,no,No campaign attribution
+Shopee advertising network,seller promotion,could,yes,skip,Shopee owned ad inventory is unavailable to ZARQA
+Customer detail and segments,seller customers,should,yes,no,No seller CRM view
+Buyer chat inbox,seller customers,should,yes,no,No inbox
+Opt in broadcast,seller customers,could,yes,no,Requires consent and delivery controls
+Revenue fees and refunds ledger,seller finance,must,yes,partial,GMV exists; full settlement and cost ledger pending
+Payment reconciliation queue,seller finance,must,yes,partial,Open PR 12 not on main
+Sales traffic and conversion analytics,seller analytics,should,yes,partial,Daily sales metric exists; traffic funnel absent
+Staff roles and audit,seller settings,must,yes,partial,Roles exist; detailed audit and last owner guard pending
+Warehouse and courier settings,seller settings,should,yes,partial,Single origin config exists; settings UI absent
+Shopee wallet and seller balance,seller finance,could,yes,skip,Shopee financial account cannot be reproduced
+Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision

@@ -1,4 +1,4 @@
-# ZARQA Fashion • Rencana induk produk dan migrasi Rust
+# ZARQA Fashion • Rencana induk produk dan arsitektur
 
 ## Arah arsitektur saat ini
 
@@ -13,6 +13,14 @@ Pembaruan tahap di bawah mencatat pekerjaan dan pengujian sebelumnya, termasuk p
 - Utamakan kenyamanan pembeli. Jaga alur belanja tetap responsif di ponsel, tampilkan harga dan status yang jelas, serta pertahankan isian pengguna ketika data diperbarui.
 - Rancang untuk pertumbuhan. Batasi jumlah dokumen yang dibaca, gunakan indeks dan pagination pada daftar, serta lindungi perubahan stok, pembayaran, dan pesanan dari pengulangan yang menghasilkan transaksi ganda.
 - Ukur efisiensi sebelum mengubah arsitektur. Pantau jumlah pembacaan per halaman, latensi checkout, dan tingkat gagal. Uji alur pembeli dari awal sampai selesai dengan emulator. Gunakan API asli secukupnya untuk validasi yang membutuhkan respons penyedia.
+
+## Ekspansi produk • pengalaman Shopee lengkap untuk satu toko ZARQA
+
+Keputusan pemilik: ZARQA tetap **satu toko fashion**, dengan web pembeli dan Seller Center yang mencakup fungsi relevan dari Shopee. Cakupan meliputi penemuan produk, detail varian, keranjang, checkout, pembayaran, pesanan, pelacakan, retur, ulasan, chat dan notifikasi; serta dashboard seller, pesanan, pengiriman, katalog, stok, promosi, layanan pembeli, keuangan, analitik, dan pengaturan staf. Identitas visual tetap ZARQA: hijau zamrud, putih gading, dan emas lembut. Jangan memakai merek, aset, konten, data, jaringan, atau API privat Shopee.
+
+[Pemetaan layar, alur dan bukti publik](../replica/recon.md), [matriks fitur dan gap implementasi](../replica/features.csv), serta [arsitektur dan urutan gelombang](../replica/architecture.md) menjadi bagian grandplan ini. Pemetaan dibuat memakai `replica-recon` dari repo `Jakeschincariol/replica-skill`; observasi langsung akun Seller Centre belum dilakukan. Status `partial` pada matriks hanya menunjukkan sebagian kode/alur sudah ada, bukan kesiapan produksi.
+
+Urutan pelaksanaan: (A) tutup integritas transaksi, pemenuhan, pelacakan dan retur; (B) percepat pekerjaan seller harian; (C) katalog serta promosi; (D) chat, notifikasi, dan layanan pembeli; (E) keuangan dan analitik; (F) penyempurnaan pengalaman pembeli. Setiap gelombang harus punya bukti alur desktop/mobile, izin, keadaan gagal, pagination/biaya baca, tes emulator, dan CI sebelum deploy staging. Resource Firebase tetap khusus ZARQA dalam project bersama `zarqa-erp-system`, tanpa mengubah aplikasi lain. Rust hanya diaktifkan untuk modul kritis jika pengukuran membenarkan perubahan.
 
 ## Pembaruan Phase 3 • pengalaman belanja
 
