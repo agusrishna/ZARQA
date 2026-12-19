@@ -37,12 +37,32 @@ Isolasi kode Functions staging sudah disiapkan di `firebase.staging-functions.js
 Workflow manual `.github/workflows/deploy-staging-functions.yml` sudah disiapkan tetapi **belum dijalankan**. Urutannya:
 
 1. `scripts/staging-preflight.cjs --ci` memeriksa target, lalu `functions/tests/test_firestore_target.py` menjalankan discovery `main.py` dengan env staging. Tes gagal bila ada trigger Firestore di luar `zarqa-staging`, fungsi yang tidak berjalan sebagai service account runtime staging, atau `set_user_role` ikut terdaftar.
-2. Setelah OIDC, CI memastikan database `zarqa-staging` ada di `asia-southeast2` dan service account runtime `zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com` sudah dibuat.
+2. Setelah OIDC, CI memastikan database `zarqa-staging` ada di `asia-southeast2`, service account runtime `zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com` sudah dibuat, dan ketiga secret provider staging (lihat di bawah) memiliki versi aktif.
 3. `--write-functions-env` menulis `functions/.env.staging` di runner saja, berisi tepat `ZARQA_APP_ENVIRONMENT=staging`, `ZARQA_FIRESTORE_DATABASE=zarqa-staging`, `MIDTRANS_IS_PRODUCTION=false`, dan `BITESHIP_AUTO_RECONCILE=false`. Guard menolak bila `functions/.env`, `.env.zarqa-erp-system`, `.env.default`, atau `.env.staging` sudah ada, karena dua berkas pertama juga terbaca oleh deploy produksi project ini.
 4. Deploy memakai `--project staging` (alias, agar Firebase CLI memuat `.env.staging`) dan `--only functions:zarqa-staging`. Jangan menambah `--force`: Firebase CLI hanya menghapus fungsi di codebase `zarqa-staging`, dan tanpa `--force` mode non-interaktif berhenti alih-alih menghapus.
-5. Postcheck `--functions-postcheck` membaca `gcloud functions list` dan gagal bila fungsi berawalan `zarqa-staging-` tidak berlabel codebase staging, tidak berjalan sebagai service account runtime staging, tidak membawa keempat env di atas, memiliki trigger Firestore ke database lain, atau memuat `set_user_role`. Fungsi aplikasi lain diabaikan dan tidak diubah.
+5. Postcheck `--functions-postcheck` membaca `gcloud functions list` dan gagal bila fungsi berawalan `zarqa-staging-` tidak berlabel codebase staging, tidak berjalan sebagai service account runtime staging, tidak membawa keempat env di atas, tidak mengikat tepat tiga secret staging, menyimpan kunci provider sebagai env biasa, memiliki trigger Firestore ke database lain, atau memuat `set_user_role`. Fungsi aplikasi lain diabaikan dan tidak diubah.
 
 Selama staging, `functions/main.py` memasang `service_account` khusus lewat `set_global_options`. Fungsi staging tidak berjalan sebagai service account compute default, yang biasanya memiliki Editor di seluruh project. Fungsi staging hanya membutuhkan Firestore; Storage dan Auth Admin tidak dipakai karena `set_user_role` tidak dideploy.
+
+### Secret provider staging
+
+Nama secret di Secret Manager berlaku untuk seluruh project, jadi staging memakai nama sendiri. `set_global_options(secrets=...)` mengikat ketiganya ke setiap fungsi staging; semua fungsi staging memakai satu service account runtime, sehingga pengikatan per fungsi tidak menambah isolasi IAM.
+
+| Secret Manager | Dibaca sebagai | Isi |
+|---|---|---|
+| `ZARQA_STAGING_MIDTRANS_SERVER_KEY` | `MIDTRANS_SERVER_KEY` | Server key Midtrans **sandbox**, berawalan `SB-Mid-server-` |
+| `ZARQA_STAGING_BITESHIP_API_KEY` | `BITESHIP_API_KEY` | API key Biteship **testing**, berawalan `biteship_test.` |
+| `ZARQA_STAGING_BITESHIP_WEBHOOK_SECRET` | `BITESHIP_WEBHOOK_SECRET` | Nilai acak baru untuk header `X-Zarqa-Biteship-Secret`, khusus staging |
+
+`functions/shared/config.py` membaca nama `ZARQA_STAGING_*` hanya saat `ZARQA_APP_ENVIRONMENT=staging`, dan mengabaikan `MIDTRANS_SERVER_KEY` dan sejenisnya yang mungkin ada di project. Fungsi staging berhenti saat start bila `MIDTRANS_IS_PRODUCTION=true`, bila kunci Midtrans bukan sandbox, atau bila kunci Biteship bukan testing. Produksi dan emulator tetap membaca nama lama.
+
+Buat secret dari mesin pemilik project, bukan dari CI, dan jangan simpan nilainya di repository atau log:
+
+```powershell
+gcloud secrets create ZARQA_STAGING_MIDTRANS_SERVER_KEY --project zarqa-erp-system --replication-policy automatic --labels app=zarqa,env=staging
+```
+
+Ulangi untuk dua secret lain, lalu tambah versi dengan `gcloud secrets versions add <NAMA> --data-file=-` dan tempel nilainya. Cek tarif Biteship testing mode tetap berbayar, jadi uji kurir nyata hanya setelah biaya disetujui. Di dashboard sandbox, arahkan notifikasi Midtrans ke URL `zarqa-staging-midtrans_webhook` dan webhook Biteship ke `zarqa-staging-biteship_webhook` dengan header staging. Bila akun sandbox dipakai bersama aplikasi lain, buat akun sandbox terpisah agar notifikasinya tidak tercampur.
 
 Sebelum menjalankan workflow Functions staging pertama kali, pemilik project perlu menyetujui dan menyiapkan IAM berikut. Daftar ini adalah kandidat minimal; cocokkan dengan dokumentasi Cloud Functions gen2 dan pesan error Firebase CLI sebelum memberikan izin yang lebih luas.
 
@@ -54,12 +74,14 @@ Sebelum menjalankan workflow Functions staging pertama kali, pemilik project per
 | CI `zarqa-staging-deploy` | `roles/iam.serviceAccountUser` | **Hanya** pada resource service account `zarqa-staging-functions`, bukan project |
 | CI `zarqa-staging-deploy` | `roles/cloudfunctions.developer` atau `roles/cloudfunctions.admin` | Project; admin diperlukan bila CLI harus memberi akses publik ke callable dan webhook |
 | CI `zarqa-staging-deploy` | `roles/cloudscheduler.admin` | Project; untuk dua fungsi terjadwal |
+| Runtime `zarqa-staging-functions` | `roles/secretmanager.secretAccessor` | **Hanya** pada tiga secret `ZARQA_STAGING_*` |
+| CI `zarqa-staging-deploy` | `roles/secretmanager.viewer` | **Hanya** pada tiga secret `ZARQA_STAGING_*`; Firebase CLI memeriksa versi dan policy secret. Bila CLI meminta `setIamPolicy` meski akses runtime sudah ada, beri `roles/secretmanager.admin` pada ketiga secret itu saja |
 
 Izin deploy Functions di atas berlaku di seluruh project, karena Cloud Functions tidak mendukung kondisi IAM per nama fungsi. Isolasi tetap bergantung pada config, guard, postcheck, dan review PR, sama seperti role Rules. Jangan beri `iam.serviceAccountUser` pada service account compute default.
 
-Setelah IAM siap:
+Setelah IAM dan ketiga secret siap:
 1. Jalankan workflow dari `main`, lalu panggil `zarqa-staging-healthcheck` dan periksa log tidak ada akses ke database `(default)`.
-2. Siapkan rahasia sandbox (`MIDTRANS_SERVER_KEY`, `BITESHIP_API_KEY`, `BITESHIP_WEBHOOK_SECRET`) dan binding `secrets=[...]` / `SecretParam` di `functions/main.py` serta variabel origin gudang (`BITESHIP_ORIGIN_*`) sebelum menguji checkout/kurir nyata — selama belum diset, endpoint pembayaran dan pengiriman gagal tertutup (`FAILED_PRECONDITION` / `503`).
+2. Pickup kurir nyata masih membutuhkan alamat gudang (`BITESHIP_ORIGIN_CONTACT_NAME`, `BITESHIP_ORIGIN_CONTACT_PHONE`, `BITESHIP_ORIGIN_ADDRESS`, `BITESHIP_ORIGIN_DISTRICT_ID`) yang belum dimasukkan ke env staging. Sampai itu disetujui, pickup gagal tertutup dengan pesan data gudang belum tersedia.
 3. Fungsi berjalan di `us-central1` sementara database staging ada di `asia-southeast2`. Trigger Firestore tetap berada di region database, tetapi setiap baca/tulis menyeberang region. Ukur latensinya sebelum memutuskan memindahkan region fungsi staging (perubahan region juga menyentuh `lib/firebase/client.ts`).
 4. Uji bahwa checkout, webhook, dan scheduler tidak menyentuh database default atau pengguna aplikasi lain. Setelah itu baru jalankan rollout App Hosting staging.
 

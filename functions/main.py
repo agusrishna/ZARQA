@@ -10,6 +10,7 @@ from firebase_admin import auth as admin_auth
 from google.cloud import firestore
 
 from shared.auth_guard import require_role
+from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
 from adapters import biteship, midtrans
 from services.checkout_timing import CheckoutTiming
@@ -29,9 +30,14 @@ from services.webhook_ledger import apply_webhook, expire_order, PaymentMismatch
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
 
 # Staging shares the Firebase project with other apps, so its Functions run as a
-# dedicated identity instead of the project-wide default compute account.
+# dedicated identity instead of the project-wide default compute account, and
+# reads only the staging provider secrets from Secret Manager.
 if is_staging:
-    options.set_global_options(region='us-central1', service_account=STAGING_RUNTIME_SERVICE_ACCOUNT)
+    options.set_global_options(
+        region='us-central1',
+        service_account=STAGING_RUNTIME_SERVICE_ACCOUNT,
+        secrets=list(STAGING_PROVIDER_SECRETS),
+    )
 else:
     options.set_global_options(region='us-central1')
 
@@ -393,7 +399,7 @@ def record_return_inventory(req: https_fn.CallableRequest) -> dict:
 def biteship_webhook(req: https_fn.Request) -> https_fn.Response:
     if req.method != 'POST':
         return https_fn.Response(status=405)
-    secret = os.getenv('BITESHIP_WEBHOOK_SECRET')
+    secret = BITESHIP_WEBHOOK_SECRET
     if not secret:
         return https_fn.Response('Webhook is not configured.', status=503)
     supplied = req.headers.get('X-Zarqa-Biteship-Secret', '')

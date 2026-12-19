@@ -85,6 +85,15 @@ jobs:
             zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com \
             --project "$FIREBASE_STAGING_PROJECT" --format 'value(email)'
 
+      # Firebase CLI would otherwise prompt for, or create, missing secrets.
+      - name: Confirm staging provider secrets have an enabled version
+        run: |
+          for secret in ZARQA_STAGING_MIDTRANS_SERVER_KEY ZARQA_STAGING_BITESHIP_API_KEY ZARQA_STAGING_BITESHIP_WEBHOOK_SECRET; do
+            version=$(gcloud secrets versions list "$secret" --project "$FIREBASE_STAGING_PROJECT" \
+              --filter 'state=ENABLED' --limit 1 --format 'value(name)')
+            test -n "$version" || { echo "Secret $secret has no enabled version" >&2; exit 1; }
+          done
+
       # Firebase CLI loads functions/.env.<alias>; only the `staging` alias reads
       # this file, so production deploys of the same project never pick it up.
       - name: Write ephemeral staging runtime env
