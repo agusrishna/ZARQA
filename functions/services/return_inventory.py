@@ -12,13 +12,17 @@ from shared.transactions import transact
 def _selected_items(order, selection):
     original = order.get('items') or []
     grouped = defaultdict(int)
+    seen_indices = set()
     for item in selection:
-        index, qty = item['index'], item['quantity']
-        if not 0 <= index < len(original):
+        if not isinstance(item, dict):
+            raise ReturnError('invalid_stock', 'Barang yang dipilih tidak valid.')
+        index, qty = item.get('index'), item.get('quantity')
+        if type(index) is not int or not 0 <= index < len(original) or index in seen_indices:
             raise ReturnError('invalid_stock', 'Barang yang dipilih tidak ada pada pesanan.')
+        seen_indices.add(index)
         line = original[index]
         purchased = line.get('quantity')
-        if type(purchased) is not int or not 1 <= qty <= purchased:
+        if type(purchased) is not int or type(qty) is not int or not 1 <= qty <= purchased:
             raise ReturnError('invalid_stock', 'Jumlah stok tidak boleh melebihi jumlah yang dibeli.')
         pid, sku = line.get('productId'), line.get('sku')
         if not isinstance(pid, str) or not pid or '/' in pid or not isinstance(sku, str) or not sku:
@@ -29,6 +33,8 @@ def _selected_items(order, selection):
 
 
 def _apply(transaction, order_ref, return_ref, movement_ref, actor, action, selection, note):
+    if action not in {'restock', 'no_restock'} or not isinstance(selection, list) or (action == 'restock') != bool(selection):
+        raise ReturnError('invalid_stock', 'Pilih keputusan stok dan jumlah barang yang sesuai.')
     order = order_ref.get(transaction=transaction).to_dict() or {}
     request = return_ref.get(transaction=transaction).to_dict() or {}
     movement = movement_ref.get(transaction=transaction).to_dict() or {}
