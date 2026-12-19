@@ -25,6 +25,15 @@ MOCK_COURIERS = [
 ]
 
 
+def normalize_status(value) -> str:
+    """Biteship documents statuses both as camelCase (inTransit) and snake_case
+    (in_transit). Compare them in one form."""
+    if not isinstance(value, str):
+        return ''
+    text = re.sub(r'(?<=[a-z0-9])(?=[A-Z])', '_', value.strip())
+    return re.sub(r'[\s-]+', '_', text).lower()
+
+
 def _headers() -> dict:
     return {'Authorization': BITESHIP_API_KEY, 'Content-Type': 'application/json'}
 
@@ -222,7 +231,7 @@ def create_pickup(payload: dict) -> dict:
     waybill = courier.get('waybill_id') if isinstance(courier, dict) else None
     return {
         'biteship_order_id': provider_id,
-        'status': status if isinstance(status, str) else '',
+        'status': normalize_status(status),
         'waybill_number': waybill.strip() if isinstance(waybill, str) and len(waybill) <= 128 else '',
     }
 
@@ -246,7 +255,7 @@ def retrieve_tracking_state(provider_id: str) -> tuple[str, str]:
     waybill = (data.get('courier') or {}).get('waybill_id')
     if not isinstance(status, str) or (waybill is not None and not isinstance(waybill, str)):
         raise BiteshipError('Status atau resi pengiriman tidak valid.')
-    return status, (waybill or '').strip()[:128]
+    return normalize_status(status), (waybill or '').strip()[:128]
 
 
 LABEL_PAPER_SIZES = {'a4', '8x10cm', '10x15cm'}

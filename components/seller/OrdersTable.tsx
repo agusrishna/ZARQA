@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Order } from '@/lib/types/order';
+import { shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
 
 function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
@@ -53,7 +54,10 @@ export function OrdersTable({
               <td className="p-3">{formatRupiah(order.financials.total)}</td>
               <td className="p-3">{order.payment.status}</td>
               <td className="p-3">
-                {order.shipping.status}
+                {shippingLabel(order.shipping)}
+                {shippingNeedsAttention(order.shipping) && (
+                  <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">Perlu tindakan</span>
+                )}
                 {order.shipping.waybill_number && (
                   <span className="ml-1 font-mono text-xs text-neutral-500">({order.shipping.waybill_number})</span>
                 )}

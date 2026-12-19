@@ -10,6 +10,7 @@ import { useCart } from '@/lib/data/cart';
 import { ReviewFormSheet } from '@/components/customer/ReviewFormSheet';
 import { OrderReturnPanel } from '@/components/customer/OrderReturnPanel';
 import { OrderTimeline } from '@/components/customer/OrderTimeline';
+import { ShippingStatus } from '@/components/customer/ShippingStatus';
 import { Button } from '@/components/ui/Button';
 import type { Order, OrderItem } from '@/lib/types/order';
 import { formatRupiah } from '@/lib/format';
@@ -94,6 +95,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
       </div>
 
       <OrderTimeline order={order} />
+      <ShippingStatus order={order} />
       <OrderReturnPanel key={order.id} order={order} />
 
       <div className="space-y-2 rounded-lg border border-neutral-200 p-3">

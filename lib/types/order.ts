@@ -54,6 +54,8 @@ export interface Order {
     waybill_number?: string;
     status: ShippingStatus;
     provider_status?: string;
+    // Status changes ZARQA observed, oldest first; `at` is in seconds.
+    history?: Array<{ status: ShippingStatus; provider_status: string; at: number }>;
     customer_name: string;
     phone: string;
     address: OrderAddress;
