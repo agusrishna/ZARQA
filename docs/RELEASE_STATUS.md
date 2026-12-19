@@ -9,7 +9,7 @@ Dokumen ini mendampingi [grandplan](GRANDPLAN.md). Status di sini membedakan imp
 | 2 Fondasi Rust | Prototipe Axum dan Leptos, SSR katalog, sesi emulator, serta tes Rust tersedia | Mode live Rust belum memilih Firestore bernama dan tidak boleh diarahkan ke project bersama |
 | 3 Pembelian | Keranjang, Beli Sekarang, alamat, ongkir, voucher, dan riwayat tersedia untuk uji lokal | Skenario sandbox pembayaran dan pengiriman, serta pemulihan sesi di perangkat nyata |
 | 4 Operasional | Pickup, status kurir, label, retur, dan keputusan stok retur tersedia dalam implementasi lokal | Validasi provider asli, refund aktual, impor, rekonsiliasi laporan dan kebijakan operasi |
-| 5 Peralihan | Workflow verifikasi, database dan bucket staging, identitas OIDC CI, serta guard target tersedia | Deploy indeks staging belum dijalankan; izin Firebase Rules CI tertahan karena berlaku di seluruh project; Functions, Auth, web, observabilitas dan rollback belum siap |
+| 5 Peralihan | Workflow verifikasi lulus, database dan bucket staging tersedia, dan CI berhasil menerbitkan 10 indeks ke Firestore `zarqa-staging` | Tunggu indeks berstatus siap; izin Firebase Rules CI tertahan karena berlaku di seluruh project; Functions, Auth, web, observabilitas dan rollback belum siap |
 | 6 Optimasi | Ada pengukuran lokal katalog dan checkout untuk pembanding | Baseline trafik nyata, p75 Core Web Vitals, biaya per order, hipotesis dan eksperimen |
 
 ## Batas resource staging
@@ -19,7 +19,7 @@ Dokumen ini mendampingi [grandplan](GRANDPLAN.md). Status di sini membedakan imp
 - RTDB belum dipakai oleh kode ZARQA ini, sehingga belum dibuat instance staging.
 - Firebase Auth dan IAM masih berlaku pada tingkat project. Akun uji staging harus dibatasi; isolasi pengguna penuh memerlukan tenant Identity Platform atau project terpisah.
 - Workflow `deploy-staging.yml` hanya menerbitkan indeks ke database Firestore staging. Ia tidak menerbitkan rules, Storage, Functions, RTDB, Auth, atau App Hosting.
-- Service account staging memiliki `roles/datastore.indexAdmin` dengan kondisi IAM yang menunjuk hanya ke `projects/zarqa-erp-system/databases/zarqa-staging`.
+- Service account staging memiliki `roles/datastore.indexAdmin` dengan kondisi IAM yang menunjuk hanya ke `projects/zarqa-erp-system/databases/zarqa-staging`, serta `roles/serviceusage.serviceUsageViewer` untuk pemeriksaan baca API oleh Firebase CLI.
 - Auto-review menolak pembuatan role IAM yang dapat menerbitkan Firebase Rules untuk seluruh project bersama. Service account staging belum diberi izin itu. Riset IAM Conditions belum menemukan dukungan pembatasan `resource.name` untuk Firebase Rules releases, sehingga deploy rules via CI tetap tertahan.
 - Database dan bucket staging baru dibuat pada 19 Desember 2026 dan diverifikasi lagi setelah pembuatan. Jangan ganti nama, aturan, atau isi resource aplikasi lain. CI memeriksa database Firestore sudah ada di `asia-southeast2` sebelum deploy sehingga Firebase CLI tidak membuat database di lokasi default secara otomatis.
 
@@ -34,4 +34,4 @@ Dokumen ini mendampingi [grandplan](GRANDPLAN.md). Status di sini membedakan imp
 
 ## Bukti terakhir
 
-Pada pemeriksaan lokal terakhir, lint, TypeScript, build Next.js, 8 tes guard staging, 14 tes Rust, dan 4 tes target Firestore Python lulus. Gate rilis penuh berhenti pada Java lokal yang crash saat Firebase Emulator memeriksa `java -version`. GitHub CI pada commit `6164886` lulus pada checkout bersih, termasuk suite Chrome dan Firebase Emulator. Perubahan setelah commit itu masih harus diuji CI. Status deployment harus dibaca dari GitHub Actions dan riwayat rilis.
+Pada pemeriksaan lokal terakhir, lint, TypeScript, build Next.js, 8 tes guard staging, 14 tes Rust, dan 4 tes target Firestore Python lulus. Gate rilis penuh lokal berhenti pada Java yang crash saat Firebase Emulator memeriksa `java -version`. [PR #1](https://github.com/agusrishna/ZARQA/pull/1) merge ke `main` setelah [CI pada `38be880`](https://github.com/agusrishna/ZARQA/actions/runs/50503283315) lulus. [Workflow staging](https://github.com/agusrishna/ZARQA/actions/runs/50505786382) pada merge commit `5f94bd4` lulus di attempt kedua pada 19 Desember 2026. Attempt pertama gagal sebelum perubahan indeks karena service account belum memiliki `serviceusage.services.get`; izin baca itu ditambahkan, lalu hanya job deploy diulang. Log Firebase CLI menyatakan indeks diterbitkan ke database `zarqa-staging`. Pemeriksaan cloud menemukan 10 indeks berstatus `CREATING`; halaman yang memerlukannya menunggu status `READY` sebelum rilis.
