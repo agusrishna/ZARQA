@@ -120,8 +120,53 @@ function checkFunctionsDotenv(files, project) {
   }
 }
 
-function stagingFunctionsEnvText() {
-  return Object.entries(STAGING_FUNCTIONS_ENV).map(([key, value]) => `${key}=${value}`).join('\n') + '\n';
+// Warehouse origin for real Biteship pickups. The values are contact details, so
+// they come from the GitHub `staging` environment, never from the repository,
+// and are all-or-nothing: without them staging pickups fail closed.
+const STAGING_ORIGIN_INPUTS = Object.freeze({
+  BITESHIP_ORIGIN_CONTACT_NAME: 'ZARQA_STAGING_ORIGIN_CONTACT_NAME',
+  BITESHIP_ORIGIN_CONTACT_PHONE: 'ZARQA_STAGING_ORIGIN_CONTACT_PHONE',
+  BITESHIP_ORIGIN_ADDRESS: 'ZARQA_STAGING_ORIGIN_ADDRESS',
+  BITESHIP_ORIGIN_DISTRICT_ID: 'ZARQA_STAGING_ORIGIN_DISTRICT_ID',
+});
+const BITESHIP_AREA_ID = /^IDNP\d+IDNC\d+IDND\d+(IDZ\d+)?$/;
+
+// Error messages name the input only, never its value.
+function stagingOrigin(env) {
+  const values = Object.fromEntries(Object.entries(STAGING_ORIGIN_INPUTS)
+    .map(([key, input]) => [key, String(env[input] ?? '').trim()]));
+  const filled = Object.values(values).filter(Boolean).length;
+  if (filled === 0) return {};
+  if (filled !== Object.keys(values).length) {
+    throw new Error(`Data gudang staging harus diisi lengkap: ${Object.values(STAGING_ORIGIN_INPUTS).join(', ')}.`);
+  }
+  for (const [key, value] of Object.entries(values)) {
+    // Each value is written inside double quotes in .env.staging.
+    if (/["\\\r\n]/.test(value) || value.length > 300) {
+      throw new Error(`${STAGING_ORIGIN_INPUTS[key]} berisi tanda kutip, backslash, baris baru, atau lebih dari 300 karakter.`);
+    }
+  }
+  values.BITESHIP_ORIGIN_CONTACT_PHONE = values.BITESHIP_ORIGIN_CONTACT_PHONE.replace(/[\s-]/g, '');
+  if (values.BITESHIP_ORIGIN_CONTACT_NAME.length < 2) {
+    throw new Error(`${STAGING_ORIGIN_INPUTS.BITESHIP_ORIGIN_CONTACT_NAME} terlalu pendek.`);
+  }
+  if (!/^(\+62|62|0)8\d{7,12}$/.test(values.BITESHIP_ORIGIN_CONTACT_PHONE)) {
+    throw new Error(`${STAGING_ORIGIN_INPUTS.BITESHIP_ORIGIN_CONTACT_PHONE} harus nomor ponsel Indonesia.`);
+  }
+  if (values.BITESHIP_ORIGIN_ADDRESS.length < 10) {
+    throw new Error(`${STAGING_ORIGIN_INPUTS.BITESHIP_ORIGIN_ADDRESS} terlalu pendek.`);
+  }
+  if (!BITESHIP_AREA_ID.test(values.BITESHIP_ORIGIN_DISTRICT_ID)) {
+    throw new Error(`${STAGING_ORIGIN_INPUTS.BITESHIP_ORIGIN_DISTRICT_ID} harus ID area Biteship (IDNP…IDNC…IDND…).`);
+  }
+  return values;
+}
+
+function stagingFunctionsEnvText(origin = {}) {
+  return [
+    ...Object.entries(STAGING_FUNCTIONS_ENV).map(([key, value]) => `${key}=${value}`),
+    ...Object.entries(origin).map(([key, value]) => `${key}="${value}"`),
+  ].join('\n') + '\n';
 }
 
 function shortName(fullName) {
@@ -159,6 +204,13 @@ function verifyDeployedFunctions(list) {
     for (const [key, value] of Object.entries(STAGING_FUNCTIONS_ENV)) {
       if (env[key] !== value) throw new Error(`${name} harus memiliki ${key}=${value}.`);
     }
+    const originKeys = Object.keys(STAGING_ORIGIN_INPUTS).filter(key => key in env);
+    if (originKeys.length && originKeys.length !== Object.keys(STAGING_ORIGIN_INPUTS).length) {
+      throw new Error(`${name} memiliki data gudang yang tidak lengkap.`);
+    }
+    if (originKeys.length && !BITESHIP_AREA_ID.test(env.BITESHIP_ORIGIN_DISTRICT_ID)) {
+      throw new Error(`${name} memakai area gudang yang bukan ID area Biteship.`);
+    }
     const leaked = PROVIDER_CREDENTIAL_ENV.filter(key => key in env);
     if (leaked.length) throw new Error(`${name} tidak boleh menyimpan ${leaked.join(', ')} sebagai env biasa.`);
     const secrets = (fn.serviceConfig?.secretEnvironmentVariables ?? [])
@@ -175,8 +227,8 @@ function verifyDeployedFunctions(list) {
 }
 
 module.exports = {
-  stagingProject, checkFunctionsDotenv, stagingFunctionsEnvText, verifyDeployedFunctions,
-  STAGING_FUNCTIONS_ENV, STAGING_FUNCTIONS_ENV_FILE, STAGING_RUNTIME_SERVICE_ACCOUNT, STAGING_PROVIDER_SECRETS,
+  stagingProject, checkFunctionsDotenv, stagingFunctionsEnvText, stagingOrigin, verifyDeployedFunctions,
+  STAGING_ORIGIN_INPUTS, STAGING_FUNCTIONS_ENV, STAGING_FUNCTIONS_ENV_FILE, STAGING_RUNTIME_SERVICE_ACCOUNT, STAGING_PROVIDER_SECRETS,
 };
 if (require.main === module) {
   try {
@@ -200,8 +252,10 @@ if (require.main === module) {
     if (process.argv.includes('--write-functions-env')) {
       const functionsDir = resolve(root, 'functions');
       checkFunctionsDotenv(readdirSync(functionsDir), project);
-      writeFileSync(resolve(functionsDir, STAGING_FUNCTIONS_ENV_FILE), stagingFunctionsEnvText(), {flag: 'wx'});
-      console.log(`Env runtime staging ditulis ke functions/${STAGING_FUNCTIONS_ENV_FILE}.`);
+      const origin = stagingOrigin(process.env);
+      writeFileSync(resolve(functionsDir, STAGING_FUNCTIONS_ENV_FILE), stagingFunctionsEnvText(origin), {flag: 'wx'});
+      console.log(`Env runtime staging ditulis ke functions/${STAGING_FUNCTIONS_ENV_FILE}` +
+        (Object.keys(origin).length ? ' dengan data gudang.' : ' tanpa data gudang; pickup nyata akan ditolak.'));
     }
   } catch (error) {
     console.error(error.message);

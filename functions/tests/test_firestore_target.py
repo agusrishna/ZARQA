@@ -234,3 +234,46 @@ def test_staging_rejects_production_provider_settings():
         result = load_config('staging', **values)
         assert result.returncode != 0
         assert message in result.stderr
+
+
+RATES_PROBE = '''
+import os
+if os.getenv("ZARQA_TEST_DLL_DIR"):
+    os.add_dll_directory(os.environ["ZARQA_TEST_DLL_DIR"])
+from adapters import biteship
+print("origin", biteship.BITESHIP_ORIGIN_DISTRICT_ID)
+try:
+    biteship.get_rates("IDNP6IDNC148IDND836", [])
+except biteship.BiteshipError as exc:
+    print("refused", exc)
+'''
+
+
+def probe_rates(environment=None, **values):
+    env = clean_env('zarqa-erp-system')
+    env.pop('BITESHIP_ORIGIN_DISTRICT_ID', None)
+    if environment:
+        env['ZARQA_APP_ENVIRONMENT'] = environment
+    env.update(values)
+    return subprocess.run(
+        [sys.executable, '-c', RATES_PROBE], cwd=FUNCTIONS_DIR, env=env,
+        text=True, capture_output=True, check=False, timeout=30,
+    )
+
+
+def test_staging_has_no_builtin_warehouse_area_and_refuses_real_rates_without_it():
+    result = probe_rates('staging', ZARQA_STAGING_BITESHIP_API_KEY='biteship_test.key')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ['origin None', 'refused Area gudang belum dikonfigurasi untuk ongkir.']
+
+
+def test_staging_uses_configured_warehouse_area():
+    result = probe_rates('staging', BITESHIP_ORIGIN_DISTRICT_ID='IDNP6IDNC148IDND836IDZ12410')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[0] == 'origin IDNP6IDNC148IDND836IDZ12410'
+
+
+def test_default_environment_keeps_builtin_warehouse_area():
+    result = probe_rates()
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[0] == 'origin IDNP6IDNC135IDND654'

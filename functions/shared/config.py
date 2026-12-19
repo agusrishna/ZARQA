@@ -37,7 +37,11 @@ if IS_STAGING:
     if BITESHIP_API_KEY and not BITESHIP_API_KEY.startswith('biteship_test.'):
         raise RuntimeError('Staging Biteship key must be a testing key.')
 
-# Origin warehouse location used for all shipping rate calculations.
-BITESHIP_ORIGIN_DISTRICT_ID = os.environ.get('BITESHIP_ORIGIN_DISTRICT_ID', 'IDNP6IDNC135IDND654')
+# Origin warehouse location used for all shipping rate calculations. Staging has
+# no built-in fallback, so real rates there always quote from its configured warehouse.
+BITESHIP_ORIGIN_DISTRICT_ID = (
+    os.environ.get('BITESHIP_ORIGIN_DISTRICT_ID') or None if IS_STAGING
+    else os.environ.get('BITESHIP_ORIGIN_DISTRICT_ID', 'IDNP6IDNC135IDND654')
+)
 
 RESERVATION_TTL_HOURS = 24

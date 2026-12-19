@@ -62,7 +62,10 @@ def calculate_shipping(req: https_fn.CallableRequest) -> dict:
     except CheckoutError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
 
-    couriers = biteship.get_rates(destination_district_id, packages)
+    try:
+        couriers = biteship.get_rates(destination_district_id, packages)
+    except biteship.BiteshipError as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(exc)) from exc
     return {'couriers': couriers}
 
 
@@ -113,7 +116,7 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
             message=str(exc),
             details={'reason': 'SHIPPING_QUOTE_CHANGED'},
         ) from exc
-    except CheckoutError as exc:
+    except (CheckoutError, biteship.BiteshipError) as exc:
         raise https_fn.HttpsError(
             code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
             message=str(exc),
