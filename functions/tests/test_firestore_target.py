@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -21,6 +22,7 @@ def probe(project, environment=None, database=None):
     env.pop('ZARQA_FIRESTORE_DATABASE', None)
     env.update({
         'GCLOUD_PROJECT': project,
+        'FIREBASE_CONFIG': json.dumps({'projectId': project}),
         'FIRESTORE_EMULATOR_HOST': '127.0.0.1:8080',
         'METADATA_SERVER_DETECTION': 'none',
     })
