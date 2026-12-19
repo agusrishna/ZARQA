@@ -8,8 +8,8 @@ Status rilis dan pekerjaan terbuka ada di [RELEASE_STATUS.md](RELEASE_STATUS.md)
 |---|---|---|
 | Firebase project | `zarqa-erp-system` | Project ini juga menampung aplikasi lain |
 | Firebase Web App | `ZARQA` | App ID `1:1035955203879:web:0c17431ddbbb66e6320302`; pendaftaran sudah ada |
-| Firestore | `zarqa-staging` di `asia-southeast2` | Database baru; `(default)` dan database lain tidak boleh diubah |
-| Storage | `zarqa-erp-system-staging` di `ASIA-SOUTHEAST2` | Bucket baru; bucket lain tidak boleh diubah |
+| Firestore | `zarqa-staging` di `asia-southeast2` | Sudah dibuat dengan delete protection; `(default)` dan database lain tidak boleh diubah |
+| Storage | `zarqa-erp-system-staging` di `ASIA-SOUTHEAST2` | Sudah dibuat dan ditautkan ke Firebase; bucket lain tidak boleh diubah |
 | RTDB | Belum dipakai | Tidak ada target deploy RTDB |
 | Auth | Project bersama | Akun uji dibatasi; fungsi pengelolaan role tidak dideploy ke staging saat ini |
 | App Hosting | Backend ZARQA khusus belum dibuat | Backend `wealth-os` yang sudah ada tidak boleh diubah |
@@ -24,7 +24,7 @@ Daftar resource dibaca pada 19 Desember 2026. Periksa ulang sebelum provisioning
 4. Setelah autentikasi OIDC, CI memeriksa database dan bucket staging sudah ada di region yang ditentukan. Langkah deploy menerbitkan hanya Firestore rules, indexes, dan Storage rules staging melalui `firebase.staging.json`.
 5. Bila target belum ada atau variabel CI belum diset, workflow berhenti sebelum deploy. Firebase CLI dapat membuat Firestore database otomatis saat deploy, sehingga pemeriksaan keberadaan sebelum deploy tidak boleh dilewati.
 
-Environment `staging` membutuhkan `FIREBASE_STAGING_PROJECT`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, dan `GCP_DEPLOY_SERVICE_ACCOUNT`. Pada audit terakhir, ketiganya belum tersedia. Gunakan service account baru khusus CI dan provider OIDC yang membatasi repo, branch default, dan environment `staging`. Jangan memakai service account aplikasi lain.
+Environment `staging` sudah memiliki `FIREBASE_STAGING_PROJECT`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, dan `GCP_DEPLOY_SERVICE_ACCOUNT`. Pool OIDC `zarqa-staging-ci` menerima token hanya dari repository ID `1287629069`, branch `main`, dan environment `staging`. Service account `zarqa-staging-deploy` baru hanya dapat dipakai oleh repo tersebut dan belum memiliki izin deploy resource. Jangan memakai service account aplikasi lain.
 
 ## Gate sebelum staging transaksi
 
