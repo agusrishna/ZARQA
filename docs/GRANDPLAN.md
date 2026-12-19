@@ -24,6 +24,9 @@ Urutan pelaksanaan: (A) tutup integritas transaksi, pemenuhan, pelacakan dan ret
 
 Antrean pesanan seller kini menyediakan filter status pembayaran atau pengiriman langsung dalam query Firestore, dengan maksimal 26 dokumen per halaman termasuk penanda halaman berikutnya. Filter memakai indeks `payment.status + createdAt` dan `shipping.status + createdAt` yang sudah ada; pergantian filter mengulang halaman pertama dan menghapus pilihan massal. Filter gabungan, penanda SLA, dan tampilan tersimpan masih terbuka.
 
+Dashboard seller menyediakan pintasan ke antrean pembayaran, pesanan lunas, kiriman menunggu kurir, retur, dan rekonsiliasi owner. Filter pesanan tersimpan di parameter URL `queue`, sehingga tautan dari dashboard, refresh, dan navigasi kembali membuka antrean yang sama. Kartu pintasan tidak menampilkan jumlah antrean karena belum ada hitungan terpisah yang tervalidasi; dashboard tidak menambah pembacaan order.
+Seller juga dapat membuka pesanan dengan ID lengkap langsung dari antrean; ini memakai satu pembacaan detail, bukan memindai halaman atau menjalankan pencarian tanpa batas. Detail membedakan sedang memuat, pesanan tidak ditemukan, dan gagal membaca.
+
 ## Pembaruan Phase 3 • pengalaman belanja
 
 **Identitas ZARQA.** Shopee menjadi referensi alur belanja. Gunakan hijau zamrud gelap (#0B3129), putih gading (#F8F6F0), dan emas lembut (#CBB17B). Pakai serif untuk nama merek dan judul, sans serif untuk kontrol serta rincian harga. Pertahankan kontras teks pada tombol, navigasi dan status stok.
