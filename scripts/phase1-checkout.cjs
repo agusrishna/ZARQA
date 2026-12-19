@@ -474,6 +474,7 @@ async function nextCheckout(browser,db,query,paidId,rustPage){
       console.log('Next buyer return filter OK')
 
       await nextShippingStatus(page,owner,db,nextOrigin,paidId)
+      await nextShipmentFollowup(page,owner,db,nextOrigin,paidId)
 
       await owner.goto(nextOrigin+'/seller/orders/print-awb?ids='+[paidId,'RECOVER-SHIPMENT'].join(','))
       await owner.getByText('2 pesanan siap dicetak. Pratinjau untuk pemeriksaan internal.',{exact:true}).waitFor()
@@ -985,6 +986,44 @@ async function orderPagination(page,db,ownOrder){
   await cards.nth(19).waitFor()
   assert.deepEqual(await cards.allTextContents(),first)
   console.log('Buyer order pagination, filters, reload, previous page and ownership OK')
+}
+
+async function nextShipmentFollowup(page,owner,db,origin,paidId){
+  const source=(await db.doc('orders/'+paidId).get()).data()
+  delete source.return_request
+  const shipping=(id,providerStatus)=>({...source.shipping,status:'cancelled',provider_status:providerStatus,
+    biteship_order_id:'MOCK-BTS-'+id,waybill_number:'RESI-'+id,pickup_state:'booked',
+    history:[{status:'cancelled',provider_status:providerStatus,at:1767398400}]})
+  const returned=db.doc('orders/NEXT-FOLLOW-RETURNED')
+  const disposed=db.doc('orders/NEXT-FOLLOW-DISPOSED')
+  await returned.set({...source,id:returned.id,status:'shipped',shipping:shipping(returned.id,'returned')})
+  await disposed.set({...source,id:disposed.id,status:'shipped',shipping:shipping(disposed.id,'disposed')})
+  try{
+    await owner.goto(origin+'/seller/orders/'+returned.id)
+    const panel=owner.getByRole('region',{name:'Tindak lanjut pengiriman'})
+    await panel.getByLabel('Catatan').fill('Alamat dikonfirmasi ulang.')
+    await panel.getByRole('button',{name:'Kirim ulang',exact:true}).click()
+    await owner.getByText('Resi sebelumnya: RESI-'+returned.id).waitFor()
+    const reshipped=(await returned.get()).data()
+    assert.equal(reshipped.status,'paid')
+    assert.equal(reshipped.shipping.status,'pending')
+    assert.equal(reshipped.shipping.biteship_order_id,undefined)
+
+    await owner.goto(origin+'/seller/orders/'+disposed.id)
+    await panel.getByText(/tidak dapat dikirim ulang/).waitFor()
+    assert.equal(await panel.getByRole('button',{name:'Kirim ulang'}).count(),0)
+    await panel.getByLabel('Catatan').fill('Refund via transfer.')
+    owner.once('dialog',dialog=>dialog.accept())
+    await panel.getByRole('button',{name:'Batalkan untuk refund'}).click()
+    await owner.getByText(/^Tindak lanjut: Dibatalkan untuk refund manual/).waitFor()
+    assert.equal((await disposed.get()).get('status'),'cancelled')
+    await page.goto(origin+'/orders/'+disposed.id)
+    await page.getByText('Pengiriman tidak dilanjutkan',{exact:true}).waitFor()
+    console.log('Next owner reship and refund follow-up for failed shipments OK')
+  }finally{
+    await returned.delete()
+    await disposed.delete()
+  }
 }
 
 async function nextShippingStatus(page,owner,db,origin,paidId){

@@ -139,6 +139,8 @@ def prepare_pickup(order_id: str, order: dict) -> dict:
     if order.get('payment', {}).get('status') != 'paid':
         raise BiteshipError('Pesanan belum dibayar.')
     shipping = order.get('shipping') or {}
+    previous = shipping.get('previous_shipments')
+    previous = previous if isinstance(previous, list) else []
     address = shipping.get('address') or {}
     destination_area = _required_text(address.get('district_id'), 'Area tujuan')
     if not IS_MOCK and destination_area.startswith('LOCAL-'):
@@ -194,7 +196,8 @@ def prepare_pickup(order_id: str, order: dict) -> dict:
         'courier_company': _required_text(shipping.get('courier'), 'Kode kurir'),
         'courier_type': _required_text(shipping.get('courier_service'), 'Layanan kurir'),
         'delivery_type': 'now',
-        'reference_id': order_id,
+        # A reshipment needs its own carrier reference; the first keeps the order ID.
+        'reference_id': order_id + (f'-R{len(previous)}' if previous else ''),
         'items': packages,
     }
 

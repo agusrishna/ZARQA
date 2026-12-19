@@ -21,6 +21,7 @@ from services.review_service import apply_review_created
 from services.return_inventory import record_inventory
 from services.returns_service import ReturnError, advance_return, request_return, resolve_return, review_return
 from services.pickup_service import request_order_pickup
+from services.shipment_followup import FollowupError, resolve_returned_shipment
 from services.bulk_labels import check_labels, provider_label_id, start_labels
 from services.shipment_sync import (
     ConcurrentShipmentUpdate, reconcile_shipment, recover_due_shipments, sync_shipping_notice,
@@ -589,6 +590,21 @@ def biteship_reconcile_shipment(req: https_fn.CallableRequest) -> dict:
             code=https_fn.FunctionsErrorCode.UNAVAILABLE,
             message='Status kurir belum bisa diperiksa. Coba lagi dalam 30 detik.',
         ) from None
+
+
+@https_fn.on_call()
+def resolve_shipment_followup(req: https_fn.CallableRequest) -> dict:
+    actor = require_role(req, {'owner'})
+    data = req.data if isinstance(req.data, dict) else {}
+    order_id, note = _return_details(data, 'note')
+    try:
+        return {'result': resolve_returned_shipment(order_id, actor, data.get('action'), note)}
+    except FollowupError as error:
+        code = {
+            'not_found': https_fn.FunctionsErrorCode.NOT_FOUND,
+            'invalid': https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+        }.get(error.code, https_fn.FunctionsErrorCode.FAILED_PRECONDITION)
+        raise https_fn.HttpsError(code=code, message=str(error)) from None
 
 
 @https_fn.on_call(timeout_sec=540)

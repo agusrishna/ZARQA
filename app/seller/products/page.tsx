@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, getDocs, limit, orderBy, query, startAfter, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Product } from '@/lib/types/product';
 import { availableStock } from '@/lib/types/product';
@@ -11,15 +11,51 @@ function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
 }
 
+const PAGE_SIZE = 25;
+
 export default function SellerProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageStarts, setPageStarts] = useState<Array<QueryDocumentSnapshot | null>>([null]);
+  const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot | null>(null);
+  const [hasNext, setHasNext] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const pageStart = pageStarts[pageIndex];
 
   useEffect(() => {
-    const q = query(collection(db, 'products'), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => {
-      setProducts(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) })));
+    let active = true;
+    const base = collection(db, 'products');
+    const q = pageStart
+      ? query(base, orderBy('createdAt', 'desc'), startAfter(pageStart), limit(PAGE_SIZE + 1))
+      : query(base, orderBy('createdAt', 'desc'), limit(PAGE_SIZE + 1));
+    getDocs(q).then((snap) => {
+      if (!active) return;
+      const visible = snap.docs.slice(0, PAGE_SIZE);
+      setProducts(visible.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) })));
+      setLastVisible(visible.at(-1) ?? null);
+      setHasNext(snap.docs.length > PAGE_SIZE);
+      setLoading(false);
+    }).catch(() => {
+      if (!active) return;
+      setError('Daftar produk belum dapat dimuat. Coba lagi.');
+      setLastVisible(null);
+      setHasNext(false);
+      setLoading(false);
     });
-  }, []);
+    return () => { active = false; };
+  }, [pageStart, refresh]);
+
+  function goToPage(index: number, start?: QueryDocumentSnapshot) {
+    if (start) setPageStarts((previous) => [...previous.slice(0, index), start]);
+    setProducts([]);
+    setLastVisible(null);
+    setHasNext(false);
+    setLoading(true);
+    setError('');
+    setPageIndex(index);
+  }
 
   return (
     <div className="space-y-3">
@@ -29,6 +65,12 @@ export default function SellerProductsPage() {
           + Tambah Produk
         </Link>
       </div>
+      <p className="text-sm text-neutral-600">Halaman {pageIndex + 1} · maksimal {PAGE_SIZE} produk per halaman</p>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {loading && <p role="status" className="text-sm text-neutral-600">Memuat produk…</p>}
+      {!loading && !error && products.length === 0 && (
+        <p className="text-sm text-neutral-600">Belum ada produk pada halaman ini.</p>
+      )}
       <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-left text-xs text-neutral-500">
@@ -59,6 +101,17 @@ export default function SellerProductsPage() {
             })}
           </tbody>
         </table>
+      </div>
+      <div className="flex items-center justify-end gap-2">
+        <button type="button" onClick={() => { setLoading(true); setError(''); setRefresh((n) => n + 1); }} disabled={loading} className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40">
+          Muat ulang
+        </button>
+        <button type="button" onClick={() => goToPage(pageIndex - 1)} disabled={loading || pageIndex === 0} className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40">
+          Sebelumnya
+        </button>
+        <button type="button" onClick={() => lastVisible && goToPage(pageIndex + 1, lastVisible)} disabled={loading || !hasNext || !lastVisible} className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40">
+          Berikutnya
+        </button>
       </div>
     </div>
   );
