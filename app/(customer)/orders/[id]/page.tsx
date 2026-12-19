@@ -8,6 +8,7 @@ import { completeOrder } from '@/lib/functions/callable';
 import { hasReviewed } from '@/lib/data/reviews';
 import { useCart } from '@/lib/data/cart';
 import { ReviewFormSheet } from '@/components/customer/ReviewFormSheet';
+import { OrderReturnPanel } from '@/components/customer/OrderReturnPanel';
 import { OrderTimeline } from '@/components/customer/OrderTimeline';
 import { Button } from '@/components/ui/Button';
 import type { Order, OrderItem } from '@/lib/types/order';
@@ -29,6 +30,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const [order, setOrder] = useState<Order | null>(null);
   const [completing, setCompleting] = useState(false);
   const [reordering, setReordering] = useState(false);
+  const [reorderError, setReorderError] = useState(false);
   const [reviewedSkus, setReviewedSkus] = useState<Set<string>>(new Set());
   const [reviewTarget, setReviewTarget] = useState<OrderItem | null>(null);
 
@@ -61,20 +63,21 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   async function handleReorder() {
     if (!order) return;
     setReordering(true);
+    setReorderError(false);
     try {
-      for (const item of order.items) {
-        await cart.addItem({
-          productId: item.productId,
-          sku: item.sku,
-          name: item.name,
-          image: item.image,
-          price: item.price_at_purchase,
-          size: item.size,
-          color: item.color,
-          quantity: item.quantity,
-        });
-      }
+      await cart.addItems(order.items.map(item => ({
+        productId: item.productId,
+        sku: item.sku,
+        name: item.name,
+        image: item.image,
+        price: item.price_at_purchase,
+        size: item.size,
+        color: item.color,
+        quantity: item.quantity,
+      })));
       router.push('/cart');
+    } catch {
+      setReorderError(true);
     } finally {
       setReordering(false);
     }
@@ -91,6 +94,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
       </div>
 
       <OrderTimeline order={order} />
+      <OrderReturnPanel key={order.id} order={order} />
 
       <div className="space-y-2 rounded-lg border border-neutral-200 p-3">
         {order.items.map((item) => (
@@ -148,6 +152,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         </Button>
       )}
 
+      {reorderError && <p role="alert" className="text-sm text-neutral-800">Produk belum masuk keranjang. Coba lagi.</p>}
       {(order.status === 'completed' || order.status === 'cancelled') && (
         <Button variant="secondary" className="w-full" onClick={handleReorder} disabled={reordering}>
           {reordering ? 'Menambahkan...' : 'Beli Lagi'}

@@ -82,9 +82,14 @@ first goes through the `/seller/users` page instead.
 
 ## Deploying
 
-```bash
-firebase deploy --only firestore:rules,firestore:indexes,storage,functions
-```
-
-The Next.js app deploys via Firebase App Hosting (connect the repo in the
-Firebase console, or `firebase apphosting:backends:create`).
+GitHub Actions runs the release checks on pull requests and pushes to the main
+branch. The manual [staging workflow](.github/workflows/deploy-staging.yml)
+deploys indexes only to the named Firestore database `zarqa-staging` in the
+existing Firebase project. The dedicated Storage bucket is
+`zarqa-erp-system-staging`; its rules deployment is pending isolated IAM access.
+It does not deploy Functions or the web app. Those deployments need their own
+isolated function names, data clients, triggers, and provider configuration
+before staging can handle transactions. See the
+[staging setup](docs/GRANDPLAN.md#produk-serupa-dan-deploy-backend-staging).
+Lihat juga [runbook staging](docs/STAGING_RUNBOOK.md) dan
+[status gate rilis](docs/RELEASE_STATUS.md) sebelum menjalankan CI deploy.

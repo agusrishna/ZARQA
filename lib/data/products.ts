@@ -35,6 +35,22 @@ export async function getActiveProducts(): Promise<Product[]> {
   return snap.docs.map((d) => toProduct(d.id, d.data()));
 }
 
+export async function getRelatedProducts(product: Product): Promise<Product[]> {
+  const relatedCount = 4;
+  const snap = await adminDb
+    .collection('products')
+    .where('isActive', '==', true)
+    .where('category', '==', product.category)
+    .orderBy('createdAt', 'desc')
+    .limit(relatedCount + 1)
+    .get();
+
+  return snap.docs
+    .filter((doc) => doc.id !== product.id)
+    .slice(0, relatedCount)
+    .map((doc) => toProduct(doc.id, doc.data()));
+}
+
 export async function getProductById(id: string): Promise<Product | null> {
   const snap = await adminDb.collection('products').doc(id).get();
   if (!snap.exists) return null;

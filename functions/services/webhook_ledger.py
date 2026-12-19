@@ -1,83 +1,88 @@
-"""Applies a Midtrans payment notification to an order exactly once.
+"""One atomic stock transition per order, including scheduler expiry."""
+import time
+from decimal import Decimal, InvalidOperation
 
-Idempotency has two layers: a `processed_webhooks/{transaction_id}` ledger
-doc, and a check on the order's current `payment.status` — either one being
-already-settled short-circuits the whole transaction, so replayed or
-duplicate Midtrans notifications are safe no-ops.
-"""
 from google.cloud import firestore
-
 from shared.firestore_client import db
-from services.stock_service import with_permanent_deduction, with_reserved_delta
+from shared.transactions import transact
+from services.stock_service import find_variant, with_permanent_deduction, with_reserved_delta
 
 SETTLED_STATUSES = {'settlement', 'capture'}
 TERMINAL_FAILURE_STATUSES = {'expire', 'cancel', 'deny'}
-ALREADY_RESOLVED_STATUSES = {'paid', 'expired', 'failed', 'refunded'}
 
 
-@firestore.transactional
-def _apply(transaction, order_id: str, transaction_id: str, transaction_status: str) -> None:
-    ledger_ref = db.collection('processed_webhooks').document(transaction_id)
+class PaymentMismatch(ValueError):
+    pass
+
+
+def _apply(transaction, order_id, transaction_id, status, amount, scheduled):
     order_ref = db.collection('orders').document(order_id)
-
-    ledger_snap = ledger_ref.get(transaction=transaction)
-    order_snap = order_ref.get(transaction=transaction)
-
-    if not order_snap.exists:
+    order = order_ref.get(transaction=transaction).to_dict()
+    if not order:
+        raise PaymentMismatch('Unknown order')
+    paid = status in SETTLED_STATUSES
+    if scheduled:
+        if order.get('reservation_expires_at', float('inf')) > time.time():
+            return
+    else:
+        try:
+            if Decimal(str(amount)) != order['financials']['total']:
+                raise PaymentMismatch('Amount mismatch')
+        except InvalidOperation as exc:
+            raise PaymentMismatch('Invalid amount') from exc
+    if not paid and status not in TERMINAL_FAILURE_STATUSES:
+        return
+    ledger = db.collection('processed_webhooks').document(transaction_id)
+    event = ledger.get(transaction=transaction).to_dict()
+    if event and event.get('orderId', order_id) != order_id:
+        raise PaymentMismatch('Transaction already assigned')
+    current = order['payment']['status']
+    if current != 'pending' or event:
+        if paid and current != 'paid':
+            transaction.set(db.collection('payment_reconciliation').document(transaction_id), {
+                'orderId': order_id, 'reason': 'late_payment', 'status': current,
+                'updatedAt': firestore.SERVER_TIMESTAMP,
+            }, merge=True)
         return
 
-    order_data = order_snap.to_dict()
-    if ledger_snap.exists or order_data.get('payment', {}).get('status') in ALREADY_RESOLVED_STATUSES:
-        return
-
-    product_reads = []
-    for item in order_data.get('items', []):
-        product_ref = db.collection('products').document(item['productId'])
-        product_reads.append((item, product_ref, product_ref.get(transaction=transaction)))
+    changes = {}
+    for item in order['items']:
+        pid, sku, qty = item['productId'], item['sku'], item['quantity']
+        if pid not in changes:
+            ref = db.collection('products').document(pid)
+            product = ref.get(transaction=transaction).to_dict() or {}
+            changes[pid] = ref, product.get('variants', []), 0
+        ref, variants, count = changes[pid]
+        variant = find_variant(variants, sku)
+        if not variant or not 0 < qty <= variant['reserved'] <= variant['stock']:
+            raise ValueError('Inconsistent reservation')
+        updated = (with_permanent_deduction(variants, sku, qty) if paid
+                   else with_reserved_delta(variants, sku, -qty))
+        changes[pid] = ref, updated, count + qty
 
     now = firestore.SERVER_TIMESTAMP
-
-    if transaction_status in SETTLED_STATUSES:
-        for item, product_ref, product_snap in product_reads:
-            if not product_snap.exists:
-                continue
-            variants = product_snap.to_dict().get('variants', [])
-            transaction.update(product_ref, {
-                'variants': with_permanent_deduction(variants, item['sku'], item['quantity']),
-                'soldCount': firestore.Increment(item['quantity']),
-            })
-        transaction.update(order_ref, {
-            'payment.status': 'paid',
-            'payment.paid_at': now,
-            'status': 'paid',
-            'updatedAt': now,
-        })
-    elif transaction_status in TERMINAL_FAILURE_STATUSES:
-        for item, product_ref, product_snap in product_reads:
-            if not product_snap.exists:
-                continue
-            variants = product_snap.to_dict().get('variants', [])
-            transaction.update(product_ref, {
-                'variants': with_reserved_delta(variants, item['sku'], -item['quantity']),
-            })
-        transaction.update(order_ref, {
-            'payment.status': 'expired' if transaction_status == 'expire' else 'failed',
-            'status': 'cancelled',
-            'updatedAt': now,
-        })
-    else:
-        # Non-terminal status (e.g. "pending") — nothing to apply yet, and
-        # deliberately not ledgered so a later terminal notification is
-        # still processed.
-        return
-
-    transaction.set(ledger_ref, {
-        'transactionId': transaction_id,
-        'source': 'midtrans',
-        'processedAt': now,
-        'rawStatus': transaction_status,
-    })
+    for ref, variants, count in changes.values():
+        patch = {'variants': variants}
+        if paid:
+            patch['soldCount'] = firestore.Increment(count)
+        transaction.update(ref, patch)
+    patch = {'updatedAt': now, 'status': 'paid' if paid else 'cancelled',
+             'payment.status': 'paid' if paid else ('expired' if status == 'expire' else 'failed')}
+    if not scheduled:
+        patch['payment.transaction_id'] = transaction_id
+    if paid:
+        patch['payment.paid_at'] = now
+    transaction.update(order_ref, patch)
+    transaction.set(ledger, {'transactionId': transaction_id, 'orderId': order_id,
+                             'source': 'scheduler' if scheduled else 'midtrans',
+                             'processedAt': now, 'rawStatus': status})
 
 
-def apply_webhook(order_id: str, transaction_id: str, transaction_status: str) -> None:
-    _apply(db.transaction(), order_id, transaction_id, transaction_status)
+def apply_webhook(order_id, transaction_id, transaction_status, gross_amount):
+    transact(_apply, order_id, transaction_id,
+             transaction_status, gross_amount, False)
+
+
+def expire_order(order_id):
+    transact(_apply, order_id, 'expiry-' + order_id,
+             'expire', None, True)

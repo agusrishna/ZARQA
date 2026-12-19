@@ -17,18 +17,17 @@ export function CartItemRow({
   onRemove,
 }: {
   item: CartItem;
-  onToggle: () => void;
-  onQtyChange: (qty: number) => void;
+  onToggle: (selected: boolean) => void;
+  onQtyChange: (delta: -1 | 1, maxQuantity: number) => void;
   onRemove: () => void;
 }) {
   const [stock, setStock] = useState<number | null>(null);
 
   useEffect(() => {
     const unsub = onSnapshot(doc(db, 'products', item.productId), (snap) => {
-      if (!snap.exists()) return;
-      const product = snap.data() as Omit<Product, 'id'>;
-      const variant = product.variants.find((v) => v.sku === item.sku);
-      setStock(variant ? availableStock(variant) : 0);
+      const product = snap.data() as Omit<Product, 'id'> | undefined;
+      const variant = product?.variants.find((v) => v.sku === item.sku);
+      setStock(product?.isActive && variant ? availableStock(variant) : 0);
     });
     return unsub;
   }, [item.productId, item.sku]);
@@ -37,12 +36,13 @@ export function CartItemRow({
   const outOfStock = stock !== null && stock <= 0;
 
   return (
-    <div className="flex gap-3 border-b border-neutral-100 p-4">
+    <div role="group" aria-label={item.name + ", " + item.color + ", " + item.size} className="flex gap-3 border-b border-neutral-100 p-4">
       <input
         type="checkbox"
         checked={item.selected}
-        onChange={onToggle}
-        disabled={outOfStock}
+        aria-label="Pilih produk"
+        onChange={e => onToggle(e.target.checked)}
+        disabled={outOfStock && !item.selected}
         className="mt-1 h-4 w-4 accent-neutral-900"
       />
       <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-md bg-neutral-100">
@@ -59,14 +59,17 @@ export function CartItemRow({
         <div className="mt-1 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <button
-              onClick={() => onQtyChange(Math.max(1, item.quantity - 1))}
+              aria-label="Kurangi jumlah"
+              onClick={() => onQtyChange(-1, maxQty)}
+              disabled={item.quantity <= 1}
               className="h-6 w-6 rounded-full border border-neutral-300 text-neutral-700"
             >
               −
             </button>
             <span className="w-5 text-center text-sm">{item.quantity}</span>
             <button
-              onClick={() => onQtyChange(Math.min(maxQty, item.quantity + 1))}
+              aria-label="Tambah jumlah"
+              onClick={() => onQtyChange(1, maxQty)}
               disabled={item.quantity >= maxQty}
               className="h-6 w-6 rounded-full border border-neutral-300 text-neutral-700 disabled:opacity-30"
             >

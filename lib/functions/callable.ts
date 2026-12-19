@@ -1,7 +1,8 @@
 'use client';
 
 import { httpsCallable } from 'firebase/functions';
-import { functions } from '@/lib/firebase/client';
+import { submitCheckout } from './checkout-request';
+import { auth, functions } from '@/lib/firebase/client';
 
 export interface CourierOption {
   courier_code: string;
@@ -42,7 +43,10 @@ const checkoutPaymentFn = httpsCallable<
     items: CheckoutItemInput[];
     shipping: { customer_name: string; phone: string; address: CheckoutAddress };
     courier: CourierOption;
-    voucherCode?: string;
+    destination_district_id: string;
+    requestId: string;
+    expectedTotal: number;
+    voucherCode?: string | null;
   },
   { orderId: string; snap_token: string }
 >(functions, 'checkout_payment');
@@ -51,27 +55,42 @@ export async function checkoutPayment(
   items: CheckoutItemInput[],
   shipping: { customer_name: string; phone: string; address: CheckoutAddress },
   courier: CourierOption,
+  expectedTotal: number,
   voucherCode?: string
 ) {
-  // The price is never sent from the client — the server re-fetches it from
-  // Biteship inside the checkout transaction (see checkout_service.validate_courier).
-  const res = await checkoutPaymentFn({
-    items,
-    shipping: { ...shipping, district_id: shipping.address.district_id },
-    courier: { courier_code: courier.courier_code, courier_service_code: courier.courier_service_code },
-    voucherCode,
-  });
+  if (!auth.currentUser) throw new Error('Silakan masuk terlebih dahulu.');
+  // The server compares this quoted price with a fresh provider rate.
+  const res = await submitCheckout(auth.currentUser.uid, {
+    items, shipping, courier, expectedTotal, destination_district_id: shipping.address.district_id,
+    voucherCode: voucherCode ?? null,
+  }, checkoutPaymentFn);
   return res.data;
 }
 
-const biteshipRequestPickupFn = httpsCallable<{ orderIds: string[] }, { results: Array<{ orderId: string; waybill_number: string }> }>(
+type PickupResult = { orderId: string; waybill_number: string };
+type PickupResponse = {
+  results: PickupResult[];
+  issues?: Array<{ orderId: string; code: string }>;
+};
+
+const biteshipRequestPickupFn = httpsCallable<{ orderIds: string[] }, PickupResponse>(
   functions,
   'biteship_request_pickup'
 );
 
 export async function biteshipRequestPickup(orderIds: string[]) {
-  const res = await biteshipRequestPickupFn({ orderIds });
-  return res.data.results;
+  const results: PickupResult[] = [];
+  let issueCount = 0;
+  // Keep sequential provider work within the callable client's timeout.
+  for (let start = 0; start < orderIds.length; start += 3) {
+    const { data } = await biteshipRequestPickupFn({ orderIds: orderIds.slice(start, start + 3) });
+    results.push(...data.results);
+    issueCount += data.issues?.length ?? 0;
+  }
+  if (issueCount > 0) {
+    throw new Error(`Periksa status pickup untuk ${issueCount} pesanan sebelum mencoba kembali.`);
+  }
+  return results;
 }
 
 const completeOrderFn = httpsCallable<{ orderId: string }, { ok: boolean }>(functions, 'complete_order');

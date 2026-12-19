@@ -13,21 +13,20 @@ const EMPTY_ADDRESSES: Address[] = [];
 export function useAddresses() {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
-  const [rawAddresses, setRawAddresses] = useState<Address[]>([]);
-  const [rawLoading, setRawLoading] = useState(true);
+  const [snapshot, setSnapshot] = useState<{ uid: string; addresses: Address[] } | null>(null);
 
   useEffect(() => {
     if (!uid) return;
     const unsub = onSnapshot(doc(db, 'users', uid), (snap) => {
       const data = snap.data() as UserProfile | undefined;
-      setRawAddresses(data?.addresses ?? []);
-      setRawLoading(false);
+      setSnapshot({ uid, addresses: data?.addresses ?? EMPTY_ADDRESSES });
     });
     return unsub;
   }, [uid]);
 
-  const addresses = uid ? rawAddresses : EMPTY_ADDRESSES;
-  const loading = uid ? rawLoading : false;
+  const current = snapshot?.uid === uid ? snapshot : null;
+  const addresses = current?.addresses ?? EMPTY_ADDRESSES;
+  const loading = uid !== null && current === null;
 
   async function save(next: Address[]) {
     if (!uid) return;

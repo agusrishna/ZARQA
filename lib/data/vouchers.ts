@@ -29,5 +29,5 @@ export function calcVoucherDiscount(voucher: Voucher, subtotal: number): number 
   const raw =
     voucher.discountType === 'percentage' ? (subtotal * voucher.discountValue) / 100 : voucher.discountValue;
   const capped = voucher.maxDiscount ? Math.min(raw, voucher.maxDiscount) : raw;
-  return Math.min(Math.round(capped), subtotal);
+  return Math.min(Math.floor(capped), subtotal);
 }

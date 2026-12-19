@@ -2,6 +2,10 @@
 is unset, so the rest of the app can be built and tested before real sandbox
 credentials exist. Real-call shapes match https://biteship.com/en/docs/api.
 """
+import os
+import re
+from urllib.parse import urlsplit
+
 import requests
 
 from shared.config import BITESHIP_API_KEY, BITESHIP_ORIGIN_DISTRICT_ID
@@ -24,18 +28,20 @@ def _headers() -> dict:
     return {'Authorization': BITESHIP_API_KEY, 'Content-Type': 'application/json'}
 
 
-def get_rates(destination_district_id: str, weight_grams: int) -> list[dict]:
+def get_rates(destination_district_id: str, items: list[dict]) -> list[dict]:
     if IS_MOCK:
         return MOCK_COURIERS
+    if str(destination_district_id).startswith('LOCAL-'):
+        raise BiteshipError('Alamat simulasi hanya dapat digunakan dengan ongkir simulasi.')
 
     resp = requests.post(
         f'{BASE_URL}/rates/couriers',
         headers=_headers(),
         json={
-            'origin_district_id': BITESHIP_ORIGIN_DISTRICT_ID,
-            'destination_district_id': destination_district_id,
+            'origin_area_id': BITESHIP_ORIGIN_DISTRICT_ID,
+            'destination_area_id': destination_district_id,
             'couriers': 'jne,jnt,sicepat',
-            'items': [{'weight': weight_grams, 'quantity': 1}],
+            'items': items,
         },
         timeout=10,
     )
@@ -43,35 +49,249 @@ def get_rates(destination_district_id: str, weight_grams: int) -> list[dict]:
     return resp.json().get('pricing', [])
 
 
-def create_order(order_id: str, order_data: dict) -> dict:
-    status = order_data.get('payment', {}).get('status')
-    if status != 'paid':
-        raise BiteshipError(f'Order {order_id} belum dibayar (payment.status = {status})')
-    if IS_MOCK:
-        return {'biteship_order_id': f'MOCK-BTS-{order_id}'}
+def _required_text(value, label):
+    if not isinstance(value, str) or not value.strip():
+        raise BiteshipError(f'{label} belum tersedia untuk pickup.')
+    return value.strip()
 
-    # Only send the fields Biteship needs — never forward internal order
-    # fields (e.g. payment) to the external API.
-    api_payload = {
-        'order_id': order_data.get('order_id', order_id),
-        'destination_address': order_data.get('destination_address'),
-        'items': order_data.get('items', []),
+
+def prepare_pickup(order_id: str, order: dict) -> dict:
+    if order.get('payment', {}).get('status') != 'paid':
+        raise BiteshipError('Pesanan belum dibayar.')
+    shipping = order.get('shipping') or {}
+    address = shipping.get('address') or {}
+    destination_area = _required_text(address.get('district_id'), 'Area tujuan')
+    if not IS_MOCK and destination_area.startswith('LOCAL-'):
+        raise BiteshipError('Alamat simulasi tidak dapat digunakan untuk pengiriman nyata.')
+
+    methods = shipping.get('available_collection_method')
+    if isinstance(methods, list) and 'pickup' not in methods:
+        raise BiteshipError('Layanan pengiriman ini tidak menyediakan pickup.')
+
+    origin_fields = {
+        'origin_contact_name': ('BITESHIP_ORIGIN_CONTACT_NAME', 'Gudang Demo'),
+        'origin_contact_phone': ('BITESHIP_ORIGIN_CONTACT_PHONE', '081234567890'),
+        'origin_address': ('BITESHIP_ORIGIN_ADDRESS', 'Alamat demo'),
+        'origin_area_id': ('BITESHIP_ORIGIN_DISTRICT_ID', 'DEMO-AREA'),
     }
-    resp = requests.post(f'{BASE_URL}/orders', headers=_headers(), json=api_payload, timeout=10)
-    resp.raise_for_status()
-    body = resp.json()
-    return {'biteship_order_id': body['id']}
+    origin = {
+        field: _required_text(example if IS_MOCK else os.getenv(env), env)
+        for field, (env, example) in origin_fields.items()
+    }
+    if not IS_MOCK and origin['origin_area_id'].startswith('LOCAL-'):
+        raise BiteshipError('Konfigurasi gudang masih memakai area simulasi.')
+
+    items = order.get('items')
+    if not isinstance(items, list) or not items:
+        raise BiteshipError('Paket pesanan belum tersedia.')
+    packages = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise BiteshipError('Data paket tidak valid.')
+        package = {
+            'name': _required_text(item.get('name'), 'Nama produk'),
+            'sku': _required_text(item.get('sku'), 'SKU produk'),
+            'value': item.get('price_at_purchase'),
+            'weight': item.get('weight_grams'),
+            'quantity': item.get('quantity'),
+        }
+        if any(type(package[k]) is not int or package[k] <= 0 for k in ('value', 'weight', 'quantity')):
+            raise BiteshipError('Nilai, berat, atau jumlah paket belum valid.')
+        packages.append(package)
+
+    address_parts = [
+        _required_text(address.get('detail'), 'Alamat tujuan'),
+        address.get('district'), address.get('city'), address.get('province'), address.get('postalCode'),
+    ]
+    return {
+        **origin,
+        'origin_collection_method': 'pickup',
+        'destination_contact_name': _required_text(shipping.get('customer_name'), 'Nama penerima'),
+        'destination_contact_phone': _required_text(shipping.get('phone'), 'Nomor penerima'),
+        'destination_address': ', '.join(part.strip() for part in address_parts
+                                         if isinstance(part, str) and part.strip()),
+        'destination_area_id': destination_area,
+        'courier_company': _required_text(shipping.get('courier'), 'Kode kurir'),
+        'courier_type': _required_text(shipping.get('courier_service'), 'Layanan kurir'),
+        'delivery_type': 'now',
+        'reference_id': order_id,
+        'items': packages,
+    }
 
 
-def request_pickup(biteship_order_id: str) -> dict:
+def create_pickup(payload: dict) -> dict:
+    """Create the carrier order and request immediate pickup in one operation."""
     if IS_MOCK:
-        return {'waybill_number': f'MOCKAWB{biteship_order_id[-6:].upper()}'}
+        provider_id = f'MOCK-BTS-{payload["reference_id"]}'
+        return {
+            'biteship_order_id': provider_id,
+            'status': 'confirmed',
+            'waybill_number': f'MOCKAWB{provider_id[-6:].upper()}',
+        }
 
-    resp = requests.post(
-        f'{BASE_URL}/orders/{biteship_order_id}/pickup',
+    response = requests.post(
+        f'{BASE_URL}/orders',
         headers=_headers(),
+        json=payload,
         timeout=10,
+        allow_redirects=False,
     )
-    resp.raise_for_status()
-    body = resp.json()
-    return {'waybill_number': body.get('courier', {}).get('waybill_id', '')}
+    response.raise_for_status()
+    if not 200 <= response.status_code < 300:
+        raise BiteshipError('Respons pickup dialihkan oleh penyedia.')
+    data = response.json()
+    if not isinstance(data, dict) or data.get('success') is not True:
+        raise BiteshipError('Pembuatan kiriman belum terkonfirmasi.')
+    provider_id = data.get('id')
+    if not isinstance(provider_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', provider_id):
+        raise BiteshipError('ID kiriman tidak valid.')
+
+    status = data.get('status')
+    courier = data.get('courier')
+    waybill = courier.get('waybill_id') if isinstance(courier, dict) else None
+    return {
+        'biteship_order_id': provider_id,
+        'status': status if isinstance(status, str) else '',
+        'waybill_number': waybill.strip() if isinstance(waybill, str) and len(waybill) <= 128 else '',
+    }
+
+
+def retrieve_tracking_state(provider_id: str) -> tuple[str, str]:
+    if not isinstance(provider_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', provider_id):
+        raise BiteshipError('ID kiriman tidak valid.')
+    if IS_MOCK or provider_id.startswith('MOCK-'):
+        raise BiteshipError('Pengiriman asli tidak tersedia dalam mode simulasi.')
+    response = requests.get(
+        f'{BASE_URL}/orders/{provider_id}',
+        headers=_headers(),
+        timeout=8,
+        allow_redirects=False,
+    )
+    response.raise_for_status()
+    data = response.json()
+    if data.get('success') is not True or data.get('id') != provider_id:
+        raise BiteshipError('Respons status pengiriman tidak cocok.')
+    status = data.get('status')
+    waybill = (data.get('courier') or {}).get('waybill_id')
+    if not isinstance(status, str) or (waybill is not None and not isinstance(waybill, str)):
+        raise BiteshipError('Status atau resi pengiriman tidak valid.')
+    return status, (waybill or '').strip()[:128]
+
+
+LABEL_PAPER_SIZES = {'a4', '8x10cm', '10x15cm'}
+
+
+class BiteshipLabelPlanError(BiteshipError):
+    """The account does not include the Shipping Label API."""
+
+
+def retrieve_shipping_label(provider_id: str, paper_size: str) -> str:
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', provider_id):
+        raise BiteshipError('ID kiriman tidak valid.')
+    if paper_size not in LABEL_PAPER_SIZES:
+        raise BiteshipError('Ukuran label tidak valid.')
+    if IS_MOCK or provider_id.startswith('MOCK-'):
+        raise BiteshipError('Label resmi tidak tersedia untuk kiriman simulasi.')
+
+    response = requests.get(
+        f'{BASE_URL}/orders/{provider_id}/shipping_labels',
+        headers=_headers(),
+        params={
+            'paper_size': paper_size,
+            'shipping_fee_shown': 'false',
+            'insurance_fee_shown': 'false',
+            'items_shown': 'false',
+        },
+        timeout=8,
+        allow_redirects=False,
+    )
+    if response.status_code == 422:
+        error = response.json()
+        if isinstance(error, dict) and str(error.get('code')) == '42200002':
+            raise BiteshipLabelPlanError('Paket Biteship tidak menyediakan API label.')
+    response.raise_for_status()
+    if not 200 <= response.status_code < 300:
+        raise BiteshipError('Respons label dialihkan oleh penyedia.')
+    data = response.json()
+    label = data.get('shipping_label') if isinstance(data, dict) else None
+    if (not isinstance(label, dict) or data.get('success') is not True
+            or label.get('order_id') != provider_id or label.get('paper_size') != paper_size):
+        raise BiteshipError('Label tidak cocok dengan pesanan atau ukuran yang diminta.')
+    return _label_url(label.get('file_url'))
+
+
+def _label_url(url) -> str:
+    if (not isinstance(url, str) or len(url) > 4096 or not url.startswith('https://')
+            or any(ord(char) <= 32 or ord(char) == 127 or char == chr(92) for char in url)):
+        raise BiteshipError('Tautan label tidak valid.')
+    parts = urlsplit(url)
+    if not parts.hostname or parts.username is not None or parts.password is not None:
+        raise BiteshipError('Tautan label tidak valid.')
+    # Return the provider link to staff. The server does not fetch or store the PDF.
+    return url
+
+
+def _bulk_response(response, expected, paper_size, job_id=None):
+    if response.status_code == 422:
+        data = response.json()
+        if isinstance(data, dict) and str(data.get('code')) == '42200002':
+            raise BiteshipLabelPlanError('Paket Biteship tidak menyediakan API label.')
+    response.raise_for_status()
+    if not 200 <= response.status_code < 300:
+        raise BiteshipError('Respons label batch dialihkan oleh penyedia.')
+    data = response.json()
+    job = data.get('bulk_label') if isinstance(data, dict) else None
+    if not isinstance(job, dict) or data.get('success') is not True:
+        raise BiteshipError('Job label Biteship belum terkonfirmasi.')
+    provider_job = job.get('id')
+    ids = job.get('order_ids')
+    settings = job.get('settings')
+    if (
+        not isinstance(provider_job, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', provider_job)
+        or (job_id is not None and provider_job != job_id)
+        or not isinstance(ids, list) or not all(isinstance(value, str) for value in ids)
+        or sorted(ids) != sorted(expected)
+        or not isinstance(settings, dict) or settings.get('paper_size') != paper_size
+    ):
+        raise BiteshipError('Job label tidak cocok dengan pesanan atau ukuran kertas.')
+    status = job.get('status')
+    if status not in ('pending', 'processing', 'completed', 'failed'):
+        raise BiteshipError('Status job label tidak valid.')
+    count = job.get('processed_count')
+    result = {'id': provider_job, 'status': status}
+    if status == 'completed':
+        if type(count) is not int or not 1 <= count <= len(expected):
+            raise BiteshipError('Jumlah label yang dihasilkan tidak valid.')
+        result.update(url=_label_url(job.get('file_url')), count=count,
+                      partial=count < len(expected) or bool(job.get('error_message')))
+    return result
+
+
+def create_bulk_labels(provider_ids: list[str], paper_size: str) -> dict:
+    if IS_MOCK or any(not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value)
+                      or value.startswith('MOCK-') for value in provider_ids):
+        raise BiteshipError('PDF resmi gabungan hanya tersedia untuk kiriman live.')
+    response = requests.post(
+        f'{BASE_URL}/bulk_shipping_labels',
+        headers=_headers(),
+        json={
+            'order_ids': provider_ids,
+            'settings': {'paper_size': paper_size, 'items_shown': False,
+                         'shipping_fee_shown': False, 'insurance_fee_shown': False},
+        },
+        timeout=8,
+        allow_redirects=False,
+    )
+    return _bulk_response(response, provider_ids, paper_size)
+
+
+def retrieve_bulk_labels(job_id: str, provider_ids: list[str], paper_size: str) -> dict:
+    if IS_MOCK or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', job_id) or job_id.startswith('MOCK-'):
+        raise BiteshipError('ID job PDF resmi tidak tersedia.')
+    response = requests.get(
+        f'{BASE_URL}/bulk_shipping_labels/{job_id}',
+        headers=_headers(),
+        timeout=8,
+        allow_redirects=False,
+    )
+    return _bulk_response(response, provider_ids, paper_size, job_id)

@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useCart } from '@/lib/data/cart';
@@ -9,8 +10,22 @@ import { formatRupiah } from '@/lib/format';
 export default function CartPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
-  const { items, selectedItems, selectedSubtotal, loading, toggleSelected, toggleSelectAll, updateQty, removeItem } =
-    useCart();
+  const { items, selectedItems, selectedSubtotal, loading, loadError, retryLoad,
+    setSelected, toggleSelectAll, adjustQuantity, removeItem } = useCart();
+  const [saveError, setSaveError] = useState(false);
+  const [pendingChanges, setPendingChanges] = useState(0);
+
+  async function changeCart(write: () => Promise<void>) {
+    setSaveError(false);
+    setPendingChanges(count => count + 1);
+    try {
+      await write();
+    } catch {
+      setSaveError(true);
+    } finally {
+      setPendingChanges(count => count - 1);
+    }
+  }
 
   if (!authLoading && !user) {
     return (
@@ -20,7 +35,13 @@ export default function CartPage() {
     );
   }
 
-  if (!loading && items.length === 0) {
+  if (loadError) {
+    return <p role="alert" className="p-6 text-center">Keranjang belum bisa dimuat. <button className="underline" onClick={retryLoad}>Coba lagi</button></p>;
+  }
+
+  if (loading) return <p role="status" className="p-6 text-center">Memuat keranjang…</p>;
+
+  if (items.length === 0) {
     return <p className="p-6 text-center text-sm text-neutral-500">Keranjang Anda masih kosong.</p>;
   }
 
@@ -29,13 +50,15 @@ export default function CartPage() {
   return (
     <div className="pb-28">
       <h1 className="p-4 text-lg font-semibold text-neutral-900">Keranjang</h1>
+      {pendingChanges > 0 && <p role="status" className="px-4 pb-3 text-sm text-neutral-600">Menyimpan perubahan…</p>}
+      {saveError && <p role="alert" className="px-4 pb-3 text-sm text-neutral-800">Perubahan belum tersimpan. Coba lagi.</p>}
       {items.map((item) => (
         <CartItemRow
-          key={item.sku}
+          key={JSON.stringify([item.productId, item.sku])}
           item={item}
-          onToggle={() => toggleSelected(item.sku)}
-          onQtyChange={(qty) => updateQty(item.sku, qty)}
-          onRemove={() => removeItem(item.sku)}
+          onToggle={selected => changeCart(() => setSelected(item, selected))}
+          onQtyChange={(delta, max) => changeCart(() => adjustQuantity(item, delta, max))}
+          onRemove={() => changeCart(() => removeItem(item))}
         />
       ))}
 
@@ -45,7 +68,10 @@ export default function CartPage() {
             <input
               type="checkbox"
               checked={allSelected}
-              onChange={(e) => toggleSelectAll(e.target.checked)}
+              onChange={e => {
+                const selected = e.target.checked;
+                void changeCart(() => toggleSelectAll(selected));
+              }}
               className="h-4 w-4 accent-neutral-900"
             />
             Semua
@@ -54,7 +80,7 @@ export default function CartPage() {
         </div>
         <button
           onClick={() => router.push('/checkout?mode=cart')}
-          disabled={selectedItems.length === 0}
+          disabled={selectedItems.length === 0 || pendingChanges > 0}
           className="w-full rounded-md bg-neutral-900 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           Checkout ({selectedItems.length})

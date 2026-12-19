@@ -1,4 +1,9 @@
+import hmac
 import time
+import logging
+import os
+import re
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from firebase_functions import firestore_fn, https_fn, options, scheduler_fn
 from firebase_admin import auth as admin_auth
@@ -7,11 +12,19 @@ from google.cloud import firestore
 from shared.auth_guard import require_role
 from shared.firestore_client import db
 from adapters import biteship, midtrans
-from services.checkout_service import CheckoutError, run_checkout
-from services.stock_service import InsufficientStockError, with_reserved_delta
+from services.checkout_timing import CheckoutTiming
+from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items, snap_items
+from services.stock_service import InsufficientStockError
 from services.stats_service import apply_paid_order_stats
 from services.review_service import apply_review_created
-from services.webhook_ledger import apply_webhook
+from services.return_inventory import record_inventory
+from services.returns_service import ReturnError, advance_return, request_return, resolve_return, review_return
+from services.pickup_service import request_order_pickup
+from services.bulk_labels import check_labels, provider_label_id, start_labels
+from services.shipment_sync import (
+    ConcurrentShipmentUpdate, reconcile_shipment, recover_due_shipments, sync_shipping_notice,
+)
+from services.webhook_ledger import apply_webhook, expire_order, PaymentMismatch
 
 options.set_global_options(region='us-central1')
 
@@ -31,23 +44,12 @@ def calculate_shipping(req: https_fn.CallableRequest) -> dict:
             message='items and destination_district_id are required',
         )
 
-    total_weight = 0
-    for item in items:
-        product_snap = db.collection('products').document(item['productId']).get()
-        if not product_snap.exists:
-            raise https_fn.HttpsError(
-                code=https_fn.FunctionsErrorCode.NOT_FOUND,
-                message=f'Product {item["productId"]} not found',
-            )
-        if not isinstance(item.get('quantity'), (int, float)):
-            raise https_fn.HttpsError(
-                code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
-                message=f'Invalid quantity for product {item["productId"]}',
-            )
-        weight = product_snap.to_dict().get('weight_grams', 0)
-        total_weight += weight * int(item.get('quantity', 1))
+    try:
+        packages = shipment_items(items)
+    except CheckoutError as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
 
-    couriers = biteship.get_rates(destination_district_id, max(total_weight, 1))
+    couriers = biteship.get_rates(destination_district_id, packages)
     return {'couriers': couriers}
 
 
@@ -63,21 +65,41 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
     shipping = req.data.get('shipping')
     courier = req.data.get('courier')
     voucher_code = req.data.get('voucherCode') or None
+    if (midtrans.IS_MOCK or biteship.IS_MOCK) and os.getenv('FUNCTIONS_EMULATOR') != 'true':
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+                                  'Provider pembayaran atau pengiriman belum dikonfigurasi.')
     if not items or not shipping or not courier:
         raise https_fn.HttpsError(
             code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
             message='items, shipping and courier are required',
         )
 
+    timing = CheckoutTiming(os.getenv('ZARQA_CHECKOUT_TIMINGS') == 'true')
+
+    def response(order_id, token):
+        result = {'orderId': order_id, 'snap_token': token}
+        if timing.enabled:
+            logging.info('Checkout stage timings %s', timing.stages)
+            if os.getenv('FUNCTIONS_EMULATOR') == 'true' and os.getenv('GCLOUD_PROJECT') == 'demo-zarqa':
+                result['_timing'] = timing.stages
+        return result
+
     try:
         result = run_checkout(
-            req.auth.uid, items, shipping, courier, req.data.get('destination_district_id'), voucher_code
+            req.auth.uid, items, shipping, courier, req.data.get('destination_district_id'), voucher_code,
+            req.data.get('requestId'), req.data.get('expectedTotal'), timing=timing
         )
     except InsufficientStockError as exc:
         raise https_fn.HttpsError(
             code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
             message=f'Stok tidak cukup untuk SKU {exc.sku}',
         )
+    except ShippingQuoteChangedError as exc:
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+            message=str(exc),
+            details={'reason': 'SHIPPING_QUOTE_CHANGED'},
+        ) from exc
     except CheckoutError as exc:
         raise https_fn.HttpsError(
             code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
@@ -85,64 +107,73 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
         )
 
     order_id = result['order_id']
-    item_details = [
-        {
-            'id': item['sku'],
-            'price': item['price_at_purchase'],
-            'quantity': item['quantity'],
-            'name': item['name'][:50],
-        }
-        for item in result['order_items']
-    ]
-    name_parts = result['customer_name'].split(' ', 1)
+    if result.get('snap_token'):
+        return response(order_id, result['snap_token'])
+    with timing.measure('payment_payload'):
+        item_details = snap_items(result)
+        name_parts = result['customer_name'].split(' ', 1)
 
-    snap = midtrans.create_snap_transaction(
-        order_id=order_id,
-        gross_amount=result['total'],
-        item_details=item_details,
-        customer_details={
-            'first_name': name_parts[0],
-            'last_name': name_parts[1] if len(name_parts) > 1 else '',
-            'phone': result['phone'],
-        },
-    )
+    try:
+        with timing.measure('payment_provider'):
+            snap = midtrans.create_snap_transaction(
+                order_id=order_id,
+                gross_amount=result['total'],
+                item_details=item_details,
+                customer_details={
+                    'first_name': name_parts[0],
+                    'last_name': name_parts[1] if len(name_parts) > 1 else '',
+                    'phone': result['phone'],
+                },
+            )
 
-    db.collection('orders').document(order_id).update({
-        'payment.transaction_id': order_id,
-        'payment.snap_token': snap.get('token'),
-    })
+        with timing.measure('payment_token_write'):
+            db.collection('orders').document(order_id).update({
+                'payment.snap_token': snap['token'],
+            })
 
-    return {'orderId': order_id, 'snap_token': snap.get('token')}
+    except Exception as exc:
+        db.collection('payment_reconciliation').document(order_id).set({
+            'orderId': order_id, 'reason': 'snap_unconfirmed', 'updatedAt': firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAVAILABLE,
+                                  f'Periksa pesanan {order_id}. Pembayaran belum terkonfirmasi.') from exc
+
+    return response(order_id, snap.get('token'))
 
 
 @https_fn.on_request()
 def midtrans_webhook(req: https_fn.Request) -> https_fn.Response:
-    body = req.get_json(silent=True) or {}
+    body = req.get_json(silent=True)
+    if not isinstance(body, dict):
+        return https_fn.Response('Invalid payload', status=400)
     order_id = body.get('order_id')
     transaction_id = body.get('transaction_id')
-    transaction_status = body.get('transaction_status')
-
-    if not order_id or not transaction_id or not transaction_status:
-        return https_fn.Response('Bad Request', status=400)
-
-    is_valid = midtrans.verify_signature(
-        order_id=order_id,
-        status_code=str(body.get('status_code', '')),
-        gross_amount=str(body.get('gross_amount', '')),
-        signature_key=body.get('signature_key', ''),
-    )
-    if not is_valid:
+    if not all(isinstance(x, str) and re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', x)
+               for x in (order_id, transaction_id)):
+        return https_fn.Response('Invalid identifiers', status=400)
+    if midtrans.IS_MOCK and os.getenv('FUNCTIONS_EMULATOR') != 'true':
+        return https_fn.Response('Provider unavailable', status=503)
+    if not midtrans.verify_signature(order_id, str(body.get('status_code', '')),
+                                     str(body.get('gross_amount', '')), str(body.get('signature_key', ''))):
         return https_fn.Response('Forbidden', status=403)
-
     try:
-        apply_webhook(order_id, transaction_id, transaction_status)
-    except Exception as exc:  # noqa: BLE001 — never let a business-logic
-        # error trigger a Midtrans retry storm; log and still return 200.
-        print(f'midtrans_webhook error for order {order_id}: {exc}')
-
-    # Midtrans requires a 200 response regardless of business outcome,
-    # otherwise it retries the notification on a backoff schedule.
-    return https_fn.Response(status=200)
+        verified = body if midtrans.IS_MOCK else midtrans.transaction_status(transaction_id)
+        if verified.get('order_id') != order_id or verified.get('transaction_id') != transaction_id:
+            raise PaymentMismatch('Identity mismatch')
+        status = verified['transaction_status']
+        if status in ('capture', 'settlement') and (
+                verified.get('fraud_status', 'accept' if status == 'settlement' else None) != 'accept'):
+            raise PaymentMismatch('Review fraud status')
+        apply_webhook(order_id, transaction_id, status, verified['gross_amount'])
+    except PaymentMismatch as exc:
+        db.collection('payment_reconciliation').document(transaction_id).set({
+            'orderId': order_id, 'reason': str(exc), 'updatedAt': firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+        return https_fn.Response('Review required', status=409)
+    except Exception:
+        logging.exception('Payment processing failed for %s', order_id)
+        return https_fn.Response('Retry', status=503)
+    return https_fn.Response('OK', status=200)
 
 
 @firestore_fn.on_document_updated(document='orders/{orderId}')
@@ -159,8 +190,7 @@ def on_order_paid_aggregate(event: firestore_fn.Event) -> None:
         return
 
     order_id = event.params['orderId']
-    apply_paid_order_stats(order_id, after)
-    db.collection('orders').document(order_id).update({'stats_applied': True})
+    apply_paid_order_stats(order_id)
 
 
 @firestore_fn.on_document_created(document='products/{productId}/reviews/{reviewId}')
@@ -204,47 +234,364 @@ def complete_order(req: https_fn.CallableRequest) -> dict:
     return {'ok': True}
 
 
+def _return_order_id(data):
+    order_id = data.get('orderId')
+    if not isinstance(order_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', order_id):
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                  message='ID pesanan tidak valid.')
+    return order_id
+
+
+def _return_details(data, note_key):
+    order_id = _return_order_id(data)
+    note = data.get(note_key)
+    if not isinstance(note, str) or not note.strip() or len(note.strip()) > 1000:
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                  message='Keterangan sampai 1000 karakter wajib diisi.')
+    return order_id, note.strip()
+
+
+def _return_failure(error):
+    code = {
+        'not_found': https_fn.FunctionsErrorCode.NOT_FOUND,
+        'invalid_amount': https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+        'invalid_stock': https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+    }.get(error.code, https_fn.FunctionsErrorCode.FAILED_PRECONDITION)
+    return https_fn.HttpsError(code=code, message=str(error))
+
+
 @https_fn.on_call()
+def submit_return_request(req: https_fn.CallableRequest) -> dict:
+    if req.auth is None:
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.UNAUTHENTICATED,
+                                  message='Silakan masuk terlebih dahulu.')
+    data = req.data if isinstance(req.data, dict) else {}
+    order_id, reason = _return_details(data, 'reason')
+    try:
+        return {'status': request_return(order_id, req.auth.uid, reason)}
+    except ReturnError as error:
+        raise _return_failure(error) from None
+
+
+@https_fn.on_call()
+def review_return_request(req: https_fn.CallableRequest) -> dict:
+    reviewer = require_role(req, {'owner'})
+    data = req.data if isinstance(req.data, dict) else {}
+    order_id, note = _return_details(data, 'decisionNote')
+    decision = data.get('decision')
+    if decision not in ('approved', 'declined'):
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                  message='Keputusan retur tidak valid.')
+    try:
+        return {'status': review_return(order_id, reviewer, decision, note)}
+    except ReturnError as error:
+        raise _return_failure(error) from None
+
+
+@https_fn.on_call()
+def advance_return_request(req: https_fn.CallableRequest) -> dict:
+    if req.auth is None:
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.UNAUTHENTICATED,
+                                  message='Silakan masuk terlebih dahulu.')
+    data = req.data if isinstance(req.data, dict) else {}
+    action = data.get('action')
+    if action not in ('ship', 'receive', 'inspect'):
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                  message='Langkah retur tidak valid.')
+
+    actor = req.auth.uid if action == 'ship' else require_role(req, {'owner', 'warehouse_manager'})
+    order_id = _return_order_id(data)
+    details = {}
+    if action == 'ship':
+        for key, maximum in (('courier', 60), ('waybill', 128)):
+            value = data.get(key)
+            if (not isinstance(value, str) or not 1 <= len(value.strip()) <= maximum
+                    or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+                raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                          message='Isi nama kurir dan nomor resi pengembalian.')
+            details[key] = value.strip()
+    elif action == 'inspect':
+        _, note = _return_details(data, 'inspectionNote')
+        result = data.get('result')
+        if result not in ('checked', 'needs_review'):
+            raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                      message='Pilih hasil pemeriksaan.')
+        details = {'result': result, 'note': note}
+
+    try:
+        return {'status': advance_return(order_id, actor, action, details)}
+    except ReturnError as error:
+        raise _return_failure(error) from None
+
+
+@https_fn.on_call()
+def resolve_return_request(req: https_fn.CallableRequest) -> dict:
+    actor = require_role(req, {'owner'})
+    data = req.data if isinstance(req.data, dict) else {}
+    action = data.get('action')
+    order_id = _return_order_id(data)
+    if action == 'draft':
+        _, note = _return_details(data, 'note')
+        amount = data.get('amount')
+        if type(amount) is not int or amount < 1:
+            raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                      message='Nominal rupiah harus berupa bilangan bulat positif.')
+        details = {'amount': amount, 'note': note}
+    elif action == 'withdraw':
+        revision = data.get('revision')
+        if type(revision) is not int or revision < 1:
+            raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                      message='Versi draf tidak valid. Muat ulang halaman.')
+        details = {'revision': revision}
+    elif action == 'close':
+        _, note = _return_details(data, 'note')
+        details = {'note': note}
+    else:
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                  message='Tindak lanjut retur tidak valid.')
+    try:
+        return {'status': resolve_return(order_id, actor, action, details)}
+    except ReturnError as error:
+        raise _return_failure(error) from None
+
+
+@https_fn.on_call()
+def record_return_inventory(req: https_fn.CallableRequest) -> dict:
+    actor = require_role(req, {'owner'})
+    data = req.data if isinstance(req.data, dict) else {}
+    order_id, note = _return_details(data, 'note')
+    action = data.get('action')
+    selection = data.get('items')
+    if (
+        action not in ('restock', 'no_restock') or not isinstance(selection, list)
+        or len(selection) > 100 or (action == 'restock') != bool(selection)
+        or any(not isinstance(item, dict) or type(item.get('index')) is not int
+               or type(item.get('quantity')) is not int or item['quantity'] <= 0
+               for item in selection)
+        or len({item['index'] for item in selection}) != len(selection)
+    ):
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                  message='Pilih keputusan stok dan jumlah barang yang sesuai.')
+    canonical = sorted(
+        ({'index': item['index'], 'quantity': item['quantity']} for item in selection),
+        key=lambda item: item['index'],
+    )
+    try:
+        return {'status': record_inventory(order_id, actor, action, canonical, note)}
+    except ReturnError as error:
+        raise _return_failure(error) from None
+
+
+@https_fn.on_request()
+def biteship_webhook(req: https_fn.Request) -> https_fn.Response:
+    if req.method != 'POST':
+        return https_fn.Response(status=405)
+    secret = os.getenv('BITESHIP_WEBHOOK_SECRET')
+    if not secret:
+        return https_fn.Response('Webhook is not configured.', status=503)
+    supplied = req.headers.get('X-Zarqa-Biteship-Secret', '')
+    if not hmac.compare_digest(supplied.encode(), secret.encode()):
+        return https_fn.Response(status=401)
+
+    body = req.get_json(silent=True)
+    if not isinstance(body, dict):
+        return https_fn.Response(status=400)
+    if body.get('event') not in ('order.status', 'order.waybill_id'):
+        return https_fn.Response(status=204)
+    provider_id = body.get('order_id')
+    status = body.get('status') or ''
+    waybill = body.get('courier_waybill_id') or ''
+    if (
+        not isinstance(provider_id, str)
+        or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', provider_id)
+        or not isinstance(status, str) or len(status) > 64
+        or not isinstance(waybill, str) or len(waybill) > 128
+    ):
+        return https_fn.Response(status=400)
+    demo = biteship.IS_MOCK and os.getenv('FUNCTIONS_EMULATOR') == 'true'
+    if not demo and (biteship.IS_MOCK or provider_id.startswith('MOCK-')):
+        return https_fn.Response(status=503)
+    try:
+        sync_shipping_notice(provider_id, status, waybill.strip(), demo=demo)
+    except ConcurrentShipmentUpdate:
+        return https_fn.Response('Retry shipment update.', status=503)
+    except Exception:
+        logging.error('Biteship shipment synchronization failed.')
+        return https_fn.Response(status=503)
+    return https_fn.Response(status=204)
+
+
+@https_fn.on_call(timeout_sec=25)
+def biteship_shipping_label(req: https_fn.CallableRequest) -> dict:
+    require_role(req, {'owner', 'warehouse_manager'})
+    data = req.data if isinstance(req.data, dict) else {}
+    order_id = data.get('orderId')
+    paper = data.get('paperSize', '10x15cm')
+    if (
+        not isinstance(order_id, str)
+        or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', order_id)
+        or not isinstance(paper, str) or paper not in biteship.LABEL_PAPER_SIZES
+    ):
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+            message='Pesanan atau ukuran label tidak valid.',
+        )
+
+    snapshot = db.collection('orders').document(order_id).get()
+    if not snapshot.exists:
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.NOT_FOUND, message='Pesanan tidak ditemukan.',
+        )
+    order = snapshot.to_dict()
+    provider_id = provider_label_id(order)
+    if not provider_id:
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+            message='Label belum tersedia untuk kiriman ini.',
+        )
+
+    if biteship.IS_MOCK and os.getenv('FUNCTIONS_EMULATOR') == 'true' and provider_id.startswith('MOCK-'):
+        return {'mode': 'preview'}
+    if biteship.IS_MOCK or provider_id.startswith('MOCK-'):
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+            message='Label resmi tidak tersedia. Cek pengaturan kurir atau dashboard Biteship.',
+        )
+    try:
+        return {'mode': 'pdf', 'url': biteship.retrieve_shipping_label(provider_id, paper)}
+    except biteship.BiteshipLabelPlanError:
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+            message='API label memerlukan paket Grow atau lebih tinggi. Unduh label dari dashboard Biteship.',
+        ) from None
+    except Exception as error:
+        logging.warning('Shipping label lookup failed for %s (%s)', order_id, type(error).__name__)
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.UNAVAILABLE,
+            message='PDF label belum tersedia. Coba lagi atau buka dashboard Biteship.',
+        ) from None
+
+
+@https_fn.on_call(timeout_sec=25)
+def biteship_bulk_labels(req: https_fn.CallableRequest) -> dict:
+    require_role(req, {'owner', 'warehouse_manager'})
+    data = req.data if isinstance(req.data, dict) else {}
+    action = data.get('action')
+    demo = biteship.IS_MOCK and os.getenv('FUNCTIONS_EMULATOR') == 'true'
+    if biteship.IS_MOCK and not demo:
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+            message='Konfigurasi Biteship belum tersedia.',
+        )
+
+    order_ids = data.get('orderIds')
+    if (
+        not isinstance(order_ids, list) or not 2 <= len(order_ids) <= 20
+        or any(not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value)
+               for value in order_ids)
+        or len(set(order_ids)) != len(order_ids)
+    ):
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+            message='Pilih 2 sampai 20 pesanan berbeda.',
+        )
+
+    if action == 'start':
+        paper = data.get('paperSize')
+        if not isinstance(paper, str) or paper not in biteship.LABEL_PAPER_SIZES:
+            raise https_fn.HttpsError(
+                code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT, message='Ukuran PDF tidak valid.',
+            )
+    elif action == 'check':
+        key = data.get('jobId')
+        if not isinstance(key, str) or not re.fullmatch(r'[0-9a-f]{64}', key):
+            raise https_fn.HttpsError(
+                code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT, message='ID job PDF tidak valid.',
+            )
+    else:
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT, message='Aksi PDF tidak valid.',
+        )
+
+    try:
+        if action == 'start':
+            return start_labels(order_ids, paper, demo=demo)
+        return check_labels(key, order_ids, demo=demo)
+    except biteship.BiteshipLabelPlanError:
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+            message='API label memerlukan paket Grow atau lebih tinggi. Gunakan dashboard Biteship.',
+        ) from None
+    except Exception as error:
+        logging.warning('Bulk label request failed (%s)', type(error).__name__)
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.UNAVAILABLE,
+            message='Status PDF belum tersedia. Tunggu sebentar sebelum memeriksa batch yang sama.',
+        ) from None
+
+
+@https_fn.on_call(timeout_sec=25)
+def biteship_reconcile_shipment(req: https_fn.CallableRequest) -> dict:
+    require_role(req, {'owner', 'warehouse_manager'})
+    order_id = req.data.get('orderId') if isinstance(req.data, dict) else None
+    if not isinstance(order_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', order_id):
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+            message='ID pesanan tidak valid.',
+        )
+    demo = biteship.IS_MOCK and os.getenv('FUNCTIONS_EMULATOR') == 'true'
+    if biteship.IS_MOCK and not demo:
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+            message='Konfigurasi kurir belum tersedia.',
+        )
+    try:
+        return {'result': reconcile_shipment(order_id, demo=demo)}
+    except ConcurrentShipmentUpdate:
+        return {'result': 'concurrent_update'}
+    except Exception as error:
+        logging.warning('Shipment reconciliation failed for %s (%s)', order_id, type(error).__name__)
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.UNAVAILABLE,
+            message='Status kurir belum bisa diperiksa. Coba lagi dalam 30 detik.',
+        ) from None
+
+
+@https_fn.on_call(timeout_sec=540)
 def biteship_request_pickup(req: https_fn.CallableRequest) -> dict:
     require_role(req, {'owner', 'warehouse_manager'})
 
-    order_ids = req.data.get('orderIds', [])
-    if not order_ids:
+    order_ids = req.data.get('orderIds') if isinstance(req.data, dict) else None
+    if (
+        not isinstance(order_ids, list) or not 1 <= len(order_ids) <= 20
+        or any(
+            not isinstance(order_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', order_id)
+            for order_id in order_ids
+        )
+    ):
         raise https_fn.HttpsError(
             code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
-            message='orderIds is required',
+            message='Pilih 1 sampai 20 pesanan yang valid.',
         )
 
-    results = []
-    for order_id in order_ids:
-        order_ref = db.collection('orders').document(order_id)
-        order_snap = order_ref.get()
-        if not order_snap.exists:
-            continue
-        order_data = order_snap.to_dict()
-        if order_data.get('payment', {}).get('status') != 'paid':
-            continue
+    if biteship.IS_MOCK and os.getenv('FUNCTIONS_EMULATOR') != 'true':
+        raise https_fn.HttpsError(
+            code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+            message='Konfigurasi kurir belum tersedia.',
+        )
 
-        created = biteship.create_order(order_id, {
-            'order_id': order_id,
-            'destination_address': order_data['shipping']['address'],
-            'items': order_data['items'],
-            # create_order re-checks payment.status as a defense-in-depth
-            # guard, so pass it through (it is stripped from the API payload).
-            'payment': order_data.get('payment', {}),
-        })
-        pickup = biteship.request_pickup(created['biteship_order_id'])
-
-        order_ref.update({
-            'shipping.biteship_order_id': created['biteship_order_id'],
-            'shipping.waybill_number': pickup['waybill_number'],
-            'shipping.status': 'ready_to_ship',
-            'status': 'processing',
-            'updatedAt': firestore.SERVER_TIMESTAMP,
-        })
-        results.append({'orderId': order_id, 'waybill_number': pickup['waybill_number']})
-
-    return {'results': results}
+    results, issues = [], []
+    for order_id in dict.fromkeys(order_ids):
+        try:
+            result, issue = request_order_pickup(order_id)
+        except Exception:
+            logging.error('Failed to verify pickup state for %s', order_id)
+            result, issue = None, 'unavailable'
+        if result:
+            results.append(result)
+        if issue:
+            issues.append({'orderId': order_id, 'code': issue})
+    return {'results': results, 'issues': issues}
 
 
 VALID_ROLES = {'customer', 'warehouse_manager', 'owner'}
@@ -270,44 +617,24 @@ def set_user_role(req: https_fn.CallableRequest) -> dict:
     return {'ok': True}
 
 
+@scheduler_fn.on_schedule(schedule='every 5 minutes', timeout_sec=120)
+def recover_shipping_status(event: scheduler_fn.ScheduledEvent) -> None:
+    if os.getenv('BITESHIP_AUTO_RECONCILE') != 'true':
+        return
+    demo = biteship.IS_MOCK and os.getenv('FUNCTIONS_EMULATOR') == 'true'
+    if biteship.IS_MOCK and not demo:
+        logging.warning('Scheduled shipping recovery has no provider configuration.')
+        return
+    logging.info('Scheduled shipping recovery %s', recover_due_shipments(demo=demo))
+
+
 @scheduler_fn.on_schedule(schedule='every 15 minutes')
-@firestore.transactional
-def release_expired_reservations(transaction, event: scheduler_fn.ScheduledEvent) -> None:
-    now = firestore.SERVER_TIMESTAMP
-
-    # Reads and writes live in the same transaction. The read of the order
-    # doubles as the precondition: if Midtrans settled the payment in the
-    # meantime, the transaction fails and the expired reservation is left
-    # untouched for the next run instead of cancelling a paid order (which
-    # would also double-release stock against a permanent webhook deduction).
-    expired_orders = (
-        db.collection('orders')
-        .where('payment.status', '==', 'pending')
-        .where('reservation_expires_at', '<', time.time())
-        .stream(transaction=transaction)
-    )
-
-    for order_snap in expired_orders:
-        order_data = order_snap.to_dict()
-        if order_data.get('payment', {}).get('status') != 'pending':
-            continue
-
-        for item in order_data.get('items', []):
-            product_ref = db.collection('products').document(item['productId'])
-            product_snap = product_ref.get(transaction=transaction)
-            if not product_snap.exists:
-                continue
-            variants = product_snap.to_dict().get('variants', [])
-            product_ref.update(
-                {'variants': with_reserved_delta(variants, item['sku'], -item['quantity'])},
-                transaction=transaction,
-            )
-
-        order_snap.reference.update(
-            {
-                'payment.status': 'expired',
-                'status': 'cancelled',
-                'updatedAt': now,
-            },
-            transaction=transaction,
-        )
+def release_expired_reservations(event: scheduler_fn.ScheduledEvent) -> None:
+    expired = (db.collection('orders')
+               .where(filter=FieldFilter('payment.status', '==', 'pending'))
+               .where(filter=FieldFilter('reservation_expires_at', '<', time.time())))
+    for order in expired.stream():
+        try:
+            expire_order(order.id)
+        except Exception:
+            logging.exception('Reservation release failed for %s', order.id)

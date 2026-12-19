@@ -1,23 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f8f6f0;
+  --foreground: #142f29;
 
-  /* Accent is reserved for urgency only — discount badges, flash-sale tags,
-     strikethrough prices, low-stock warnings. Never use it for chrome,
-     links, or default buttons; those stay black/white/gray. */
-  --accent: #ee4d2d;
-  --accent-soft: #fdece8;
+  --gold: #cbb17b;
+  --accent: #155448;
+  --accent-soft: #e9f0e9;
 }
 
 @theme inline {
+  --color-neutral-900: #103b33;
+  --color-neutral-800: #1b463c;
+  --color-neutral-50: #f8f6f0;
+  --color-neutral-100: #f1eee6;
+  --color-neutral-200: #e4dfd3;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: "Segoe UI", Arial, sans-serif;
+  --font-mono: Consolas, "Courier New", monospace;
 }
 
 body {

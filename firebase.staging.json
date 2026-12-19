@@ -1,0 +1,12 @@
+{
+  "firestore": {
+    "database": "zarqa-staging",
+    "location": "asia-southeast2",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "target": "staging",
+    "rules": "storage.rules"
+  }
+}

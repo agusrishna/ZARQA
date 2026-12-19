@@ -1,0 +1,20 @@
+env:
+  - variable: ZARQA_APP_ENVIRONMENT
+    value: staging
+    availability:
+      - BUILD
+  - variable: NEXT_PUBLIC_ZARQA_ENVIRONMENT
+    value: staging
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_DATABASE_ID
+    value: zarqa-staging
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+    value: zarqa-erp-system-staging
+    availability:
+      - BUILD
+      - RUNTIME

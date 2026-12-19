@@ -3,6 +3,10 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
 const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? 'zarqa-erp-system';
+if (process.env.NEXT_PUBLIC_ZARQA_ENVIRONMENT === 'staging' &&
+    (projectId !== 'zarqa-erp-system' || process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID !== 'zarqa-staging')) {
+  throw new Error('Staging Firestore database is not configured correctly.');
+}
 
 if (process.env.NEXT_PUBLIC_USE_EMULATOR === 'true') {
   // firebase-admin picks these up automatically instead of hitting production.
@@ -34,4 +38,5 @@ function buildAdminApp(): App {
 const adminApp = buildAdminApp();
 
 export const adminAuth = getAuth(adminApp);
-export const adminDb = getFirestore(adminApp);
+const databaseId = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID;
+export const adminDb = databaseId ? getFirestore(adminApp, databaseId) : getFirestore(adminApp);

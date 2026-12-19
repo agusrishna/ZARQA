@@ -44,8 +44,12 @@ export default function SellerOrdersPage() {
   }
 
   function handlePrintAwb() {
-    const ids = Array.from(selected).join(',');
-    window.open(`/seller/orders/print-awb?ids=${ids}`, '_blank');
+    if (selected.size > 20) {
+      setError('Pilih maksimal 20 pesanan per batch label.');
+      return;
+    }
+    const ids = encodeURIComponent(Array.from(selected).join(','));
+    window.open(`/seller/orders/print-awb?ids=${ids}`, '_blank', 'noopener,noreferrer');
   }
 
   return (

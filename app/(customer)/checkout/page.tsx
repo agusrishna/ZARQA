@@ -1,10 +1,10 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { doc, getDoc } from 'firebase/firestore';
+import Link from 'next/link';
 import { MapPin, ChevronRight, Plus } from 'lucide-react';
-import { db } from '@/lib/firebase/client';
+import { useCheckoutProducts } from '@/lib/data/checkout-products';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useCart } from '@/lib/data/cart';
 import { useAddresses, type Address } from '@/lib/data/useAddresses';
@@ -13,22 +13,30 @@ import { CourierSelector } from '@/components/customer/CourierSelector';
 import { PriceBreakdown } from '@/components/customer/PriceBreakdown';
 import { AddressForm } from '@/components/customer/AddressForm';
 import { VoucherPicker } from '@/components/customer/VoucherPicker';
-import { calcVoucherDiscount } from '@/lib/data/vouchers';
+import { calcVoucherDiscount, useActiveVouchers } from '@/lib/data/vouchers';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
-import type { Product } from '@/lib/types/product';
-import type { Voucher } from '@/lib/types/voucher';
+import { availableStock } from '@/lib/types/product';
 import { formatRupiah } from '@/lib/format';
 
-interface LineItem {
-  productId: string;
-  sku: string;
-  name: string;
-  image: string;
-  price: number;
-  size: string;
-  color: string;
-  quantity: number;
+const MAX_CHECKOUT_LINES = 100;
+
+type CheckoutSelection = CheckoutItemInput & { name?: string; size?: string; color?: string; price?: number };
+
+function validProductId(id: string) {
+  return !!id.trim() && !id.includes('/') && id !== '.' && id !== '..';
+}
+
+type ShippingQuote =
+  | { key: string; status: 'idle' | 'error'; message?: string }
+  | { key: string; status: 'loading' }
+  | { key: string; status: 'ready'; options: CourierOption[]; selected: CourierOption | null };
+
+function isShippingQuoteChanged(error: unknown) {
+  if (!error || typeof error !== 'object' || !('details' in error)) return false;
+  const details = error.details;
+  return !!details && typeof details === 'object' && 'reason' in details &&
+    details.reason === 'SHIPPING_QUOTE_CHANGED';
 }
 
 export default function CheckoutPage() {
@@ -51,10 +59,11 @@ function CheckoutPageInner() {
   const sku = params.get('sku') ?? '';
   const qty = Number(params.get('qty') ?? '1');
 
-  const [buyNowItem, setBuyNowItem] = useState<LineItem | null>(null);
-  const [couriers, setCouriers] = useState<CourierOption[]>([]);
-  const [selectedCourier, setSelectedCourier] = useState<CourierOption | null>(null);
-  const [checkingShipping, setCheckingShipping] = useState(false);
+  const validBuyInput = validProductId(productId) && !!sku.trim() && Number.isSafeInteger(qty) && qty > 0;
+  const selection: CheckoutSelection[] = mode === 'cart' ? cart.selectedItems :
+    validBuyInput ? [{ productId, sku, quantity: qty }] : [];
+  const tooManyItems = selection.length > MAX_CHECKOUT_LINES;
+  const catalog = useCheckoutProducts(tooManyItems ? [] : selection.map(item => item.productId).filter(validProductId));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,64 +71,96 @@ function CheckoutPageInner() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [addingNew, setAddingNew] = useState(false);
   const [savingAddress, setSavingAddress] = useState(false);
-  const [selectedVoucher, setSelectedVoucher] = useState<Voucher | null>(null);
+  const [addressError, setAddressError] = useState(false);
+  const { vouchers } = useActiveVouchers();
+  const [voucherCode, setVoucherCode] = useState<string | null>(null);
   const [voucherSheetOpen, setVoucherSheetOpen] = useState(false);
 
-  useEffect(() => {
-    if (mode !== 'buy' || !productId) return;
-    getDoc(doc(db, 'products', productId)).then((snap) => {
-      if (!snap.exists()) return;
-      const product = { id: snap.id, ...(snap.data() as Omit<Product, 'id'>) };
-      const variant = product.variants.find((v) => v.sku === sku);
-      if (!variant) return;
-      setBuyNowItem({
-        productId: product.id,
-        sku: variant.sku,
-        name: product.name,
-        image: product.images[0] ?? '',
-        price: product.price,
-        size: variant.size,
-        color: variant.color,
-        quantity: qty,
-      });
-    });
-  }, [mode, productId, sku, qty]);
+  const lineItems = selection.map(item => {
+    const product = catalog.products.get(item.productId);
+    const variant = product?.variants?.find(option => option.sku === item.sku);
+    const stock = variant ? availableStock(variant) : 0;
+    const price = product?.price ?? 0;
+    const weight = variant?.weight_grams ?? product?.weight_grams ?? 0;
+    let issue = '';
+    if (!product?.isActive || !variant) issue = 'Produk atau varian tidak tersedia.';
+    else if (!Number.isSafeInteger(price) || price <= 0 || !Number.isSafeInteger(weight) || weight <= 0) {
+      issue = 'Harga atau berat produk belum tersedia.';
+    } else if (!Number.isSafeInteger(item.quantity) || item.quantity < 1) issue = 'Jumlah produk tidak valid.';
+    else if (!Number.isFinite(stock) || stock <= 0) issue = 'Stok habis.';
+    else if (stock < item.quantity) issue = 'Stok tersisa ' + stock + ' unit.';
 
-  const lineItems: LineItem[] = mode === 'cart' ? cart.selectedItems : buyNowItem ? [buyNowItem] : [];
-  const subtotal = lineItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    return {
+      ...item,
+      name: product?.name ?? item.name ?? 'Produk',
+      size: variant?.size ?? item.size ?? '',
+      color: variant?.color ?? item.color ?? '',
+      price,
+      weight,
+      issue,
+      priceChanged: item.price !== undefined && item.price !== price,
+    };
+  });
+  const canOrder = !tooManyItems && lineItems.length > 0 && lineItems.every(item => !item.issue);
+  const subtotal = lineItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const selectedAddress = useMemo(() => {
     if (selectedAddressId) return addresses.find((a) => a.id === selectedAddressId) ?? defaultAddress;
     return defaultAddress;
   }, [addresses, selectedAddressId, defaultAddress]);
 
-  function toCheckoutItems(): CheckoutItemInput[] {
-    return lineItems.map(({ productId, sku, quantity }) => ({ productId, sku, quantity }));
-  }
+  const checkoutItems: CheckoutItemInput[] = lineItems.map(({ productId, sku, quantity }) => ({ productId, sku, quantity }));
+  const shippingKey = JSON.stringify([
+    user?.uid ?? null, mode, selectedAddress?.id ?? null, selectedAddress?.district_id ?? null,
+    lineItems.map(item => JSON.stringify([
+      item.productId, item.sku, item.quantity, item.price, item.weight, item.name, item.issue,
+    ])).sort(),
+  ]);
+  const [shipping, setShipping] = useState<ShippingQuote>({ key: shippingKey, status: 'idle' });
+  const quote: ShippingQuote = shipping.key === shippingKey ? shipping : {
+    key: shippingKey,
+    status: 'idle',
+    message: shipping.status !== 'idle' || shipping.message ? 'Alamat atau detail pesanan berubah. Cek ulang ongkir.' : undefined,
+  };
+  if (quote !== shipping) setShipping(quote);
+
+  const selectedCourier = quote.status === 'ready' ? quote.selected : null;
+  const availableVoucher = vouchers.find(voucher => voucher.code === voucherCode);
+  const selectedVoucher = availableVoucher && subtotal >= availableVoucher.minSpend ? availableVoucher : null;
+  const discount = selectedVoucher ? calcVoucherDiscount(selectedVoucher, subtotal) : 0;
 
   async function handleCheckShipping() {
-    if (!selectedAddress) {
-      setError('Pilih alamat pengiriman terlebih dahulu.');
-      return;
-    }
+    if (!selectedAddress?.district_id || !user || !canOrder || submitting || quote.status === 'loading') return;
     setError(null);
-    setCheckingShipping(true);
+    const pending: ShippingQuote = { key: shippingKey, status: 'loading' };
+    setShipping(pending);
     try {
-      const result = await calculateShipping(toCheckoutItems(), selectedAddress.district_id);
-      setCouriers(result);
+      const options = await calculateShipping(checkoutItems, selectedAddress.district_id);
+      const result: ShippingQuote = options.length > 0
+        ? { key: shippingKey, status: 'ready', options, selected: null }
+        : { key: shippingKey, status: 'error', message: 'Belum ada ekspedisi untuk alamat ini.' };
+      setShipping(current => current === pending ? result : current);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengecek ongkir.');
-    } finally {
-      setCheckingShipping(false);
+      setShipping(current => current !== pending ? current : {
+        key: shippingKey,
+        status: 'error',
+        message: err instanceof Error ? err.message : 'Gagal mengecek ongkir.',
+      });
     }
   }
 
   async function handleSaveNewAddress(address: Address) {
     setSavingAddress(true);
-    await upsert(address);
-    setSavingAddress(false);
-    setSelectedAddressId(address.id);
-    setAddingNew(false);
-    setSheetOpen(false);
+    setAddressError(false);
+    try {
+      await upsert(address);
+      setSelectedAddressId(address.id);
+      setAddingNew(false);
+      setSheetOpen(false);
+    } catch {
+      setAddressError(true);
+    } finally {
+      setSavingAddress(false);
+    }
   }
 
   async function handlePay() {
@@ -131,16 +172,24 @@ function CheckoutPageInner() {
       setError('Pilih alamat pengiriman terlebih dahulu.');
       return;
     }
+    if (submitting || !canOrder) return;
     if (!selectedCourier) {
       setError('Pilih ekspedisi terlebih dahulu.');
+      return;
+    }
+
+    if (selectedVoucher && selectedVoucher.expiresAt <= Date.now()) {
+      setVoucherCode(null);
+      setError('Voucher sudah kedaluwarsa. Cek total sebelum membayar.');
       return;
     }
 
     setSubmitting(true);
     setError(null);
     try {
+      const purchased = checkoutItems;
       const { orderId, snap_token } = await checkoutPayment(
-        toCheckoutItems(),
+        purchased,
         {
           customer_name: selectedAddress.recipientName,
           phone: selectedAddress.phone,
@@ -154,10 +203,12 @@ function CheckoutPageInner() {
           },
         },
         selectedCourier,
+        subtotal + selectedCourier.price - discount,
         selectedVoucher?.code
       );
       if (mode === 'cart') {
-        await cart.removeItems(lineItems.map((i) => i.sku));
+        // The order already exists. A cart write failure should still leave payment available.
+        await cart.removePurchased(purchased).catch(() => {});
       }
       if (window.snap) {
         window.snap.pay(snap_token, {
@@ -170,10 +221,31 @@ function CheckoutPageInner() {
         router.push(`/orders/${orderId}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Checkout gagal.');
+      if (isShippingQuoteChanged(err)) {
+        setShipping(current => current === quote ? {
+          key: shippingKey, status: 'idle', message: 'Tarif atau layanan ekspedisi berubah. Cek ulang ongkir.',
+        } : current);
+      } else {
+        setError(err instanceof Error ? err.message : 'Checkout gagal.');
+      }
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (mode === 'cart' && cart.loadError) {
+    return <p role="alert" className="p-6 text-center">Keranjang belum bisa dimuat. <button className="underline" onClick={cart.retryLoad}>Coba lagi</button></p>;
+  }
+  if (mode === 'cart' && cart.loading) return <p role="status" className="p-6 text-center">Memuat keranjang…</p>;
+
+  if (tooManyItems) {
+    return <p role="alert" className="p-6 text-center">Pilih maksimal 100 baris produk per pesanan. <Link href="/cart" className="underline">Ubah keranjang</Link></p>;
+  }
+
+  if (catalog.loading) return <p role="status" className="p-6 text-center">Memuat harga dan stok terbaru…</p>;
+
+  if (catalog.failed) {
+    return <p role="alert" className="p-6 text-center">Harga dan stok belum bisa dimuat. <button className="underline" onClick={catalog.retry}>Coba lagi</button></p>;
   }
 
   if (lineItems.length === 0) {
@@ -228,26 +300,42 @@ function CheckoutPageInner() {
 
       <div className="space-y-2 rounded-lg border border-neutral-200 p-3">
         {lineItems.map((item) => (
-          <div key={item.sku} className="flex gap-3 text-sm">
+          <div key={JSON.stringify([item.productId, item.sku])} className="flex gap-3 text-sm">
             <div className="flex-1">
               <p className="font-medium text-neutral-900">{item.name}</p>
               <p className="text-neutral-500">{item.color}, {item.size} · x{item.quantity}</p>
-              <p className="font-semibold">{formatRupiah(item.price)}</p>
+              {item.price > 0 && <p className="font-semibold">{formatRupiah(item.price)}</p>}
+              {item.issue && <p className="text-sm text-red-700">{item.issue}</p>}
+              {!item.issue && item.priceChanged && <p className="text-xs text-neutral-600">Harga di keranjang telah diperbarui untuk pesanan ini.</p>}
             </div>
           </div>
         ))}
       </div>
 
+      {!canOrder && (
+        <p role="alert" className="text-sm text-red-700">
+          Sesuaikan produk atau jumlah sebelum melanjutkan.{' '}
+          <Link href={mode === 'cart' ? '/cart' : '/product/' + encodeURIComponent(productId)} className="underline">
+            {mode === 'cart' ? 'Ubah keranjang' : 'Kembali ke produk'}
+          </Link>
+        </p>
+      )}
+
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-neutral-900">Ekspedisi</h2>
         <CourierSelector
-          couriers={couriers}
-          loading={checkingShipping}
+          couriers={quote.status === 'ready' ? quote.options : []}
+          loading={quote.status === 'loading'}
           selected={selectedCourier}
-          onSelect={setSelectedCourier}
+          onSelect={selected => setShipping(current => current.key === shippingKey && current.status === 'ready'
+            ? { ...current, selected } : current)}
           onCheck={handleCheckShipping}
-          canCheck={!!selectedAddress}
+          canCheck={canOrder && !!user && !!selectedAddress?.district_id && !submitting}
+          disabled={submitting}
         />
+        {(quote.status === 'idle' || quote.status === 'error') && quote.message && (
+          <p role={quote.status === 'error' ? 'alert' : 'status'} className="text-sm text-neutral-600">{quote.message}</p>
+        )}
       </section>
 
       <section className="space-y-2">
@@ -255,23 +343,27 @@ function CheckoutPageInner() {
         <VoucherPicker
           subtotal={subtotal}
           selected={selectedVoucher}
-          onSelect={setSelectedVoucher}
+          vouchers={vouchers}
+          onSelect={voucher => setVoucherCode(voucher?.code ?? null)}
           open={voucherSheetOpen}
           onOpenChange={setVoucherSheetOpen}
         />
+        {voucherCode && !selectedVoucher && (
+          <p role="status" className="text-sm text-neutral-600">Voucher tidak berlaku untuk pesanan ini.</p>
+        )}
       </section>
 
       <PriceBreakdown
         subtotal={subtotal}
         shippingFee={selectedCourier?.price ?? null}
-        discount={selectedVoucher ? calcVoucherDiscount(selectedVoucher, subtotal) : 0}
+        discount={discount}
       />
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
       <button
         onClick={handlePay}
-        disabled={submitting || !user}
+        disabled={submitting || !canOrder || !user || !selectedCourier}
         className="w-full rounded-md bg-neutral-900 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
       >
         {submitting ? 'Memproses...' : 'Bayar Sekarang'}
@@ -281,12 +373,21 @@ function CheckoutPageInner() {
         open={sheetOpen}
         onOpenChange={(open) => {
           setSheetOpen(open);
-          if (!open) setAddingNew(false);
+          if (!open) {
+            setAddressError(false);
+            setAddingNew(false);
+          }
         }}
         title={addingNew ? 'Tambah Alamat Baru' : 'Pilih Alamat Pengiriman'}
       >
         {addingNew ? (
-          <AddressForm onSave={handleSaveNewAddress} onCancel={() => setAddingNew(false)} saving={savingAddress} />
+          <>
+            <AddressForm onSave={handleSaveNewAddress} onCancel={() => {
+              setAddressError(false);
+              setAddingNew(false);
+            }} saving={savingAddress} />
+            {addressError && <p role="alert" className="text-sm text-red-600">Alamat belum tersimpan. Coba lagi.</p>}
+          </>
         ) : (
           <div className="space-y-2">
             {addresses.map((address) => (
