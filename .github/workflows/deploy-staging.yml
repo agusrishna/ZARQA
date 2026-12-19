@@ -1,4 +1,4 @@
-name: Deploy Firebase staging data rules
+name: Deploy ZARQA staging Firestore indexes
 
 on:
   workflow_dispatch:
@@ -67,10 +67,10 @@ jobs:
             --format 'value(location)')
           test "$bucket_location" = ASIA-SOUTHEAST2
 
-      - name: Deploy rules and indexes to staging resources
+      - name: Deploy indexes to named staging database
         run: >
           ./node_modules/.bin/firebase deploy
           --non-interactive
-          --config firebase.staging.json
+          --config firebase.staging-indexes.json
           --project "$FIREBASE_STAGING_PROJECT"
-          --only firestore:rules,firestore:indexes,storage:staging
+          --only firestore:indexes

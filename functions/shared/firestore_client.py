@@ -6,9 +6,16 @@ from firebase_admin import firestore
 if not firebase_admin._apps:
     firebase_admin.initialize_app()
 
+database_id = os.getenv('ZARQA_FIRESTORE_DATABASE') or '(default)'
+if os.getenv('ZARQA_APP_ENVIRONMENT') == 'staging':
+    if database_id != 'zarqa-staging' or firebase_admin.get_app().project_id != 'zarqa-erp-system':
+        raise RuntimeError('Staging Functions must use the zarqa-staging Firestore database.')
+elif database_id != '(default)':
+    raise RuntimeError('A named Firestore database requires the staging environment.')
+
 if os.getenv('FIRESTORE_EMULATOR_HOST'):
     from google.auth.credentials import AnonymousCredentials
     from google.cloud.firestore import Client
-    db = Client(project=firebase_admin.get_app().project_id, credentials=AnonymousCredentials())
+    db = Client(project=firebase_admin.get_app().project_id, credentials=AnonymousCredentials(), database=database_id)
 else:
-    db = firestore.client()
+    db = firestore.client(database_id=database_id)

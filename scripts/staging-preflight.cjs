@@ -5,7 +5,7 @@ const {resolve} = require('node:path');
 const STAGING_DATABASE = 'zarqa-staging';
 const STAGING_BUCKET = 'zarqa-erp-system-staging';
 
-function stagingProject(config, env, {ci = false, deployConfig, productionConfig} = {}) {
+function stagingProject(config, env, {ci = false, deployConfig, indexConfig, productionConfig} = {}) {
   const project = config.projects?.staging;
   if (typeof project !== 'string' || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project) || project.startsWith('demo-')) {
     throw new Error('Alias staging harus berisi ID proyek Firebase yang valid.');
@@ -39,6 +39,17 @@ function stagingProject(config, env, {ci = false, deployConfig, productionConfig
       throw new Error('Target Storage staging harus menunjuk ke bucket staging yang disetujui.');
     }
   }
+  if (indexConfig) {
+    const firestore = indexConfig.firestore;
+    if (Object.keys(indexConfig).length !== 1 ||
+        !firestore || Object.keys(firestore).sort().join(',') !== 'database,indexes,location' ||
+        firestore.database !== STAGING_DATABASE ||
+        firestore.location !== 'asia-southeast2' ||
+        firestore.indexes !== 'firestore.indexes.json' ||
+        firestore.database === productionConfig?.firestore?.database) {
+      throw new Error('firebase.staging-indexes.json harus menargetkan hanya indeks database staging.');
+    }
+  }
   return project;
 }
 
@@ -50,6 +61,7 @@ if (require.main === module) {
     const project = stagingProject(readJson('.firebaserc'), process.env, {
       ci: process.argv.includes('--ci'),
       deployConfig: readJson('firebase.staging.json'),
+      indexConfig: readJson('firebase.staging-indexes.json'),
       productionConfig: readJson('firebase.json'),
     });
     console.log('Target staging terverifikasi:', project, STAGING_DATABASE, STAGING_BUCKET);

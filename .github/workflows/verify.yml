@@ -56,6 +56,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & functions/venv/Scripts/python.exe -m pip install -r functions/requirements-dev.txt
 
+      - name: Verify Python Firestore isolation
+        shell: pwsh
+        run: |
+          & functions/venv/Scripts/python.exe -m pytest -q functions/tests/test_firestore_target.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Prepare Rust and WASM tooling
         shell: pwsh
         run: |
