@@ -34,7 +34,12 @@ Workflow Rules pada 19 Desember 2026 berhasil di attempt kedua. Attempt pertama 
 
 Isolasi kode Functions staging sudah disiapkan di `firebase.staging-functions.json` (`codebase: "zarqa-staging"`, `prefix: "zarqa-staging"`, mengabaikan `.env.local`), `functions/main.py` (trigger Firestore memakai `database=database_id` dan `set_user_role` tidak diekspos saat `is_staging=True`), serta frontend `lib/functions/name.ts` dan `apphosting.staging.yaml` (`NEXT_PUBLIC_FUNCTIONS_PREFIX=zarqa-staging`). Guard `next.config.ts` juga sudah disesuaikan untuk model satu project (`zarqa-erp-system`).
 
-Sebelum deploy ke cloud, siapkan workflow CI khusus Functions staging yang memasok `ZARQA_APP_ENVIRONMENT=staging` dan `ZARQA_FIRESTORE_DATABASE=zarqa-staging` secara terisolasi baik saat discovery maupun runtime (jangan menaruh berkas `.env.zarqa-erp-system` di folder `functions/` karena dapat terbaca oleh codebase lain), siapkan rahasia provider testing dan webhook terpisah, lalu uji bahwa checkout, webhook, dan scheduler tidak menyentuh database default atau pengguna aplikasi lain. Setelah itu baru jalankan rollout App Hosting staging.
+Workflow manual `.github/workflows/deploy-staging-functions.yml` sudah disiapkan tetapi **belum dijalankan**. Workflow tersebut menulis berkas `functions/.env.<projectId>` sementara hanya di runner CI ephemereal (dibersihkan di langkah `always()`), memvalidasi `main.is_staging`, `main.database_id == 'zarqa-staging'`, dan tidak adanya `set_user_role` sebelum deploy, serta menjalankan `--only functions:zarqa-staging`.
+
+Sebelum menjalankan workflow Functions staging pertama kali:
+1. Konfirmasi izin IAM deploy Cloud Functions gen2 / Cloud Run / Artifact Registry / Eventarc untuk service account CI `zarqa-staging-deploy` (butuh persetujuan eksplisit pemilik project sebelum menambahkan izin baru).
+2. Siapkan rahasia sandbox (`MIDTRANS_SERVER_KEY`, `BITESHIP_API_KEY`, `BITESHIP_WEBHOOK_SECRET`) dan binding `secrets=[...]` / `SecretParam` di `functions/main.py` serta variabel origin gudang (`BITESHIP_ORIGIN_*`) sebelum menguji checkout/kurir nyata — selama belum diset, endpoint pembayaran dan pengiriman gagal tertutup (`FAILED_PRECONDITION` / `503`).
+3. Uji bahwa checkout, webhook, dan scheduler tidak menyentuh database default atau pengguna aplikasi lain. Setelah itu baru jalankan rollout App Hosting staging.
 
 RTDB tetap tidak disentuh. Jika fitur baru benar-benar memakainya, buat instance khusus dan rules khusus setelah desain data serta biaya disetujui.
 
