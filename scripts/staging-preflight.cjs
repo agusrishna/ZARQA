@@ -5,13 +5,16 @@ const {resolve} = require('node:path');
 const STAGING_DATABASE = 'zarqa-staging';
 const STAGING_BUCKET = 'zarqa-erp-system-staging';
 
-function stagingProject(config, env, {ci = false, deployConfig, indexConfig, productionConfig} = {}) {
+function stagingProject(config, env, {ci = false, deployConfig, indexConfig, rulesConfig, productionConfig} = {}) {
   const project = config.projects?.staging;
   if (typeof project !== 'string' || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project) || project.startsWith('demo-')) {
     throw new Error('Alias staging harus berisi ID proyek Firebase yang valid.');
   }
   if (project !== config.projects?.default) {
     throw new Error('Staging saat ini dikonfigurasi di proyek Firebase yang sama dengan produksi.');
+  }
+  if (project !== 'zarqa-erp-system') {
+    throw new Error('Proyek staging ZARQA harus zarqa-erp-system.');
   }
   if (ci && env.FIREBASE_STAGING_PROJECT !== project) {
     throw new Error('FIREBASE_STAGING_PROJECT di CI harus sama dengan alias staging.');
@@ -50,6 +53,21 @@ function stagingProject(config, env, {ci = false, deployConfig, indexConfig, pro
       throw new Error('firebase.staging-indexes.json harus menargetkan hanya indeks database staging.');
     }
   }
+  if (rulesConfig) {
+    const firestore = rulesConfig.firestore;
+    const storage = rulesConfig.storage;
+    if (Object.keys(rulesConfig).sort().join(',') !== 'firestore,storage' ||
+        !firestore || Object.keys(firestore).sort().join(',') !== 'database,location,rules' ||
+        firestore.database !== STAGING_DATABASE ||
+        firestore.database === productionConfig?.firestore?.database ||
+        firestore.location !== 'asia-southeast2' ||
+        firestore.rules !== 'firestore.rules' ||
+        !Array.isArray(storage) || storage.length !== 1 || !storage[0] ||
+        Object.keys(storage[0]).sort().join(',') !== 'rules,target' ||
+        storage[0].target !== 'staging' || storage[0].rules !== 'storage.rules') {
+      throw new Error('firebase.staging-rules.json harus menargetkan hanya rules Firestore dan Storage staging.');
+    }
+  }
   return project;
 }
 
@@ -62,6 +80,7 @@ if (require.main === module) {
       ci: process.argv.includes('--ci'),
       deployConfig: readJson('firebase.staging.json'),
       indexConfig: readJson('firebase.staging-indexes.json'),
+      rulesConfig: readJson('firebase.staging-rules.json'),
       productionConfig: readJson('firebase.json'),
     });
     console.log('Target staging terverifikasi:', project, STAGING_DATABASE, STAGING_BUCKET);

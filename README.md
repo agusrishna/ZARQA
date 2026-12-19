@@ -86,7 +86,9 @@ GitHub Actions runs the release checks on pull requests and pushes to the main
 branch. The manual [staging workflow](.github/workflows/deploy-staging.yml)
 deploys indexes only to the named Firestore database `zarqa-staging` in the
 existing Firebase project. The dedicated Storage bucket is
-`zarqa-erp-system-staging`; its rules deployment is pending isolated IAM access.
+`zarqa-erp-system-staging`. The separate manual
+[Rules workflow](.github/workflows/deploy-staging-rules.yml) targets only that
+bucket and the `zarqa-staging` Firestore database.
 It does not deploy Functions or the web app. Those deployments need their own
 isolated function names, data clients, triggers, and provider configuration
 before staging can handle transactions. See the
