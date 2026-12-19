@@ -19,7 +19,7 @@ Dokumen ini mendampingi [grandplan](GRANDPLAN.md). Status di sini membedakan imp
 - RTDB belum dipakai oleh kode ZARQA ini, sehingga belum dibuat instance staging.
 - Firebase Auth dan IAM masih berlaku pada tingkat project. Akun uji staging harus dibatasi; isolasi pengguna penuh memerlukan tenant Identity Platform atau project terpisah.
 - Workflow `deploy-staging.yml` hanya menerbitkan rules dan indexes ke resource staging. Ia tidak menerbitkan Functions, RTDB, Auth, atau App Hosting.
-- Seluruh resource staging baru harus diverifikasi lagi sebelum dibuat. Buat resource baru saja; jangan ganti nama, aturan, atau isi resource aplikasi lain.
+- Seluruh resource staging baru harus diverifikasi lagi sebelum dibuat. Buat resource baru saja; jangan ganti nama, aturan, atau isi resource aplikasi lain. CI memeriksa database dan bucket sudah ada di `asia-southeast2` sebelum deploy sehingga Firebase CLI tidak membuat database di lokasi default secara otomatis.
 
 ## Gate sebelum deploy transaksi dan web
 

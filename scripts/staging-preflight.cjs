@@ -24,6 +24,7 @@ function stagingProject(config, env, {ci = false, deployConfig, productionConfig
   }
   if (deployConfig) {
     if (deployConfig.firestore?.database !== STAGING_DATABASE ||
+        deployConfig.firestore?.location !== 'asia-southeast2' ||
         deployConfig.firestore?.database === productionConfig?.firestore?.database ||
         !deployConfig.firestore?.rules || !deployConfig.firestore?.indexes ||
         deployConfig.functions || deployConfig.database || deployConfig.hosting) {
