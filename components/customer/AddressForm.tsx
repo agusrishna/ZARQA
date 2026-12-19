@@ -5,6 +5,7 @@ import type { Address } from '@/lib/data/useAddresses';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { Button } from '@/components/ui/Button';
+import { AreaPicker, type SelectedArea } from '@/components/customer/AreaPicker';
 
 const empty: Omit<Address, 'id'> = {
   label: '',
@@ -31,6 +32,7 @@ export function AddressForm({
   saving?: boolean;
 }) {
   const [form, setForm] = useState<Omit<Address, 'id'>>(initial ?? empty);
+  const [areaMissing, setAreaMissing] = useState(false);
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -38,7 +40,17 @@ export function AddressForm({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // Shipping rates need a provider area ID, so the area must come from the list.
+    if (!form.district_id) {
+      setAreaMissing(true);
+      return;
+    }
     onSave({ id: initial?.id ?? crypto.randomUUID(), ...form });
+  }
+
+  function selectArea(area: SelectedArea) {
+    setForm((prev) => ({ ...prev, ...area }));
+    setAreaMissing(false);
   }
 
   return (
@@ -46,18 +58,20 @@ export function AddressForm({
       <Input placeholder="Label (mis. Rumah, Kantor)" value={form.label} onChange={(e) => set('label', e.target.value)} required />
       <Input placeholder="Nama Penerima" value={form.recipientName} onChange={(e) => set('recipientName', e.target.value)} required />
       <Input placeholder="No. Telepon" value={form.phone} onChange={(e) => set('phone', e.target.value)} required />
-      <div className="grid grid-cols-2 gap-2">
-        <Input placeholder="Provinsi" value={form.province} onChange={(e) => set('province', e.target.value)} />
-        <Input placeholder="Kota" value={form.city} onChange={(e) => set('city', e.target.value)} />
-        <Input placeholder="Kecamatan" value={form.district} onChange={(e) => set('district', e.target.value)} />
-        <Input placeholder="Kode Pos" value={form.postalCode} onChange={(e) => set('postalCode', e.target.value)} />
-      </div>
-      <Input
-        placeholder="Kode Distrik Biteship (district_id)"
-        value={form.district_id}
-        onChange={(e) => set('district_id', e.target.value)}
-        required
+      <AreaPicker
+        value={{
+          district_id: form.district_id,
+          province: form.province,
+          city: form.city,
+          district: form.district,
+          postalCode: form.postalCode,
+        }}
+        onSelect={selectArea}
+        invalid={areaMissing}
       />
+      {areaMissing && (
+        <p role="alert" className="text-xs text-red-600">Pilih kecamatan dari daftar agar ongkir bisa dihitung.</p>
+      )}
       <Textarea placeholder="Detail alamat (jalan, no. rumah, patokan)" value={form.detail} onChange={(e) => set('detail', e.target.value)} required />
       <label className="flex items-center gap-2 text-sm text-neutral-700">
         <input type="checkbox" checked={form.isDefault} onChange={(e) => set('isDefault', e.target.checked)} />

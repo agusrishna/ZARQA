@@ -39,6 +39,25 @@ export async function calculateShipping(items: CheckoutItemInput[], destinationD
   return res.data.couriers;
 }
 
+export interface AreaOption {
+  id: string;
+  name: string;
+  province: string;
+  city: string;
+  district: string;
+  postal_code: string;
+}
+
+const searchAreasFn = httpsCallable<{ query: string }, { areas: AreaOption[] }>(
+  functions,
+  functionName('search_areas')
+);
+
+export async function searchAreas(query: string) {
+  const res = await searchAreasFn({ query });
+  return res.data.areas;
+}
+
 const checkoutPaymentFn = httpsCallable<
   {
     items: CheckoutItemInput[];
