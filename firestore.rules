@@ -120,6 +120,21 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /return_requests/{orderId} {
+      allow read: if isStaff();
+      allow write: if false;
+
+      match /internal/{document} {
+        allow read: if isOwner();
+        allow write: if false;
+      }
+    }
+
+    // Carrier job identifiers are private to Cloud Functions.
+    match /shipping_label_jobs/{jobId} {
+      allow read, write: if false;
+    }
+
     // Webhook idempotency ledger — functions-only, no client access at all.
     match /processed_webhooks/{transactionId} {
       allow read, write: if false;

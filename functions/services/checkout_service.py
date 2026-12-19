@@ -1,15 +1,24 @@
 import time
 import uuid
+import hashlib
+import json
 
+from google.api_core.exceptions import Aborted
 from google.cloud import firestore
 
 from adapters import biteship
+from services.checkout_timing import CheckoutTiming
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
+from shared.transactions import transact
 from services.stock_service import InsufficientStockError, find_variant, with_reserved_delta
 
 
 class CheckoutError(Exception):
+    pass
+
+
+class ShippingQuoteChangedError(CheckoutError):
     pass
 
 
@@ -36,17 +45,19 @@ def _resolve_voucher(transaction, voucher_code: str | None, subtotal: int) -> tu
         raise CheckoutError('Belanja belum memenuhi syarat minimum voucher')
 
     if voucher['discountType'] == 'percentage':
-        discount = subtotal * voucher['discountValue'] / 100
+        discount = subtotal * voucher['discountValue'] // 100
         if voucher.get('maxDiscount'):
             discount = min(discount, voucher['maxDiscount'])
     else:
         discount = voucher['discountValue']
 
-    discount = int(min(discount, subtotal))
+    if type(discount) is not int or discount < 0:
+        raise CheckoutError('Nilai voucher tidak valid')
+    discount = min(discount, subtotal)
     return voucher, discount
 
 
-def validate_courier(courier: dict, destination_district_id: str, total_weight_grams: int) -> dict:
+def validate_courier(courier: dict, destination_district_id: str, packages: list[dict]) -> dict:
     """Validates the client-selected courier against live Biteship rates.
 
     The client picks a courier from the list returned by calculate_shipping,
@@ -62,7 +73,7 @@ def validate_courier(courier: dict, destination_district_id: str, total_weight_g
     if not isinstance(courier_code, str) or not courier_code.strip():
         raise CheckoutError('Ekspedisi tidak valid')
 
-    rates = biteship.get_rates(destination_district_id, max(total_weight_grams, 1))
+    rates = biteship.get_rates(destination_district_id, packages)
     matching = next(
         (
             rate
@@ -74,52 +85,119 @@ def validate_courier(courier: dict, destination_district_id: str, total_weight_g
     )
 
     if matching is None:
-        raise CheckoutError(f'Ekspedisi {courier_code} tidak tersedia untuk alamat ini')
+        raise ShippingQuoteChangedError(f'Ekspedisi {courier_code} tidak tersedia untuk alamat ini')
 
     expected_price = int(matching['price'])
     actual_price = courier.get('price')
 
-    if not isinstance(actual_price, (int, float)) or float(actual_price) != float(expected_price):
-        raise CheckoutError(
+    if type(actual_price) is not int or actual_price != expected_price or expected_price < 0:
+        raise ShippingQuoteChangedError(
             f'Ongkir tidak sesuai: server {expected_price}, client {actual_price}'
         )
 
     return matching
 
 
-@firestore.transactional
-def _run_checkout_transaction(
-    transaction,
-    uid: str,
-    items_input: list[dict],
-    shipping: dict,
-    courier: dict,
-    destination_district_id: str,
-    voucher_code: str | None = None,
-) -> dict:
-    order_id = f'ORD-{uuid.uuid4().hex[:12].upper()}'
-    order_ref = db.collection('orders').document(order_id)
+def normalize(items):
+    if not isinstance(items, list) or not 1 <= len(items) <= 100:
+        raise CheckoutError('Keranjang tidak valid')
+    grouped = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise CheckoutError('Item tidak valid')
+        pid, sku, qty = (item.get(k) for k in ('productId', 'sku', 'quantity'))
+        if not all(isinstance(x, str) and x.strip() for x in (pid, sku)) or '/' in pid:
+            raise CheckoutError('Produk atau SKU tidak valid')
+        if type(qty) is not int or qty < 1:
+            raise CheckoutError('Jumlah tidak valid')
+        grouped[pid, sku] = grouped.get((pid, sku), 0) + qty
+    return [{'productId': p, 'sku': s, 'quantity': q} for (p, s), q in sorted(grouped.items())]
 
-    # --- READ PHASE — every read must happen before any write in a
-    # Firestore transaction, so we resolve all products/costs up front. ---
-    reads = []
-    for item in items_input:
-        product_ref = db.collection('products').document(item['productId'])
-        product_snap = product_ref.get(transaction=transaction)
-        if not product_snap.exists:
-            raise CheckoutError(f'Product {item["productId"]} not found')
-        cost_snap = product_ref.collection('costs').document('current').get(transaction=transaction)
-        reads.append((item, product_ref, product_snap, cost_snap))
+
+def weight_of(product, variant):
+    weight = variant.get('weight_grams', product.get('weight_grams'))
+    if type(weight) is not int or weight <= 0:
+        raise CheckoutError('Berat produk tidak valid')
+    return weight
+
+
+def package(product, variant, quantity):
+    price = product.get('price')
+    if type(price) is not int or price <= 0:
+        raise CheckoutError('Harga produk tidak valid')
+    return {'name': product['name'], 'value': price,
+            'weight': weight_of(product, variant), 'quantity': quantity}
+
+
+def _product_refs(items):
+    return {pid: db.collection('products').document(pid)
+            for pid in dict.fromkeys(item['productId'] for item in items)}
+
+
+def shipment_items(items):
+    items = normalize(items)
+    refs = _product_refs(items)
+    snapshots = db.get_all(
+        list(refs.values()), field_paths=['isActive', 'name', 'price', 'weight_grams', 'variants'],
+    )
+    products = {snapshot.id: snapshot.to_dict() for snapshot in snapshots if snapshot.exists}
+    packages = []
+    for item in items:
+        product = products.get(item['productId'], {})
+        variant = find_variant(product.get('variants', []), item['sku'])
+        if not product.get('isActive') or not variant:
+            raise CheckoutError('Produk tidak tersedia')
+        packages.append(package(product, variant, item['quantity']))
+    return packages
+
+
+def snap_items(result):
+    lines = [{'id': item['sku'], 'price': item['price_at_purchase'],
+              'quantity': item['quantity'], 'name': item['name'][:50]}
+             for item in result['order_items']]
+    for name, price in [('Ongkir', result['shipping_fee']), ('Voucher', -result['discount'])]:
+        if price:
+            lines.append({'id': name, 'name': name, 'quantity': 1, 'price': price})
+    if sum(line['price'] * line['quantity'] for line in lines) != result['total']:
+        raise CheckoutError('Total pembayaran tidak cocok')
+    return lines
+
+
+def replay(order, fingerprint):
+    if order.get('requestHash') != fingerprint:
+        raise CheckoutError('Permintaan checkout sudah berubah')
+    token = order['payment'].get('snap_token')
+    if not token or order['payment']['status'] != 'pending':
+        raise CheckoutError(f"Periksa status pesanan {order['id']} sebelum mencoba lagi")
+    return {'order_id': order['id'], 'snap_token': token}
+
+
+def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
+                              quoted_packages, voucher_code, order_ref, fingerprint, expected_total):
+    order_id = order_ref.id
+    existing = order_ref.get(transaction=transaction)
+    if existing.exists:
+        return replay(existing.to_dict(), fingerprint)
+    products = _product_refs(items_input)
+    costs = {pid: ref.collection('costs').document('current') for pid, ref in products.items()}
+    snapshots = db.get_all([*products.values(), *costs.values()], transaction=transaction)
+    by_path = {snapshot.reference.path: snapshot for snapshot in snapshots if snapshot.exists}
 
     order_items = []
     item_costs = []
     subtotal = 0
     hpp_total = 0
-    total_weight = 0
+    packages = []
     staged_variant_updates: dict = {}
 
-    for item, product_ref, product_snap, cost_snap in reads:
-        data = product_snap.to_dict()
+    for item in items_input:
+        pid = item['productId']
+        product_ref = products[pid]
+        product_snap = by_path.get(product_ref.path)
+        data = product_snap.to_dict() if product_snap else {}
+        if not data.get('isActive'):
+            raise CheckoutError('Produk tidak tersedia')
+        cost_snap = by_path.get(costs[pid].path)
         variants = data.get('variants', [])
         variant = find_variant(variants, item['sku'])
         if variant is None:
@@ -128,14 +206,17 @@ def _run_checkout_transaction(
         qty = int(item['quantity'])
         if qty < 1:
             raise CheckoutError(f'Invalid quantity for SKU {item["sku"]}')
-        total_weight += int(variant.get('weight_grams', 0)) * qty
+        shipping_item = package(data, variant, qty)
+        packages.append(shipping_item)
         if (variant['stock'] - variant['reserved']) < qty:
             raise InsufficientStockError(item['sku'])
 
         # Server is the only source of truth for price — any client-sent
         # price is ignored entirely, preventing checkout price manipulation.
-        price = data['price']
-        hpp = cost_snap.to_dict().get('base_hpp', 0) if cost_snap.exists else 0
+        price = data.get('price')
+        if type(price) is not int or price <= 0:
+            raise CheckoutError('Harga produk tidak valid')
+        hpp = cost_snap.to_dict().get('base_hpp', 0) if cost_snap else 0
 
         subtotal += price * qty
         hpp_total += hpp * qty
@@ -148,6 +229,7 @@ def _run_checkout_transaction(
             'color': variant['color'],
             'quantity': qty,
             'price_at_purchase': price,
+            'weight_grams': shipping_item['weight'],
             'image': (data.get('images') or [''])[0],
         })
         item_costs.append({'sku': variant['sku'], 'hpp_at_purchase': hpp})
@@ -158,13 +240,18 @@ def _run_checkout_transaction(
     # Voucher lookup also happens in the read phase (Firestore transactions
     # require all reads before any write) — discount is server-computed,
     # never taken from the client.
-    voucher, discount = _resolve_voucher(transaction, voucher_code, subtotal)
+    _, discount = _resolve_voucher(transaction, voucher_code, subtotal)
 
     # Shipping fee is validated server-side against live Biteship rates —
     # the client-provided price is never used directly.
-    validated_courier = validate_courier(courier, destination_district_id, total_weight)
-    shipping_fee = int(validated_courier['price'])
+    if packages != quoted_packages:
+        raise ShippingQuoteChangedError('Produk berubah. Hitung ulang ongkir.')
+    shipping_fee = courier['price']
     total = subtotal + shipping_fee - discount
+    if type(total) is not int or total <= 0:
+        raise CheckoutError('Total pembayaran tidak valid')
+    if expected_total is not None and (type(expected_total) is not int or expected_total != total):
+        raise CheckoutError('Total berubah. Periksa kembali pesanan dan konfirmasi ulang.')
     net_profit = subtotal - hpp_total
     now = firestore.SERVER_TIMESTAMP
     reservation_expires_at = time.time() + RESERVATION_TTL_HOURS * 3600
@@ -180,6 +267,7 @@ def _run_checkout_transaction(
 
     transaction.set(order_ref, {
         'id': order_id,
+        'requestHash': fingerprint,
         'userId': uid,
         'items': order_items,
         'productIds': product_ids,
@@ -187,6 +275,8 @@ def _run_checkout_transaction(
         'shipping': {
             'courier': courier['courier_code'],
             'courier_service': courier.get('courier_service_code', ''),
+            **({'available_collection_method': courier['available_collection_method']}
+               if isinstance(courier.get('available_collection_method'), list) else {}),
             'status': 'pending',
             'customer_name': shipping['customer_name'],
             'phone': shipping['phone'],
@@ -209,6 +299,8 @@ def _run_checkout_transaction(
     return {
         'order_id': order_id,
         'total': total,
+        'shipping_fee': shipping_fee,
+        'discount': discount,
         'order_items': order_items,
         'customer_name': shipping['customer_name'],
         'phone': shipping['phone'],
@@ -222,8 +314,41 @@ def run_checkout(
     courier: dict,
     destination_district_id: str,
     voucher_code: str | None = None,
+    request_id: str | None = None,
+    expected_total: int | None = None,
+    timing: CheckoutTiming | None = None,
 ) -> dict:
-    transaction = db.transaction()
-    return _run_checkout_transaction(
-        transaction, uid, items_input, shipping, courier, destination_district_id, voucher_code
-    )
+    timing = timing or CheckoutTiming()
+    with timing.measure('validate_input'):
+        items = normalize(items_input)
+        if not isinstance(shipping, dict) or not isinstance(shipping.get('address'), dict):
+            raise CheckoutError('Alamat tidak valid')
+        if not isinstance(destination_district_id, str) or not destination_district_id.strip() or (
+                shipping['address'].get('district_id') != destination_district_id):
+            raise CheckoutError('Kecamatan tidak cocok')
+        if not all(isinstance(shipping.get(k), str) and shipping[k].strip() for k in ('customer_name', 'phone')):
+            raise CheckoutError('Penerima tidak valid')
+        if voucher_code and (not isinstance(voucher_code, str) or '/' in voucher_code):
+            raise CheckoutError('Kode voucher tidak valid')
+        if request_id is None:
+            request_id = uuid.uuid4().hex
+        if not isinstance(request_id, str) or not 16 <= len(request_id) <= 128:
+            raise CheckoutError('ID checkout tidak valid')
+        digest = hashlib.sha256(json.dumps([uid, request_id]).encode()).hexdigest()
+        ref = db.collection('orders').document('ORD-' + digest[:32].upper())
+        payload = json.dumps([uid, items, shipping, courier, voucher_code, expected_total], sort_keys=True)
+        fingerprint = hashlib.sha256(payload.encode()).hexdigest()
+    with timing.measure('order_lookup'):
+        existing = ref.get()
+    if existing.exists:
+        return replay(existing.to_dict(), fingerprint)
+    with timing.measure('catalog_and_package'):
+        packages = shipment_items(items)
+    with timing.measure('courier_quote'):
+        validated = validate_courier(courier, destination_district_id, packages)
+    try:
+        with timing.measure('firestore_transaction'):
+            return transact(_run_checkout_transaction, uid, items, shipping, validated, packages,
+                            voucher_code, ref, fingerprint, expected_total)
+    except Aborted as exc:
+        raise CheckoutError('Stok sedang diperbarui. Silakan coba lagi.') from exc

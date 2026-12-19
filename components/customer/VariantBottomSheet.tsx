@@ -6,6 +6,7 @@ import { Drawer } from 'vaul';
 import type { Product } from '@/lib/types/product';
 import { availableStock } from '@/lib/types/product';
 import { useCart } from '@/lib/data/cart';
+import { useAuth } from '@/lib/auth/AuthProvider';
 
 export function VariantBottomSheet({
   product,
@@ -19,11 +20,13 @@ export function VariantBottomSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const { addItem } = useCart();
+  const { addItems } = useCart();
+  const { user, loading: authLoading } = useAuth();
   const [size, setSize] = useState<string | null>(null);
   const [color, setColor] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [adding, setAdding] = useState(false);
+  const [error, setError] = useState(false);
 
   const sizes = useMemo(() => Array.from(new Set(product.variants.map((v) => v.size))), [product.variants]);
   const colors = useMemo(() => Array.from(new Set(product.variants.map((v) => v.color))), [product.variants]);
@@ -54,19 +57,30 @@ export function VariantBottomSheet({
       return;
     }
 
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+
     setAdding(true);
-    await addItem({
-      productId: product.id,
-      sku: selectedVariant.sku,
-      name: product.name,
-      image: product.images[0] ?? '',
-      price: product.price,
-      size: selectedVariant.size,
-      color: selectedVariant.color,
-      quantity: qty,
-    });
-    setAdding(false);
-    onOpenChange(false);
+    setError(false);
+    try {
+      await addItems([{
+        productId: product.id,
+        sku: selectedVariant.sku,
+        name: product.name,
+        image: product.images[0] ?? '',
+        price: product.price,
+        size: selectedVariant.size,
+        color: selectedVariant.color,
+        quantity: qty,
+      }]);
+      onOpenChange(false);
+    } catch {
+      setError(true);
+    } finally {
+      setAdding(false);
+    }
   }
 
   return (
@@ -137,9 +151,10 @@ export function VariantBottomSheet({
             )}
           </div>
 
+          {error && <p role="alert" className="mt-2 text-sm text-neutral-800">Produk belum masuk keranjang. Coba lagi.</p>}
           <button
             onClick={handleConfirm}
-            disabled={!canConfirm || adding}
+            disabled={!canConfirm || adding || (mode === 'cart' && authLoading)}
             className="mt-4 w-full rounded-md bg-neutral-900 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             {mode === 'cart' ? (adding ? 'Menambahkan...' : 'Masukkan Keranjang') : 'Beli Sekarang'}

@@ -37,3 +37,15 @@ def with_permanent_deduction(variants: list[dict], sku: str, qty: int) -> list[d
         if v['sku'] == sku else v
         for v in variants
     ]
+
+
+def with_restock(variants: list[dict], sku: str, qty: int) -> list[dict]:
+    """Add sellable units to the original SKU and preserve reservations."""
+    matches = [variant for variant in variants if variant.get('sku') == sku]
+    if len(matches) != 1 or type(qty) is not int or qty <= 0:
+        raise ValueError('Invalid restock target.')
+    stock, reserved = matches[0].get('stock'), matches[0].get('reserved')
+    if type(stock) is not int or type(reserved) is not int or not 0 <= reserved <= stock:
+        raise ValueError('Invalid existing stock.')
+    return [{**variant, 'stock': stock + qty} if variant is matches[0] else variant
+            for variant in variants]

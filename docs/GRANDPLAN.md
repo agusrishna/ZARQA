@@ -1,0 +1,344 @@
+# ZARQA Fashion • Rencana induk produk dan migrasi Rust
+
+## Arah arsitektur saat ini
+
+ZARQA memakai Next.js untuk web pelanggan dan Seller Center. Python di Firebase Functions menjalankan logika bisnis, integrasi kurir, pembayaran, serta transaksi yang sudah teruji. Rust menjadi pilihan untuk bagian inti yang terbukti perlu dipercepat berdasarkan pengukuran. Firebase tetap menyimpan data dan identitas. Shopee tetap menjadi referensi pengalaman belanja. ZARQA mempertahankan identitas visual dan aturan bisnis sendiri.
+
+Pembaruan tahap di bawah mencatat pekerjaan dan pengujian sebelumnya, termasuk prototipe Leptos dan Axum. Prototipe tetap tersedia untuk pembanding dan pengujian.
+
+**Rekomendasi rilis** — Mulai dari satu toko, satu gudang dan pembayaran rupiah. Buktikan satu pesanan dari pemilihan ukuran hingga diterima pembeli, termasuk jalur gagal. Pertahankan Next.js selama pengujian. Belum ada persetujuan migrasi data, perubahan konfigurasi produksi, atau penghentian aplikasi lama.
+
+## Prinsip engineering ZARQA
+
+- Utamakan kenyamanan pembeli. Jaga alur belanja tetap responsif di ponsel, tampilkan harga dan status yang jelas, serta pertahankan isian pengguna ketika data diperbarui.
+- Rancang untuk pertumbuhan. Batasi jumlah dokumen yang dibaca, gunakan indeks dan pagination pada daftar, serta lindungi perubahan stok, pembayaran, dan pesanan dari pengulangan yang menghasilkan transaksi ganda.
+- Ukur efisiensi sebelum mengubah arsitektur. Pantau jumlah pembacaan per halaman, latensi checkout, dan tingkat gagal. Uji alur pembeli dari awal sampai selesai dengan emulator. Gunakan API asli secukupnya untuk validasi yang membutuhkan respons penyedia.
+
+## Pembaruan Phase 3 • pengalaman belanja
+
+**Identitas ZARQA.** Shopee menjadi referensi alur belanja. Gunakan hijau zamrud gelap (#0B3129), putih gading (#F8F6F0), dan emas lembut (#CBB17B). Pakai serif untuk nama merek dan judul, sans serif untuk kontrol serta rincian harga. Pertahankan kontras teks pada tombol, navigasi dan status stok.
+
+**Hasil lokal.** Beranda menyorot produk tersedia dengan harga terendah. Detail produk dirender di server dalam mode emulator. Galeri, opsi warna dan ukuran, stok, pengaturan jumlah, ulasan, favorit, serta tombol beli terhubung ke data Firebase lokal. Keranjang menampilkan variasi, harga per baris, subtotal pilihan dan tombol hapus. Checkout merinci ongkir dan potongan. Urutan dan filter stok disimpan dalam URL.
+
+**Pengujian.** Chrome memverifikasi detail tanpa JavaScript, galeri depan dan belakang, perubahan ilustrasi warna, reset jumlah dan ukuran, pemulihan filter setelah muat ulang serta lebar 360, 390, 768 dan 1440 px. Uji dua kaos dari keranjang menghasilkan Rp130.000 + Rp15.000 ongkir. Uji Beli Sekarang satu kaos menghasilkan Rp80.000 termasuk ongkir. Semua pembayaran dan pengiriman disimulasikan.
+
+**Pekerjaan terbuka.** Ilustrasi lokal untuk sepuluh produk contoh perlu diganti dengan foto resmi saat tersedia. Panduan menampilkan cara mengukur jika kolom sizeGuide belum diisi. Pemilihan wilayah alamat, pengelolaan panduan ukuran di Seller Center, pelacakan serta validasi produksi masih terbuka.
+
+## Pembaruan Phase 2 • fondasi lokal Rust
+
+[Implementasi Rust](../rust/README.md) menyajikan HTML katalog lewat Axum dan Leptos SSR dalam mode emulator. Halaman beranda, kategori, dan pencarian memuat snapshot publik yang sama untuk hydration. Filter stok dan urutan harga aktif setelah WebAssembly siap. Kartu menampilkan harga, potongan jika ada harga pembanding, rating bila tersedia, jumlah terjual dan status stok.
+
+| Pengujian | Bukti lokal |
+|---|---|
+| Tanpa JavaScript | 10 kartu produk terbaca, tautan kategori dan hasil pencarian kosong berfungsi |
+| Hydration | Pengurutan harga naik dan turun berhasil tanpa memuat ulang halaman. Tidak ditemukan overflow horizontal pada lebar 360, 390, 768 dan 1440 px |
+| Paginasi | 50 produk aktif dalam dua halaman, tanpa duplikasi. Produk nonaktif dikecualikan dan pencarian menjangkau hasil setelah kelompok pertama |
+| Sesi | Axum mengarahkan anonim ke login, menolak pelanggan di Seller Center, membatasi pengelolaan pengguna ke owner, dan menolak sesi setelah logout |
+| Regresi | Empat pengujian Rust lulus, termasuk pemisahan HPP dari HTML publik. Tes Chrome mengulang pembelian Rust dan Next.js dengan provider lokal |
+
+**Batas implementasi.** Sesi server memakai Auth Emulator, ID cookie HttpOnly dan penyimpanan memori 15 menit. SSR dan sesi Axum belum diaktifkan untuk produksi. Tiap halaman berisi maksimal 48 kartu, filter dan pengurutan berlaku untuk halaman aktif. Foto eksternal diblokir dalam tes. Halaman transaksi dan Seller Center masih menggunakan render sisi klien. Pengukuran Core Web Vitals rilis dan pengujian visual dengan foto asli masih terbuka.
+
+## Pembaruan Phase 1 • validasi lokal
+
+T1–T6 di bagian 5 adalah temuan awal. Perubahan lokal menyamakan payload ongkir, menggabungkan kuantitas per SKU, menghitung biaya dari data server, memasukkan ongkir dan diskon dalam rincian Snap, dan menulis perubahan stok sekali per produk. Statistik dan penanda pemrosesan kini diperbarui dalam transaksi yang sama. Scheduler memeriksa ulang tiap order sebelum melepaskan stok. Indeks Firestore baru belum diterapkan ke produksi.
+
+**Bukti** — [24 tes transaksi](../functions/tests/test_transactions.py) lulus pada emulator Firestore sementara demo-zarqa. Temuan awal yang berhasil direproduksi mencakup bobot 1 g untuk dua barang seberat 1.200 g, SKU duplikat melampaui stok, serta hanya varian terakhir yang berubah saat pembayaran atau pembatalan. Reservasi awal untuk dua SKU berbeda sudah digabungkan di kode lama. Kesalahan penimpaan terjadi di tahap pelepasan atau pemotongan stok.
+
+| Skenario | Hasil yang diuji |
+|---|---|
+| 2 × Rp100.000, ongkir Rp15.000, voucher 10% | Jumlah rincian Snap dan total order sama-sama Rp195.000 |
+| Dua varian masing-masing stok 1 | Reservasi 1 per varian, setelah lunas stok dan reservasi 0. Jika kedaluwarsa stok kembali tersedia 1 per varian |
+| Dua pembeli memesan SKU terakhir | Satu pembeli berhasil pada masing-masing dari tiga putaran |
+| Notifikasi berulang, scheduler bersamaan dengan pembayaran, timeout Snap | Tidak ada potongan kedua. Pembayaran terlambat atau Snap tanpa kepastian dicatat dalam payment_reconciliation |
+
+Jalankan dari root dengan JDK yang berfungsi, Python 3.12 lengkap dan dependensi development. Jangan gunakan emulator yang memuat data kerja. Pengujian mengosongkan kunci provider hanya pada proses tes. Handler dipanggil langsung tanpa lapisan HTTP Firebase.
+
+```powershell
+$env:GCLOUD_PROJECT="demo-zarqa"
+.\node_modules\.bin\firebase.cmd emulators:exec --only firestore --project demo-zarqa "cd functions && venv\Scripts\python.exe -m pytest tests -q"
+```
+
+**Tes lintas aplikasi.** [Skrip Phase 1](../scripts/phase1.ps1) menjalankan Auth, Firestore dan Functions Emulator pada proyek demo-zarqa. Chrome headless mengakses kedua aplikasi pada lebar 390 px. Midtrans dan Biteship disimulasikan secara lokal, tanpa kunci provider. Notifikasi dikirim melalui HTTP ke handler emulator.
+
+- Rust melalui keranjang dan pembayaran lunas. Uji memeriksa pelepasan reservasi, pengurangan stok, GMV dan jumlah order setelah notifikasi ulang.
+- Rust melalui Beli Sekarang dan pembayaran kedaluwarsa. Stok tetap tersedia dan reservasi nol.
+- Next.js melalui Beli Sekarang dan pembayaran ditolak. Stok tetap tersedia dan reservasi nol.
+- 13 pemeriksaan Firestore Rules lulus. Panggilan endpoint pickup dan pengaturan role diperiksa untuk anonim, pelanggan, gudang dan owner sesuai cakupan [tes](../scripts/phase1-checkout.cjs). Pickup diuji memakai order kedaluwarsa, perubahan role memakai masukan kosong. Tes ini tidak mengubah hak akses.
+- Kedua web mengirim total yang disetujui pembeli. Server menolak total berbeda sebelum menyimpan reservasi. Format [permintaan ongkir Biteship](https://biteship.com/en/docs/api/rates/retrieve) diuji tanpa jaringan menggunakan area asal dan tujuan serta nama, nilai, berat dan jumlah per item.
+
+**Batas sebelum rilis** — Belum ada validasi provider nyata, termasuk [status Midtrans](https://docs.midtrans.com/reference/get-transaction-status), pickup dan label. Pertahankan simulasi lokal sesuai arahan pemilik. [Biteship mengenakan biaya untuk cek tarif dalam testing mode](https://help.biteship.com/hc/en-us/articles/58286997471513-Testing-Mode-Fee-Policy). Kunci checkout dipertahankan per tab dan payload saat respons gagal. Permintaan dari tab lain atau klien lama tidak dijamin memakai kunci yang sama. Rekonsiliasi pembayaran yang belum pasti masih manual. Selesaikan pengawasan antrean dan uji pemulihan sebelum produksi.
+
+## 1. Kondisi awal dan batas bukti
+
+Acuan kode lama adalah commit `de48201`. Ada 24 halaman Next.js, terdiri dari 15 halaman pelanggan dan 9 halaman staf. Periksa ulang jumlah dengan `git ls-files app` saat menambah rute. Aplikasi lama menggunakan React, Firebase Web SDK, Firebase Admin untuk sesi, serta Cloud Functions Python untuk operasi tepercaya.
+
+Prototipe awal sebelum Phase 2 di [rust/](../rust/) menggunakan Leptos CSR, templat Maud dalam HTML yang dirender ulang, Axum sebagai server berkas, dan adaptor JS Firebase. Belum ada SSR, sesi server Rust, atau kesetaraan fitur penuh. Auth, Firestore, Storage, Functions dan aturan akses yang sudah ada tetap menjadi dasar. Python dipertahankan selama migrasi web. Keputusan memindahkan fungsi bisnis ke Rust dievaluasi terpisah.
+
+| Bukti lokal | Hasil | Batas |
+|---|---|---|
+| Kompilasi native, WebAssembly dan bundel SDK | Berhasil | Build debug lokal |
+| Tiga unit test | Lulus untuk filter katalog dan escaping, seleksi keranjang, klasifikasi role | Belum membuktikan Firestore Rules |
+| Chrome headless 390 × 844 dengan emulator Auth dan Firestore | Login customer, lebar katalog, pilih SKU, tambah ke keranjang dan simpan alamat berhasil | Sepuluh produk seed, gambar eksternal diblokir, belum ada pengujian visual lintas perangkat |
+| Checkout dan webhook | Kedua web lulus uji emulator lokal | Pengiriman fisik dan Seller Center penuh belum divalidasi |
+
+Tidak tersedia angka konversi, volume order, biaya Firebase, margin riil, atau kecepatan operasional gudang. Semua target di bawah adalah usulan. Ukur kondisi awal sebelum menetapkan janji pertumbuhan atau biaya.
+
+## 2. Riset Shopee dan penerapan di ZARQA
+
+Riset perilaku menggunakan dokumentasi publik. Alur terdokumentasi dibedakan dari keputusan desain ZARQA. Belum ada observasi langsung terhadap transaksi akun Shopee atau sistem internalnya.
+
+| Temuan publik | Keputusan desain ZARQA | Bukti penerimaan |
+|---|---|---|
+| [Checkout Shopee](https://help.shopee.co.id/portal/4/article/71961) memberi pilihan pembelian langsung dan keranjang, dengan pemilihan variasi | Satu pemilih warna, ukuran dan jumlah untuk dua tindakan. Beli langsung menyimpan niat beli terpisah | Beli SKU B ketika A tercentang hanya memesan B. A tetap ada setelah pembayaran maupun batal |
+| [Pembelian gabungan](https://help.shopee.co.id/portal/4/article/73114) mendukung pemilihan item | Satu kelompok toko dengan pilihan per SKU dan total yang berubah saat pilihan berubah | Dua warna produk sama muncul sebagai dua baris. Hanya pilihan yang dikonfirmasi masuk order |
+| [Voucher dan opsi pengiriman](https://help.shopee.co.id/portal/4/article/71961) muncul sebelum konfirmasi | Tampilkan nominal penghematan, minimum belanja, estimasi tiba, biaya dan total akhir. Promo harus benar-benar tersedia | Saat alamat berubah, tawaran ongkir lama tidak dapat dipakai tanpa konfirmasi ulang |
+| [Pelacakan pesanan Shopee](https://help.shopee.co.id/portal/4/article/72518) membagi pesanan sesuai tahap | Gunakan tab Belum Bayar, Dikemas, Dikirim, Selesai, Dibatalkan, Pengembalian. Aktifkan tab terakhir setelah alur retur siap | Setiap pesanan muncul di satu tab utama, dengan aksi yang sah dan riwayat waktu |
+| [Panduan Mass Upload Seller Centre](https://cdngarenanow-a.akamaihd.net/shopee/seller/seller_cms/002b8e90aa8f1d3332813c2be7212744/Fitur%20Mass%20Upload.pdf) menunjukkan pengelolaan katalog massal | Mulai dari editor varian visual. Tambahkan impor dengan pratinjau, validasi SKU duplikat dan hasil per baris | Baris gagal dapat dikoreksi tanpa menggandakan produk yang sudah masuk |
+
+**Riset lanjutan sebelum pembekuan desain.** Bandingkan secara manual halaman publik mobile dan desktop untuk pencarian, filter, detail produk dan promo. Catat tanggal, ukuran layar, langkah, keadaan kosong dan pemulihan kesalahan. Uji tugas pembeli memilih ukuran lain setelah stok habis dan tugas gudang mencetak ulang label. Gunakan data uji ZARQA. Tidak diperlukan pemanggilan endpoint privat Shopee.
+
+## 3. Spesifikasi pengalaman per kelompok rute
+
+| Area | Rute | Target sebelum migrasi penuh |
+|---|---|---|
+| Penemuan | /, /kategori, /kategori/[slug], /search | Pencarian menonjol, kategori horizontal, banner kampanye terjadwal, kartu foto persegi, harga dan diskon valid, rating dan terjual. Filter ukuran, warna, harga, ketersediaan serta urutan. Kembali dari detail mempertahankan filter dan posisi gulir |
+| Detail | /product/[id] | Galeri foto dan video, panduan ukuran pakaian, bahan, perawatan, stok tiap kombinasi, ulasan pembeli, estimasi kirim, favorit, tombol tetap di bawah di mobile dan panel tindakan di desktop |
+| Identitas | /login, /register, /profile, /profile/addresses | Kembali ke produk atau keranjang setelah login, pemulihan akun, ubah profil, alamat utama, pilih wilayah dari daftar Biteship sehingga pembeli tidak perlu mengetahui ID wilayah |
+| Retensi | /wishlist, /profile/vouchers | Hapus favorit langsung, status stok terbaru, daftar voucher yang dapat dipakai, alasan voucher gagal dan tautan ke produk yang relevan |
+| Pembelian | /cart, /checkout | Kontrol jumlah, hapus eksplisit, pilih semua, ringkasan tetap terlihat, ongkir dan voucher dihitung ulang. Cegah klik ganda dan pulihkan pembayaran tanpa membuat order kedua |
+| Purnajual | /orders, /orders/[id] | Tab status, tenggat bayar, lanjut bayar, riwayat resi, konfirmasi penerimaan, satu ulasan per produk per order, beli lagi. Retur manual tercatat sebelum otomasi |
+| Penjualan | /seller/dashboard, /seller/orders, /seller/orders/[id], /seller/orders/print-awb | Antrean berdasarkan tenggat, filter, seleksi massal, pickup dengan hasil per order, cetak label resmi per pilihan, cetak ulang tanpa pickup kedua, rekonsiliasi |
+| Katalog | /seller/products, /seller/products/new, /seller/products/[id]/edit | Unggah media ke Storage, validasi ukuran dan tipe, matriks SKU, bobot, harga pembanding, stok tersedia dan dipesan, HPP khusus owner |
+| Pengelolaan | /seller/vouchers, /seller/users | Masa aktif zona waktu toko, kuota, batas potongan, catatan perubahan. Hanya owner mengubah role, cegah penghapusan owner terakhir |
+
+**Sistem desain.** Gunakan palet zamrud, gading dan emas ZARQA, jarak berbasis 4 px, angka rupiah konsisten dan foto produk sebagai fokus. Prioritaskan dua kolom di ponsel dan kisi adaptif desktop. Uji lebar 360, 390, 768 dan 1440 px. Pastikan fokus keyboard jelas, tombol nyaman disentuh, status tidak bergantung pada warna, dan panel tetap tidak menutupi konten. Setiap layar memiliki keadaan memuat, kosong, gagal, coba lagi dan berhasil. Stok, rating, diskon dan tenggat harus berasal dari data asli.
+
+**Ditunda** sampai ada bukti kebutuhan dan biaya operasional yang layak — koin, siaran langsung, iklan berbayar, rekomendasi personal, chat real-time, banyak penjual, escrow dan komisi. Untuk satu toko, dahulukan ukuran yang akurat, ongkir transparan dan kepastian pemenuhan.
+
+## 4. Arsitektur tujuan
+
+| Bagian | Pilihan sekarang | Langkah berikutnya |
+|---|---|---|
+| Web pembeli dan staf | Next.js dan TypeScript untuk halaman, formulir, dan interaksi | Gunakan kontrak Firebase yang sudah diuji. Bawa alur operasional teruji dari prototipe sesuai kebutuhan rilis. |
+| Logika bisnis | Python di Firebase Functions untuk katalog administratif, akun, promosi, retur, kurir, dan pembayaran | Pusatkan validasi dan keputusan yang sering berubah di layanan Python. |
+| Inti transaksi | Python menjalankan transaksi stok, checkout, dan harga. Firestore tetap menyimpan pesanan dan ledger. | Pisahkan pengukuran waktu komputasi dari waktu Firestore dan provider. Jika ada penghematan yang relevan bagi pembeli, uji modul Rust terkecil menggunakan fixture yang sama. |
+| Prototipe Rust | Leptos dan Axum tersedia untuk tes, pratinjau, dan pembanding | Gunakan hasilnya untuk menguji keputusan desain serta kinerja. Kelanjutan migrasi UI penuh dihentikan. |
+
+### Syarat mengaktifkan modul Rust
+
+1. Ukur p50 dan p95 checkout pada skenario yang sama. Catat waktu komputasi harga, validasi SKU, baca dan commit Firestore, serta panggilan kurir dan pembayaran secara terpisah.
+2. Jika waktu komputasi cukup besar, uji Rust pada satu aturan deterministik, seperti perhitungan harga atau perubahan stok. Bandingkan keluaran Python dan Rust untuk skenario sukses, batas nilai, retry, dan konkurensi.
+3. Bandingkan biaya operasi dan latensi dari ujung ke ujung. Firestore tetap memakai satu penulis berwenang untuk setiap transisi stok, order, dan pembayaran. Uji modul calon dengan membandingkan keluaran tanpa menulis transaksi kedua.
+4. Aktivasi bertahap melalui staging, ukur lagi, lalu verifikasi cara kembali ke implementasi Python sebelum mengalihkan trafik.
+
+Gunakan indeks, cursor, dan batas baca untuk daftar. Jaga pemisahan data publik dan privat melalui Firebase Security Rules dan validasi peran di backend. Uji pengguna anonim, pembeli, gudang, dan owner. Ukur lokasi Firestore, latensi dari Indonesia dan beban jaringan sebelum memilih wilayah layanan baru.
+
+## 5. Risiko transaksi yang harus diselesaikan dahulu
+
+Temuan berasal dari pembacaan kode. Skenario kegagalan di bawah perlu direproduksi di emulator atau sandbox.
+
+| ID | Bukti dan dampak | Perbaikan dan tes wajib |
+|---|---|---|
+| T1 | [Klien lama](../lib/functions/callable.ts) mengirim kode kurir tanpa harga dan menaruh district_id di shipping. [Handler](../functions/main.py) membaca destination_district_id di tingkat atas dan [validator](../functions/services/checkout_service.py) membandingkan harga. Kalkulasi awal memakai bobot produk, checkout membaca bobot varian | Samakan skema untuk kedua klien, gunakan fungsi bobot yang sama dan penawaran bertenggat. Rust sudah menyertakan harga dan ID tingkat atas. Uji tarif berbeda antarwilayah dan batas berat |
+| T2 | Rincian [Snap](../functions/main.py) baru memuat produk sementara total juga memuat ongkir dan diskon. [Midtrans](https://docs.midtrans.com/reference/item-details-object) meminta jumlah rincian sama dengan total | Tambah baris ongkir dan diskon sesuai kontrak. Uji subtotal Rp200.000, ongkir Rp15.000 dan potongan Rp20.000 menghasilkan tagihan Rp195.000 |
+| T3 | Reservasi disimpan per referensi produk. Dua SKU dalam produk yang sama berpotensi menimpa perubahan. [Webhook](../functions/services/webhook_ledger.py) juga memproses tiap baris dari snapshot awal | Kelompokkan per produk dan SKU, hitung sekali, tulis satu perubahan per produk. Uji dua varian, SKU berulang dan dua pembeli berebut satu stok. Selalu 0 ≤ reserved ≤ stock |
+| T4 | Tarif eksternal diminta dalam transaksi yang [dapat diulang Firestore](https://firebase.google.com/docs/firestore/manage-data/transactions). Order tersimpan sebelum pembuatan Snap selesai | Ambil tarif di luar transaksi, validasi ulang versi keranjang dan harga. Simpan kunci permintaan stabil per percobaan. Uji timeout setelah order dibuat, ulangi tanpa reservasi kedua |
+| T5 | Handler webhook mengembalikan sukses meski penyimpanan gagal. Mode mock menerima signature apa pun. [Panduan Midtrans](https://docs.midtrans.com/docs/https-notification-webhooks) menjelaskan verifikasi dan pengiriman ulang | Pisahkan mock, verifikasi identitas transaksi, jumlah, status dan hasil pemeriksaan risiko. Simpan event secara tahan gagal sebelum respons sukses. Tangani duplikat, urutan terbalik, kegagalan sementara dan pembayaran terlambat lewat rekonsiliasi |
+| T6 | Scheduler pelepasan stok perlu diuji terhadap cara pemanggilan transaksi dan urutan baca/tulis. [Agregasi](../functions/services/stats_service.py) menggunakan increment sementara [event Firebase](https://firebase.google.com/docs/functions/firestore-events) bisa berulang | Transaksi terpisah per order, seluruh baca sebelum tulis. Catat setiap agregasi berdasarkan order dan jenis transisi. Uji scheduler bersamaan dengan settlement serta pengiriman event dua kali |
+| T7 | Pickup menerima order paid. Konfirmasi pelanggan membutuhkan delivered. Belum ditemukan jalur lengkap pembaruan status logistik | Kunci pickup per order dan simpan ID provider. Petakan [status Biteship](https://biteship.com/en/docs/api/trackings/status), sinkronkan dengan verifikasi server dan polling pemulihan. Uji pickup ganda, gagal kirim, kembali ke asal dan cetak ulang |
+| T8 | Laba sekarang dihitung dari subtotal dikurangi HPP. Diskon dan biaya belum dipisahkan | Bedakan nilai barang, uang ditagih, ongkir, diskon toko, biaya provider, retur dan HPP. Sepakati definisi margin dengan owner sebelum menampilkan laba bersih |
+
+**Aturan siklus pesanan.** Pisahkan status pembayaran, pengiriman dan pesanan. Saat menunggu pembayaran, stok hanya dipesan. Saat lunas, kurangi stok dan reservasi tepat satu kali. Saat batal sebelum bayar, lepas reservasi. Saat status provider bertentangan, tahan pemenuhan dan masukkan ke antrean pemeriksaan. Refund tidak otomatis menambah stok sampai barang diperiksa. Satu sistem bertanggung jawab atas setiap transisi selama perpindahan web.
+
+## 6. Tahapan dan syarat kelulusan
+
+Tahapan 0 sampai 4 mencatat pekerjaan dan syarat fitur yang masih berlaku. Arah arsitektur di bagian 4 memandu pekerjaan lanjutan. Durasi ditetapkan berdasarkan hasil pengujian dan kapasitas tim.
+
+| Tahap | Hasil kerja | Syarat lanjut |
+|---|---|---|
+| 0 • Baseline | Bekukan daftar rute, rekam alur lama, sediakan emulator bersih dan fixture lintas bahasa | Build dan pengujian dapat diulang dari checkout bersih tanpa kredensial produksi |
+| 1 • Integritas transaksi | T1–T6, perbaikan reservasi, kontrak Snap, webhook dan pemulihan | Skenario sukses, gagal, konkurensi, retry dan kedaluwarsa lulus. Tidak ada selisih stok atau pembayaran ganda |
+| 2 • Fondasi Rust | Modul bertipe, desain responsif, sesi privat, SSR katalog, pencarian dan media | Katalog terbaca sebelum WASM aktif, semua role diuji dan akses silang ditolak |
+| 3 • Pembelian | Dua jalur beli, alamat, voucher, ongkir, Snap sandbox, histori dan ulasan | Customer menyelesaikan dua jalur dari ponsel dan dapat melanjutkan pembayaran setelah menutup halaman |
+| 4 • Operasional | T7–T8, label, pelacakan, retur, akses staf, impor dan laporan | Gudang memproses beberapa order dan mencetak ulang label tanpa pesanan kurir ganda. Owner dapat mencocokkan laporan dengan ledger |
+| 5 • Peralihan | Uji regresi seluruh rute, pemantauan, peluncuran terbatas dan latihan rollback | Tidak ada isu kritis terbuka. Stok, pembayaran dan hak akses konsisten sepanjang siklus order dan kedaluwarsa |
+| 6 • Optimasi | Eksperimen pencarian, rekomendasi, promosi dan retensi berdasarkan data | Ada ukuran awal, hipotesis, metrik keberhasilan dan batas dampak margin untuk setiap eksperimen |
+
+### Sprint pertama yang disarankan
+
+1. Tambahkan kontrak checkout bersama dan tes yang menunjukkan kegagalan T1–T3 sebelum mengubah implementasi.
+2. Buat emulator Functions terisolasi dengan adaptor palsu yang dijamin tidak mengirim permintaan provider. Pisahkan dari berkas kunci lokal yang sudah ada.
+3. Perbaiki bobot, aritmetika rupiah, perubahan banyak SKU serta konsistensi dua klien. Tambahkan tes untuk produk nonaktif, kuantitas tidak valid dan voucher kedaluwarsa.
+4. Tambahkan kunci permintaan, pemulihan Snap dan penanganan event berulang. Jalankan simulasi pembayaran tepat di batas kedaluwarsa.
+5. Demonstrasikan satu order berisi dua varian dengan voucher, lalu satu order gagal. Lampirkan bukti stok awal dan akhir, total tagihan dan jumlah event. Tahan perluasan fitur sampai hasil konsisten.
+
+## 7. Ukuran keberhasilan dan kendali rilis
+
+| Pertanyaan | Metrik | Tindakan |
+|---|---|---|
+| Di mana pembeli berhenti? | Sesi detail → pilih variasi → mulai checkout → pesan → lunas. Pisahkan beli langsung dan keranjang | Catat alasan stok, voucher, ongkir dan pembayaran gagal tanpa alamat, email atau nomor telepon |
+| Apakah web cukup cepat? | Target [Core Web Vitals](https://web.dev/articles/defining-core-web-vitals-thresholds?hl=en) p75 per perangkat, LCP ≤ 2,5 detik, INP ≤ 200 ms, CLS ≤ 0,1 | Ukur versi lama dan baru dengan data dan jaringan yang sebanding. Pisahkan hasil lab dan lapangan |
+| Apakah order benar? | Selisih total, stok negatif, pembayaran ganda, pickup ganda, event gagal diproses | Target nol anomali transaksi. Bekukan alih trafik jika ditemukan satu kasus terkonfirmasi |
+| Apakah operasi membaik? | Waktu lunas hingga siap kirim, jumlah pickup gagal, lama retur, selisih laporan | Tinjau harian bersama gudang dan owner. Hitung biaya baca Firestore, egress media dan biaya fungsi per order lunas |
+
+**Peralihan.** Jalankan versi rilis Next.js dan fungsi Python pada resource staging khusus di `zarqa-erp-system`, setelah seluruh klien dan trigger diarahkan ke database `zarqa-staging`. Pertahankan ID dokumen dan URL. Uji kompatibilitas setiap perubahan data, mulai dari staf internal sampai alur pembayaran pembeli. Modul Rust calon boleh membandingkan hasil dari permintaan yang sama dengan akses baca. Satu jalur berwenang memproses webhook dan menulis transaksi.
+
+**Pemulihan.** Kembalikan versi aplikasi atau penulis transaksi terakhir yang sudah terverifikasi jika transaksi, akses, atau stok menyimpang. Pertahankan penerimaan webhook dan rekonsiliasi semua order yang sudah terbentuk. Jangan mengembalikan snapshot database lama di atas pesanan baru. Hapus aplikasi lama hanya setelah uji rollback, rekonsiliasi, dan persetujuan pemilik proyek.
+
+**Keputusan bisnis yang masih terbuka.** Konfirmasi jumlah gudang, definisi laba dan zona waktu laporan, batas pembayaran, kebijakan retur, tanggung jawab subsidi ongkir dan kebutuhan integrasi kanal lain. Dukungan banyak penjual memerlukan pemisahan kepemilikan produk, pesanan, dana dan hak akses sejak awal tahap terkait.
+
+
+### Progres tahap 3 — buku alamat
+
+Alur alamat dan perhitungan ulang checkout untuk keranjang dan beli langsung lulus pengujian di memori dan lewat Chrome dengan Firebase Emulator. Pemilihan kecamatan dari direktori wilayah asli masih tertunda. Lihat [panduan pengujian lokal](../rust/README.md#buku-alamat-dan-checkout).
+
+### Progres tahap 4 — riwayat pesanan pembeli
+
+Rust menampilkan daftar pesanan terbaru, filter status, detail pembayaran, alamat, kurir dan resi dari Firestore. Halaman detail mengikuti pembaruan status pembayaran, pengiriman, dan resi dari Firestore saat halaman terbuka. Pembaruan menggunakan data dari snapshot Firebase. Tes Chrome memeriksa perubahan status dan resi simulasi tanpa pembacaan ulang lewat getDoc. Riwayat pembeli memakai filter Firestore dan cursor yang menyertakan waktu pembuatan serta ID dokumen. Satu permintaan menampilkan sampai 20 pesanan dan mengambil maksimal satu dokumen tambahan untuk menentukan tautan berikutnya. Filter yang memakai status memerlukan indeks `userId + status + createdAt` dari `firestore.indexes.json`. Pastikan indeks aktif di staging sebelum merilis halaman. Order lama dengan tipe angka tetap bisa dibuka melalui pagination, dengan urutan lintas tipe mengikuti Firestore. Sinkronisasi status dari kurir tersedia lewat webhook. Pengajuan dan peninjauan retur tersedia secara lokal.
+
+### Sinkronisasi pengiriman
+
+Webhook `biteship_webhook` menerima `order.status` dan `order.waybill_id` untuk order yang sudah terhubung melalui `shipping.biteship_order_id`. Simpan `BITESHIP_WEBHOOK_SECRET` pada environment backend dan gunakan header `X-Zarqa-Biteship-Secret` pada pengaturan webhook Biteship. Gunakan rahasia terpisah di staging dan produksi. Aktifkan pengiriman ulang dari dashboard untuk kegagalan sementara.
+
+Backend memakai notifikasi sebagai pemicu dan memeriksa status terkini lewat API resmi untuk kiriman asli. Notifikasi berulang dengan status dan resi yang sama dilewati. Transaksi Firestore menjaga perubahan bersamaan dan menolak kemunduran status. Pengiriman dibatalkan atau kembali ke pengirim tidak otomatis mengubah pembayaran atau membuat refund. Status dan resi muncul melalui pembaruan Firestore pada halaman pembeli.
+
+Pengaturan dashboard, kompatibilitas pickup asli, dan rekonsiliasi kiriman yang kehilangan notifikasi masih harus diverifikasi sebelum produksi.
+
+### Pickup gudang dan pencegahan kiriman ganda
+
+Firestore mencatat klaim pickup sebelum backend menghubungi Biteship. Satu permintaan pembuatan order mengajukan pickup. Respons Biteship memberi ID kiriman yang disimpan untuk menautkan webhook dan pemeriksaan lanjutan. Permintaan ganda mengembalikan booking yang sudah ada atau status bahwa permintaan sedang diproses. Tes emulator memicu pickup bersamaan dari akun owner dan gudang.
+
+Jika penyedia tidak memberi hasil yang pasti, pertahankan klaim dan tandai untuk pemeriksaan. Staf mengecek dashboard kurir menggunakan ID kiriman yang sudah tersimpan jika tersedia. Klaim yang tertinggal karena proses terputus juga memerlukan pemeriksaan sebelum pengiriman baru dibuat. Kontrak pickup sudah diuji dengan respons HTTP tiruan. Pengujian Biteship asli di staging dan pemulihan klaim yang tidak memiliki ID kiriman masih tertunda.
+
+### Pemulihan status kiriman
+
+Operasional dapat menekan **Cek status kurir** di detail pesanan Seller Center Rust setelah ID Biteship tersimpan. Fungsi dapat dipakai owner dan staf gudang. Backend membaca kiriman melalui API Biteship dan memakai aturan transisi yang sama dengan webhook. Pengecekan dibatasi sekali per 30 detik per pesanan. Proses ini tidak membuat kiriman, menjadwalkan pickup, atau membuka ulang klaim yang masih harus diperiksa.
+
+Pengujian menggunakan respons kurir simulasi pada Firebase Emulator. Validasi pengiriman asli di staging masih tertunda.
+
+### Pemulihan terjadwal
+
+Job `recover_shipping_status` memeriksa maksimal delapan kiriman jatuh tempo per eksekusi. Firestore memajukan jadwal sebelum permintaan API agar job yang tumpang tindih tidak memeriksa kiriman yang sama sekaligus. Kiriman aktif diperiksa paling cepat satu jam kemudian. Kiriman selesai atau batal keluar dari antrean. Pickup baru, webhook yang mengubah status, dan pemeriksaan manual dapat memasukkan kiriman aktif ke antrean. Kiriman lama tanpa jadwal masuk setelah dicek manual atau menerima pembaruan status.
+
+Aktifkan polling provider hanya dengan `BITESHIP_AUTO_RECONCILE=true` setelah uji staging dan penilaian kuota. Tes lokal menjalankan pemroses job dengan Firestore Emulator dan respons kurir simulasi.
+
+### Pemeriksaan rilis dan ukuran aset
+
+`scripts/release-check.ps1` memeriksa TypeScript dan Rust, membuat build rilis, lalu menjalankan suite Chrome dan Firebase Emulator terisolasi. Laporan lokal berada di `.rust-local/e2e/release-metrics.json`. Ukuran aset diukur dari respons HTTP Axum. Waktu katalog dan checkout merupakan sampel lokal untuk pembanding awal. Target Core Web Vitals dan biaya baca produksi memerlukan pengukuran staging dan lapangan.
+
+Build rilis menyediakan aset WASM dan JavaScript yang sudah dikompresi. Axum melayani gzip sesuai header klien dan tetap menyediakan berkas asli. Tes rilis membandingkan isi kedua respons dan menjalankan alur pembelian dengan aset terkompresi. Gunakan `rust/build.ps1 -Release` untuk membuat build rilis di luar pemeriksaan demo.
+
+Baseline lokal build rilis. Tiga aset inti berukuran total 3.013.308 byte dan dikirim sebagai 585.841 byte dengan gzip, turun 80,6%. Median hidrasi katalog adalah 131 ms dari tiga navigasi Chrome. Satu checkout simulasi memerlukan 846 ms dari klik bayar sampai detail pesanan tampil. Hasil ini diukur di satu PC dengan Firebase Emulator.
+
+### Kesiapan SSR staging dan uji beban lokal
+
+Katalog, pencarian, dan detail produk Axum memakai endpoint emulator di mode lokal dan HTTPS Firestore di mode staging. Mode staging memakai pembacaan publik sesuai Security Rules. Bundel dan server berbagi ID proyek yang sama. Berkas konfigurasi terpisah dan pemeriksaan ID proyek mengurangi risiko membangun bundel staging dengan proyek default.
+
+Pemeriksaan rilis membuat laporan beban untuk empat rute SSR dengan 8 dan 24 permintaan paralel. Ini mengukur HTTP dan pembacaan lokal setelah pemanasan. Kapasitas produksi, indeks aktif, dan alur pembayaran serta pengiriman dengan provider asli perlu diuji pada resource staging yang terisolasi.
+
+### Kontrak pickup Biteship
+
+Pickup standar memakai [Create Order](https://biteship.com/en/docs/api/orders/create) dengan `delivery_type=now` dan metode pengambilan `pickup`. Format permintaan berisi kontak dan alamat gudang, penerima, area tujuan, kode kurir dan layanan, serta SKU, nilai, jumlah, dan berat per item. ID ZARQA dikirim sebagai `reference_id` untuk membantu penelusuran. Checkout baru menyimpan berat yang divalidasi server saat transaksi. Pesanan lama tanpa berat, layanan tanpa pickup, atau alamat yang belum lengkap perlu diperiksa staf sebelum diproses.
+
+Untuk staging pengiriman, siapkan kunci testing Biteship dan isi `BITESHIP_ORIGIN_CONTACT_NAME`, `BITESHIP_ORIGIN_CONTACT_PHONE`, `BITESHIP_ORIGIN_ADDRESS`, dan `BITESHIP_ORIGIN_DISTRICT_ID` pada pengaturan backend. Untuk pickup asli, area simulasi dan konfigurasi gudang kosong ditolak. Uji konfigurasi gudang, respons pickup, dan webhook pada resource staging khusus sebelum mengaktifkan pickup produksi.
+
+### Cetak ulang label kurir
+
+Seller Center Rust membuka label untuk satu pesanan yang dipilih dari halaman detail. Pratinjau internal mengambil satu pesanan dan menampilkan resi, kurir, dan alamat. Bukti cetak tidak menampilkan kontrol Seller Center. Label resmi menggunakan [Get Shipping Labels](https://biteship.com/en/docs/api/shipping_labels/retrieve) untuk ID kiriman yang sudah tercatat. Owner dan staf gudang dapat memilih A4, 8 × 10 cm, atau 10 × 15 cm. Pengambilan PDF tidak mengirim permintaan pickup dan URL file tidak disimpan ke Firestore.
+
+API label memerlukan paket Grow atau lebih tinggi. Jika paket tidak mendukungnya, label dapat diunduh dari dashboard Biteship. Tes browser memakai mode simulasi, dan kontrak PDF diuji dengan respons HTTP tiruan. PDF Biteship asli masih perlu divalidasi di staging. Pratinjau internal massal dan pengajuan PDF resmi gabungan tersedia. Pengujian PDF gabungan dengan kiriman live masih terbuka.
+
+### Pratinjau cetak massal
+
+Daftar pesanan staf memakai cursor Firestore dan menampilkan maksimal 20 pesanan per halaman. Staf dapat memilih pesanan dengan resi dan membuka satu pratinjau cetak. Pratinjau membaca hanya ID yang dipilih, menghapus pengulangan, memeriksa ulang kelayakan cetak, dan menampilkan jumlah pesanan yang dilewati. Browser mencetak satu label internal per halaman. PDF resmi dapat diminta dari halaman label tiap pesanan.
+
+### PDF resmi gabungan
+
+Owner dan staf gudang dapat mengajukan satu PDF resmi untuk 2 sampai 20 pesanan pilihan. ZARQA menggunakan [Create Bulk Shipping Labels](https://biteship.com/en/docs/api/shipping_labels/create_bulk) dan [Get Bulk Shipping Labels](https://biteship.com/en/docs/api/shipping_labels/retrieve_bulk). Pengajuan dengan kumpulan kiriman dan ukuran kertas yang sama memakai ulang job. Rute pratinjau menyimpan ID job sehingga status bisa diperiksa lagi setelah halaman dimuat ulang.
+
+Pengecekan status dibatasi satu kali per 10 detik per job. Backend memastikan job terkait dengan pilihan yang dibuka dan memeriksa ulang ID kiriman serta resi. Jika hanya sebagian label berhasil, staf melihat jumlah yang tersedia. Firestore menyimpan metadata job privat untuk Cloud Functions. Tautan PDF tidak disimpan.
+
+PDF gabungan Biteship memerlukan paket Grow atau lebih tinggi dan kiriman live. Pengujian lokal memakai provider tiruan, termasuk pengajuan ulang, pemulihan setelah muat ulang, pembatasan pengecekan, dan hasil parsial. Uji PDF resmi memerlukan kiriman live yang sudah ada dan dapat dipakai untuk validasi terbatas.
+
+### Pengajuan dan peninjauan retur
+
+Pembeli bisa mengajukan satu retur per pesanan setelah barang diterima. Firestore menyimpan pengajuan secara atomik bersama ringkasan pada pesanan. Pengajuan ulang memakai catatan yang sudah ada. Staf gudang bisa melihat antrean dan membaca alasan pembeli, sedangkan owner memutuskan serta menyampaikan langkah berikutnya. Keputusan dan pesan owner tampil langsung pada detail pesanan pembeli.
+
+Tahap ini menangani pengajuan untuk satu pesanan. Batas waktu retur, pengembalian per item, pembuatan label pengiriman balik, refund, dan penyesuaian stok masih memerlukan keputusan operasional. Tes menggunakan Firebase Emulator, dan indeks antrean retur perlu diaktifkan di staging.
+
+### Pengiriman balik dan pemeriksaan retur
+
+Setelah owner menyetujui pengajuan, pembeli mencatat kurir dan resi pengembalian. Status tersebut mencatat informasi pembeli. Staf gudang mengonfirmasi penerimaan paket secara terpisah setelah paket tiba. Staf kemudian mencatat hasil pemeriksaan dan pesan untuk pembeli. Jika hasil perlu ditinjau oleh owner, pengajuan tetap terlihat pada antrean aktif.
+
+Transaksi Firestore menjaga urutan status dan mengabaikan pengiriman ulang data yang sama. Penerimaan dan pemeriksaan mencatat waktu serta petugas. Data pengiriman awal, pembayaran, dan stok tidak diubah oleh langkah retur ini.
+
+### Tindak lanjut owner dan draf refund
+
+Setelah pemeriksaan barang, owner dapat menutup retur dengan pesan untuk pembeli atau menyiapkan draf refund. Server memeriksa bahwa nominal berupa rupiah bulat positif, pesanan masih lunas, dan nominal tidak melebihi total pembayaran. Draf dapat ditarik. Catatan dan nominal draf disimpan pada dokumen privat owner. Pembeli melihat status tindak lanjut dan pesan penutupan.
+
+Draf ini tidak menghubungi provider pembayaran, mencatat uang keluar, atau mengubah stok. Refund aktual dan pengecekan sisa pembayaran setelah refund parsial masih membutuhkan kebijakan serta uji staging.
+
+### Keputusan stok barang retur
+
+Owner dapat mengembalikan barang yang layak dijual ke stok setelah paket diterima dan diperiksa. Owner memilih jumlah per SKU dari pesanan awal atau mencatat bahwa barang tidak dikembalikan ke stok. Server menolak jumlah yang melebihi barang yang dibeli. Produk dan varian harus masih ada di katalog. Barang yang tidak dipilih tetap berada di luar stok jual.
+
+Satu transaksi memperbarui stok SKU terpilih dan menyimpan catatan keputusan privat. Pengiriman ulang keputusan yang sama tidak menambah stok lagi. Perubahan tidak menyentuh reservasi, pembayaran, atau status yang dilihat pembeli. Keputusan stok hanya dicatat sekali per retur. Koreksi stok setelah keputusan memerlukan alur terpisah.
+
+### Pemeriksaan transisi dan optimasi Next.js
+
+Jalur Next.js memakai callable Python untuk pengajuan retur, penerimaan, pemeriksaan, draf refund, keputusan stok, dan permintaan PDF kurir tunggal maupun gabungan. Pemeriksaan rilis membangun Next.js dan prototipe Rust pada proyek demo Firebase. Tes regresi membuka di Rust hasil retur yang sudah ditulis dari Next.js untuk memeriksa kompatibilitas baca. Alih trafik dan rollback pada hosting staging masih terbuka.
+
+Jalankan `node scripts/staging-preflight.cjs` sebelum validasi staging. Staging memakai proyek `zarqa-erp-system` dengan Firestore bernama `zarqa-staging` dan bucket `zarqa-erp-system-staging`. Pemeriksaan menolak target database default, bucket lain, dan konfigurasi deploy yang memuat Functions atau resource proyek lain. Setelah target tersedia, validasi indeks Firestore, konfigurasi webhook, dan jadwal pemulihan. Gunakan kredensial testing provider sesuai cakupan paket dan lingkungan masing-masing.
+
+Checkout sekarang mengelompokkan pembacaan produk dan biaya di Firestore. Firestore tetap menghitung pembacaan per dokumen, sehingga penggabungan ini mengurangi perjalanan jaringan tanpa mengubah jumlah dokumen yang dibutuhkan pada checkout berhasil. Perbandingan lokal memakai empat produk per permintaan, satu percobaan pemanasan, lalu masing-masing enam permintaan pada paralel 1 dan 3. Provider disimulasikan dan pengukuran Windows tidak mewakili latensi jaringan Indonesia.
+
+Pengukuran menyimpan waktu respons browser serta pengukuran callable pada `.rust-local/e2e/release-metrics.json` dan `.rust-local/e2e/checkout-metrics.json`. Aktifkan `ZARQA_CHECKOUT_TIMINGS=true` untuk log durasi per tahap di staging, dengan jumlah sampel yang sesuai. Log tidak memuat ID, identitas, atau isi keranjang. Eksperimen pencarian, rekomendasi, dan konversi pelanggan masih menunggu baseline dari staging atau trafik rilis terbatas.
+
+#### Pembanding checkout lokal sebelum dan sesudah penggabungan baca
+
+| Sampel keranjang empat produk | Sebelum | Sesudah |
+|---|---:|---:|
+| Serial, median respons callable | 33,60 ms | 23,16 ms |
+| Serial, median tahap katalog dan paket | 4,68 ms | 2,12 ms |
+| Serial, median transaksi Firestore | 16,44 ms | 8,69 ms |
+| Paralel 3, median respons callable | 39,77 ms | 31,33 ms |
+
+Hasil berasal dari `.rust-local/e2e/checkout-metrics-before-batch.json` dan `.rust-local/e2e/checkout-metrics-after-batch.json`. Sampel paralel memiliki ekor latensi yang lebar dan belum cukup untuk memperkirakan p95 produksi. Provider masih tiruan. Untuk situasi yang diuji, gabungkan pembacaan Firestore dahulu dan pertahankan Python sebagai penulis transaksi. Evaluasi Rust saat profil staging menunjukkan komputasi lokal menjadi hambatan.
+
+### Riwayat pesanan Next.js dan pemeriksaan CI
+
+Next.js memuat riwayat pembeli dengan cursor, maksimal 20 pesanan untuk ditampilkan dan satu dokumen tambahan untuk navigasi. Filter diterapkan di Firestore, termasuk pembayaran tertunda dan retur. Filter serta cursor disimpan di URL. Next.js dan prototipe Rust memakai fungsi cursor yang sama agar urutan konsisten saat beberapa pesanan memiliki waktu pembuatan identik. Indeks pembayaran tertunda dan retur perlu diaktifkan dan divalidasi di staging.
+
+Workflow `.github/workflows/verify.yml` menjalankan pemeriksaan rilis di GitHub Actions pada pull request, push ke cabang utama, atau ketika dipicu manual. Workflow memakai `demo-zarqa`, izin baca isi repo, dan mengunggah laporan pengukuran demo. Setelah workflow aktif, jadikan pemeriksaan tersebut syarat merge. Jalur staging dan produksi akan dipicu dari CI setelah proyek, identitas deployment, dan target hosting tersedia. Deploy staging harus lolos preflight target sebelum backend, aturan, atau indeks dipublikasikan.
+
+### Produk serupa dan deploy backend staging
+
+Detail produk Next.js mengambil maksimal lima produk aktif dari kategori yang sama berdasarkan waktu pembuatan. Setelah produk yang sedang dibuka dikeluarkan, halaman menampilkan maksimal empat rekomendasi. Indeks gabungan kategori perlu berstatus siap di staging sebelum perubahan halaman dipublikasikan. Pencarian dan katalog utama masih mengambil daftar produk aktif secara terpisah.
+
+Workflow manual `.github/workflows/deploy-staging.yml` mengambil versi dari cabang default, menjalankan pemeriksaan rilis, lalu memeriksa target sebelum meminta identitas Google. Environment GitHub `staging` dibatasi ke cabang default. Set `FIREBASE_STAGING_PROJECT=zarqa-erp-system`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, dan `GCP_DEPLOY_SERVICE_ACCOUNT` untuk identitas CI dengan izin hanya pada resource staging yang diperlukan. Konfigurasi `firebase.staging.json` mengarah ke database bernama dan target bucket khusus. Kedua resource belum dibuat di cloud; daftar resource saat audit hanya berisi database dan bucket aplikasi yang sudah ada.
+
+Workflow saat ini menerbitkan aturan dan indeks ke database `zarqa-staging`, serta aturan Storage ke bucket `zarqa-erp-system-staging`. Ia tidak menerbitkan Functions, RTDB, Auth, atau web. RTDB belum dipakai oleh kode ZARQA ini sehingga belum perlu instance baru. Auth tetap resource tingkat proyek dan memerlukan pembatasan akun uji; tenant Identity Platform menjadi opsi jika pengguna staging perlu terpisah sepenuhnya. Sebelum transaksi staging diaktifkan, fungsi Python perlu nama dan codebase khusus, klien Firestore yang menunjuk database staging, trigger yang menunjuk database staging, rahasia provider testing, serta uji bahwa tidak ada penulisan ke database default. Jangan jalankan rollout App Hosting sampai seluruh jalur ini siap.
+
+### Rollout Next.js ke staging
+
+App Hosting staging memerlukan backend khusus yang tertaut ke Web App ZARQA, konfigurasi database `zarqa-staging` dan bucket `zarqa-erp-system-staging`, serta rollout otomatis dimatikan. Klien Next.js sudah mendukung ID database bernama. Rollout web dari CI ditunda sampai Functions staging terisolasi dan seluruh jalur checkout memakai resource staging. Saat itu, verifikasi backend, indeks aktif, HTTP storefront, dan transaksi simulasi sebelum mengalihkan trafik uji.
+
+Jika smoke test web gagal setelah rollout, baca status build dan log App Hosting. Kembalikan versi web melalui riwayat rollout App Hosting ke build staging terakhir yang sehat. Periksa layanan Python dan aturan Firebase yang sudah terbit sebelum mengulang rilis.
+
+### Konsistensi keranjang Next.js
+
+Keranjang dan badge navigasi berbagi satu sumber data realtime di layout pelanggan. Operasi tambah, ubah jumlah, pilih dan hapus membaca keranjang terbaru di dalam transaksi Firestore. Tombol Beli Lagi menambahkan semua baris pesanan dalam satu transaksi. Baris dicocokkan dengan ID produk dan SKU.
+
+Checkout mengurangi jumlah yang dipesan dari isi keranjang setelah order dibuat. Tambahan jumlah dari tab lain dan produk yang tidak dipesan tetap tersimpan. Jika pembaruan keranjang gagal setelah order dibuat, langkah pembayaran tetap tersedia. Transaksi keranjang memerlukan koneksi dan hak tulis akun pembeli. Pengujian Chrome menggunakan dua tab dan provider simulasi di Firebase Emulator.
+
+### Ongkir dan voucher saat checkout berubah
+
+Checkout Next.js mengaitkan opsi kurir dengan akun pembeli, alamat tujuan, SKU, dan jumlah barang. Pergantian alamat atau isi pesanan membatalkan pilihan sebelumnya dan mengabaikan respons ongkir yang terlambat. Tombol bayar tersedia setelah pembeli memilih kurir untuk pesanan yang sedang tampil. Jika Python menemukan perubahan tarif atau layanan saat konfirmasi, pembeli kembali ke langkah cek ongkir sambil mempertahankan alamat dan pilihan voucher.
+
+Voucher terpilih mengikuti data Firestore. Persentase dibulatkan ke bawah dalam rupiah, sesuai perhitungan Python. Tes browser memakai alamat, stok, kurir dan pembayaran simulasi, termasuk pergantian alamat saat permintaan berjalan dan perubahan isi keranjang dari tab lain.
+
+### Harga dan stok terbaru sebelum pembayaran
+
+Next.js memakai katalog Firestore untuk harga, berat paket dan stok varian pada checkout keranjang maupun Beli Sekarang. Listener dibatasi ke ID produk terpilih, dengan maksimal 30 ID per query. Harga dari pesanan lama tetap bisa dibaca di riwayat. Pembeli melihat harga katalog jika membeli ulang, dan checkout memberi tanda jika harga di keranjang sudah berubah.
+
+Perubahan harga dan informasi paket membatalkan ongkir lama. Stok tidak cukup, varian hilang, atau produk nonaktif mencegah cek ongkir dan pembayaran sampai isi pesanan disesuaikan. Transaksi Python memeriksa ulang harga, paket, ongkir, voucher, dan stok saat pesanan dibuat.

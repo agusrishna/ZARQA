@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { getActiveProducts, getProductById } from '@/lib/data/products';
+import { getRelatedProducts, getProductById } from '@/lib/data/products';
 import { StickyBuyBar } from '@/components/customer/StickyBuyBar';
 import { ProductGallery } from '@/components/customer/ProductGallery';
 import { ShopInfoBlock } from '@/components/customer/ShopInfoBlock';
@@ -17,8 +17,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
   if (!product || !product.isActive) notFound();
 
-  const allProducts = await getActiveProducts();
-  const related = allProducts.filter((p) => p.id !== product.id && p.category === product.category).slice(0, 4);
+  const related = await getRelatedProducts(product);
   const discount = product.compareAtPrice ? formatDiscountPercent(product.compareAtPrice, product.price) : null;
 
   return (

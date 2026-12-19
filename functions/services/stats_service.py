@@ -6,6 +6,7 @@ import datetime
 from google.cloud import firestore
 
 from shared.firestore_client import db
+from shared.transactions import transact
 
 
 def _date_id(order_data: dict) -> str:
@@ -15,12 +16,22 @@ def _date_id(order_data: dict) -> str:
     return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
 
 
-def apply_paid_order_stats(order_id: str, order_data: dict) -> None:
+def apply_paid_order_stats(order_id: str) -> None:
+    transact(_aggregate, order_id)
+
+
+def _aggregate(transaction, order_id):
+    ref = db.collection('orders').document(order_id)
+    order_data = ref.get(transaction=transaction).to_dict()
+    if not order_data or order_data.get('stats_applied') or order_data['payment']['status'] != 'paid':
+        return
+    internal_snap = ref.collection('internal').document('financials').get(transaction=transaction)
+    transaction.update(ref, {'stats_applied': True})
     date_id = _date_id(order_data)
     items_qty = sum(item['quantity'] for item in order_data.get('items', []))
     total = order_data.get('financials', {}).get('total', 0)
 
-    db.collection('daily_stats').document(date_id).set({
+    transaction.set(db.collection('daily_stats').document(date_id), {
         'date': date_id,
         'gmv': firestore.Increment(total),
         'orders_count': firestore.Increment(1),
@@ -28,10 +39,9 @@ def apply_paid_order_stats(order_id: str, order_data: dict) -> None:
         'updatedAt': firestore.SERVER_TIMESTAMP,
     }, merge=True)
 
-    internal_snap = db.collection('orders').document(order_id).collection('internal').document('financials').get()
     if internal_snap.exists:
         internal = internal_snap.to_dict()
-        db.collection('daily_stats_financials').document(date_id).set({
+        transaction.set(db.collection('daily_stats_financials').document(date_id), {
             'date': date_id,
             'net_profit': firestore.Increment(internal.get('net_profit', 0)),
             'total_hpp': firestore.Increment(internal.get('hpp_at_purchase_total', 0)),

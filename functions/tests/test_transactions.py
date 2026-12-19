@@ -1,0 +1,247 @@
+"""Only run against a disposable local demo project. No external provider calls."""
+import os
+from inspect import unwrap
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import Mock
+
+import pytest
+
+if os.getenv('FIRESTORE_EMULATOR_HOST') != '127.0.0.1:8080' or os.getenv('GCLOUD_PROJECT') != 'demo-zarqa':
+    pytest.skip('requires demo-zarqa Firestore emulator', allow_module_level=True)
+os.environ.update(MIDTRANS_SERVER_KEY='', BITESHIP_API_KEY='', FIREBASE_CONFIG='{"projectId":"demo-zarqa"}')
+from services import checkout_service as checkout, webhook_ledger as ledger
+from services.stock_service import InsufficientStockError
+from services.stats_service import apply_paid_order_stats
+from shared.firestore_client import db
+
+original_rates = checkout.biteship.get_rates
+assert db.project == 'demo-zarqa'
+rate = {'courier_code':'jne','courier_service_code':'reg','price':15000}
+shipping = {'customer_name':'Demo','phone':'0812','address':{'district_id':'A'}}
+
+
+@pytest.fixture
+def shop(monkeypatch):
+    ref = db.collection('products').document()
+    ref.set({'isActive':True,'name':'Baju','price':100000,'weight_grams':600,'variants':[
+        {'sku':sku,'size':sku,'color':'blue','stock':1,'reserved':0} for sku in 'SM']})
+    rates = Mock(return_value=[rate])
+    monkeypatch.setattr(checkout.biteship,'get_rates',rates)
+    def buy(skus='SM', **kwargs):
+        items = [{'productId':ref.id,'quantity':1,'sku':s} for s in skus]
+        return checkout.run_checkout('u',items,shipping,rate,'A',**kwargs)
+    return ref, buy, rates
+
+
+def stock(ref):
+    return [(v['stock'],v['reserved']) for v in ref.get().get('variants')]
+
+
+def test_weight_and_total(shop):
+    ref,buy,rates=shop
+    code=uuid.uuid4().hex.upper()
+    db.collection('vouchers').document(code).set({'isActive':True,'discountType':'percentage',
+        'discountValue':10,'expiresAt':4102444800000})
+    result=buy(voucher_code=code)
+    assert result['total']==195000
+    rates.assert_called_once_with('A',[{'name':'Baju','value':100000,'weight':600,'quantity':1}]*2)
+    assert sum(i['price']*i['quantity'] for i in checkout.snap_items(result))==195000
+
+
+def test_duplicate(shop):
+    ref,buy,_=shop
+    with pytest.raises(InsufficientStockError):
+        buy('SS')
+    assert stock(ref)==[(1,0),(1,0)]
+
+
+@pytest.mark.parametrize('status',['settlement','expire'])
+def test_terminal(shop,status):
+    ref,buy,_=shop
+    result=buy()
+    assert stock(ref)==[(1,1),(1,1)]
+    oid=result['order_id']
+    for _ in range(2):
+        ledger.apply_webhook(oid,oid,status,215000)
+    assert stock(ref)==[(0 if status=='settlement' else 1,0)]*2
+    assert ref.get().to_dict().get('soldCount',0)==(2 if status=='settlement' else 0)
+
+
+@pytest.mark.parametrize("iteration", range(3))
+def test_race(shop,iteration):
+    ref,buy,_=shop
+    def attempt(_):
+        try:
+            buy('S')
+            return True
+        except InsufficientStockError:
+            return False
+    with ThreadPoolExecutor(2) as pool:
+        assert sum(pool.map(attempt,range(2)))==1
+    assert stock(ref)==[(1,1),(1,0)]
+
+
+@pytest.mark.parametrize('qty',[0, -1, True, 1.5, '1'])
+def test_invalid_qty(qty):
+    with pytest.raises(checkout.CheckoutError):
+        checkout.normalize([{'productId':'p', 'sku':'s', 'quantity':qty}])
+
+
+def test_quote_guards(shop):
+    ref,buy,rates=shop
+    items=[{'productId':ref.id, 'sku':'S', 'quantity':1}]
+    for district,price in [('B',15000),('A',1)]:
+        with pytest.raises(checkout.CheckoutError):
+            checkout.run_checkout('u',items,shipping,{**rate,'price':price},district)
+    ref.update({'isActive':False})
+    with pytest.raises(checkout.CheckoutError):
+        buy()
+    assert stock(ref)==[(1,0),(1,0)]
+
+
+def test_repeat_request(shop):
+    ref,buy,rates=shop
+    key=uuid.uuid4().hex
+    order=buy(request_id=key)
+    with pytest.raises(checkout.CheckoutError):
+        buy(request_id=key)
+    db.collection('orders').document(order['order_id']).update({'payment.snap_token':'abc'})
+    assert buy(request_id=key)['snap_token']=='abc'
+    with pytest.raises(checkout.CheckoutError):
+        buy('S',request_id=key)
+    assert rates.call_count==1
+
+
+def test_expiry_and_late_payment(shop):
+    ref,buy,_=shop
+    oid=buy()['order_id']
+    ledger.expire_order(oid)
+    assert stock(ref)==[(1,1),(1,1)]
+    db.collection('orders').document(oid).update({'reservation_expires_at':1})
+    ledger.expire_order(oid)
+    ledger.expire_order(oid)
+    ledger.apply_webhook(oid,oid,'settlement','215000.00')
+    assert db.collection('payment_reconciliation').document(oid).get().exists
+    assert stock(ref)==[(1,0),(1,0)]
+
+
+def test_amount_and_stats(shop):
+    ref,buy,_=shop
+    oid=buy()['order_id']
+    order=db.collection('orders').document(oid)
+    with pytest.raises(ledger.PaymentMismatch):
+        ledger.apply_webhook(oid,oid,'settlement',1)
+    assert stock(ref)==[(1,1),(1,1)]
+    ledger.apply_webhook(oid,oid,'pending',215000)
+    ledger.apply_webhook(oid,oid,'settlement',215000)
+    data=order.get().to_dict()
+    stats=db.collection('daily_stats').document(data['createdAt'].date().isoformat())
+    before=stats.get().to_dict() or {}
+    for _ in range(2):
+        apply_paid_order_stats(oid)
+    assert stats.get().get('gmv')==before.get('gmv',0)+215000
+    assert stats.get().get('orders_count')==before.get('orders_count',0)+1
+
+
+def test_handlers(shop, monkeypatch):
+    import main
+    from types import SimpleNamespace
+    monkeypatch.setenv('FUNCTIONS_EMULATOR','true')
+    ref,_,rates=shop
+    payload={'items':[{'productId':ref.id,'sku':s,'quantity':1} for s in 'SM'],
+             'requestId':uuid.uuid4().hex,'destination_district_id':'A',
+             'shipping':shipping,'courier':rate}
+    req=SimpleNamespace(auth=SimpleNamespace(uid='customer'),data=payload)
+    assert unwrap(main.calculate_shipping)(req)['couriers']==[rate]
+    order=unwrap(main.checkout_payment)(req)
+    assert unwrap(main.checkout_payment)(req)==order
+    oid=order['orderId']
+    assert order['snap_token']=='MOCK-SNAP-'+oid
+    assert all(sum(i['weight']*i['quantity'] for i in c.args[1])==1200 for c in rates.call_args_list)
+    body={'order_id':oid,'transaction_id':uuid.uuid4().hex,'gross_amount':'215000.00',
+          'transaction_status':'capture','fraud_status':'challenge'}
+    event=Mock()
+    event.get_json.return_value=body
+    webhook=unwrap(main.midtrans_webhook)
+    assert webhook(event).status_code==409
+    assert stock(ref)==[(1,1)]*2
+    body['fraud_status']='accept'
+    with monkeypatch.context() as m:
+        m.setattr(main,'apply_webhook',Mock(side_effect=RuntimeError('offline')))
+        assert webhook(event).status_code==503
+    assert webhook(event).status_code==200
+    assert webhook(event).status_code==200
+    assert stock(ref)==[(0,0)]*2
+    monkeypatch.delenv('FUNCTIONS_EMULATOR')
+    assert webhook(event).status_code==503
+
+
+def test_scheduler(shop):
+    import main
+    ref,buy,_=shop
+    oid=buy()['order_id']
+    db.collection('orders').document(oid).update({'reservation_expires_at':1})
+    unwrap(main.release_expired_reservations)(None)
+    assert stock(ref)==[(1,0)]*2
+
+
+def test_timeout(shop,monkeypatch):
+    import main
+    from types import SimpleNamespace
+    monkeypatch.setenv('FUNCTIONS_EMULATOR','true')
+    ref,_,_=shop
+    payload={'items':[{'productId':ref.id,'sku':'M','quantity':1}],
+             'requestId':uuid.uuid4().hex,'destination_district_id':'A',
+             'shipping':shipping,'courier':rate}
+    req=SimpleNamespace(auth=SimpleNamespace(uid='customer'),data=payload)
+    create=Mock(side_effect=TimeoutError())
+    monkeypatch.setattr(main.midtrans,'create_snap_transaction',create)
+    for _ in range(2):
+        with pytest.raises(main.https_fn.HttpsError):
+            unwrap(main.checkout_payment)(req)
+    create.assert_called_once()
+    oid=create.call_args.kwargs['order_id']
+    assert db.collection('payment_reconciliation').document(oid).get().exists
+    assert stock(ref)==[(1,0),(1,1)]
+
+
+@pytest.mark.parametrize("iteration", range(3))
+def test_payment_expiry_race(shop,iteration):
+    ref,buy,_=shop
+    oid=buy()['order_id']
+    order=db.collection('orders').document(oid)
+    order.update({'reservation_expires_at':1})
+    with ThreadPoolExecutor(2) as pool:
+        release=pool.submit(ledger.expire_order,oid)
+        payment=pool.submit(ledger.apply_webhook,oid,oid,'settlement',215000)
+        release.result()
+        payment.result()
+    if order.get().get('payment.status')=='paid':
+        assert stock(ref)==[(0,0)]*2
+    else:
+        assert order.get().get('payment.status')=='expired'
+        assert stock(ref)==[(1,0)]*2
+        assert db.collection('payment_reconciliation').document(oid).get().exists
+
+
+def test_changed_total(shop):
+    ref,buy,_=shop
+    with pytest.raises(checkout.CheckoutError,match='Total berubah'):
+        buy(expected_total=210000)
+    assert stock(ref)==[(1,0)]*2
+
+
+def test_biteship_contract(shop,monkeypatch):
+    ref,buy,_=shop
+    from adapters import biteship
+    # Exercise the real serializer while blocking transport.
+    items=checkout.shipment_items([{'productId':ref.id,'sku':'S','quantity':2}])
+    post=Mock()
+    post.return_value.json.return_value={'pricing':[rate]}
+    monkeypatch.setattr(biteship.requests,'post',post)
+    monkeypatch.setattr(biteship,'IS_MOCK',False)
+    assert original_rates('AREA',items)==[rate]
+    payload=post.call_args.kwargs['json']
+    assert payload['origin_area_id'] and payload['destination_area_id']=='AREA'
+    assert payload['items']==[{'name':'Baju','value':100000,'weight':600,'quantity':2}]

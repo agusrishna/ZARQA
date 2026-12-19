@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Script from 'next/script';
 import { TopSearchBar } from '@/components/customer/TopSearchBar';
+import { CartProvider } from '@/lib/data/cart';
 import { BottomNav } from '@/components/customer/BottomNav';
 
 const SNAP_JS_SRC =
@@ -18,9 +19,11 @@ export default function CustomerLayout({ children }: { children: ReactNode }) {
           strategy="afterInteractive"
         />
       )}
-      <TopSearchBar />
-      <main className="flex-1 pb-20">{children}</main>
-      <BottomNav />
+      <CartProvider>
+        <TopSearchBar />
+        <main className="flex-1 pb-20">{children}</main>
+        <BottomNav />
+      </CartProvider>
     </div>
   );
 }

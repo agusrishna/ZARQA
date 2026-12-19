@@ -3,12 +3,11 @@ import { adminAuth } from '@/lib/firebase/admin';
 
 export const config = {
   matcher: ['/seller/:path*'],
-  runtime: 'nodejs',
 };
 
 const STAFF_ROLES = new Set(['owner', 'warehouse_manager']);
 
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const sessionCookie = req.cookies.get('__session')?.value;
 
   if (!sessionCookie) {

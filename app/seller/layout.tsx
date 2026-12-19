@@ -28,9 +28,10 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
         <Link href="/seller/dashboard" className="text-lg font-bold text-neutral-900">
           ZARQA Seller Center
         </Link>
-        <nav className="flex items-center gap-4 text-sm text-neutral-600">
+        <nav className="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
           <Link href="/seller/dashboard">Dashboard</Link>
           <Link href="/seller/orders">Pesanan</Link>
+          <Link href="/seller/returns">Retur</Link>
           <Link href="/seller/products">Produk</Link>
           <Link href="/seller/vouchers">Voucher</Link>
           {isOwner && <Link href="/seller/users">Pengguna</Link>}

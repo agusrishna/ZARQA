@@ -1,0 +1,11 @@
+{
+  "firestore": {
+    "database": "zarqa-staging",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "target": "staging",
+    "rules": "storage.rules"
+  }
+}

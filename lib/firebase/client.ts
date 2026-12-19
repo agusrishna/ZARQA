@@ -16,10 +16,18 @@ const firebaseConfig = {
   measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
 };
 
+if (process.env.NEXT_PUBLIC_ZARQA_ENVIRONMENT === 'staging' &&
+    (firebaseConfig.projectId !== 'zarqa-erp-system' ||
+     process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID !== 'zarqa-staging' ||
+     firebaseConfig.storageBucket !== 'zarqa-erp-system-staging')) {
+  throw new Error('Staging Firebase resources are not configured correctly.');
+}
+
 const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 const auth: Auth = getAuth(app);
-const db: Firestore = getFirestore(app);
+const databaseId = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID;
+const db: Firestore = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
 const storage: FirebaseStorage = getStorage(app);
 const functions: Functions = getFunctions(app, 'us-central1');
 

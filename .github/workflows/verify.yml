@@ -1,0 +1,87 @@
+name: Verify ZARQA
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zarqa-verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-check:
+    name: Build and test on Firebase Emulator
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            functions/requirements.txt
+            functions/requirements-dev.txt
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Install web and Python dependencies
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm install --prefix .rust-local --no-save --ignore-scripts playwright-core@1.66.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m venv functions/venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & functions/venv/Scripts/python.exe -m pip install -r functions/requirements-dev.txt
+
+      - name: Prepare Rust and WASM tooling
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --target wasm32-unknown-unknown
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default stable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo fetch --locked --manifest-path rust/Cargo.toml
+
+      - name: Verify demo release
+        shell: powershell
+        run: |
+          npm run lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/release-check.ps1
+
+      - name: Save demo measurement reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zarqa-demo-measurements
+          path: |
+            .rust-local/e2e/catalog-load.json
+            .rust-local/e2e/checkout-metrics.json
+            .rust-local/e2e/release-metrics.json
+          if-no-files-found: ignore
+          include-hidden-files: true

@@ -1,7 +1,7 @@
 'use client';
 
 import { Ticket } from 'lucide-react';
-import { useActiveVouchers, calcVoucherDiscount } from '@/lib/data/vouchers';
+import { calcVoucherDiscount } from '@/lib/data/vouchers';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import type { Voucher } from '@/lib/types/voucher';
 import { formatRupiah } from '@/lib/format';
@@ -10,18 +10,18 @@ import { cn } from '@/lib/cn';
 export function VoucherPicker({
   subtotal,
   selected,
+  vouchers,
   onSelect,
   open,
   onOpenChange,
 }: {
   subtotal: number;
   selected: Voucher | null;
+  vouchers: Voucher[];
   onSelect: (voucher: Voucher | null) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { vouchers } = useActiveVouchers();
-
   return (
     <>
       <button

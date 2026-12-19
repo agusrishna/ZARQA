@@ -4,6 +4,7 @@ export interface ProductVariant {
   color: string;
   stock: number;
   reserved: number;
+  weight_grams?: number;
 }
 
 export interface Product {

@@ -1,5 +1,13 @@
 {
   "projects": {
-    "default": "zarqa-erp-system"
+    "default": "zarqa-erp-system",
+    "staging": "zarqa-erp-system"
+  },
+  "targets": {
+    "zarqa-erp-system": {
+      "storage": {
+        "staging": ["zarqa-erp-system-staging"]
+      }
+    }
   }
 }

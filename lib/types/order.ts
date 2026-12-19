@@ -1,3 +1,5 @@
+import type { ReturnSummary } from './returns';
+
 export type PaymentStatus = 'pending' | 'paid' | 'expired' | 'failed' | 'refunded';
 export type ShippingStatus =
   | 'pending'
@@ -51,6 +53,7 @@ export interface Order {
     biteship_order_id?: string;
     waybill_number?: string;
     status: ShippingStatus;
+    provider_status?: string;
     customer_name: string;
     phone: string;
     address: OrderAddress;
@@ -63,6 +66,7 @@ export interface Order {
     paid_at?: number;
   };
   status: OrderStatus;
+  return_request?: ReturnSummary;
   reservation_expires_at?: number;
   createdAt: number;
   updatedAt: number;

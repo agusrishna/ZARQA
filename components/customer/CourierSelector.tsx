@@ -10,6 +10,7 @@ export function CourierSelector({
   onSelect,
   onCheck,
   canCheck,
+  disabled,
 }: {
   couriers: CourierOption[];
   loading: boolean;
@@ -17,6 +18,7 @@ export function CourierSelector({
   onSelect: (c: CourierOption) => void;
   onCheck: () => void;
   canCheck: boolean;
+  disabled?: boolean;
 }) {
   if (couriers.length === 0) {
     return (
@@ -47,6 +49,7 @@ export function CourierSelector({
               name="courier"
               className="mr-2"
               checked={selected?.courier_code === c.courier_code && selected?.courier_service_code === c.courier_service_code}
+              disabled={disabled}
               onChange={() => onSelect(c)}
             />
             {c.courier_name} · {c.courier_service_name} ({c.duration})

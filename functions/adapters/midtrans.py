@@ -51,3 +51,10 @@ def verify_signature(order_id: str, status_code: str, gross_amount: str, signatu
     # differing byte, leaking how much of the expected signature matched via
     # response timing. hmac.compare_digest is timing-safe.
     return hmac.compare_digest(expected, signature_key)
+
+
+def transaction_status(transaction_id: str) -> dict:
+    host = 'api.midtrans.com' if MIDTRANS_IS_PRODUCTION else 'api.sandbox.midtrans.com'
+    resp = requests.get(f'https://{host}/v2/{transaction_id}/status', headers=_auth_header(), timeout=10)
+    resp.raise_for_status()
+    return resp.json()
