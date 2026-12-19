@@ -4,6 +4,7 @@ credentials exist. Real-call shapes match https://biteship.com/en/docs/api.
 """
 import os
 import re
+import time
 from urllib.parse import urlsplit
 
 import requests
@@ -49,6 +50,74 @@ def get_rates(destination_district_id: str, items: list[dict]) -> list[dict]:
     )
     resp.raise_for_status()
     return resp.json().get('pricing', [])
+
+
+# Fictional areas for emulator and demo runs. Their LOCAL- IDs only work with
+# simulated rates and are refused once a real Biteship key is configured.
+MOCK_AREAS = [
+    {'id': 'LOCAL-01234-taman', 'name': 'Taman, Kota Contoh, Provinsi Contoh. 01234',
+     'province': 'Provinsi Contoh', 'city': 'Kota Contoh', 'district': 'Taman', 'postal_code': '01234'},
+    {'id': 'LOCAL-56789-kebun', 'name': 'Kebun, Kota Contoh, Provinsi Contoh. 56789',
+     'province': 'Provinsi Contoh', 'city': 'Kota Contoh', 'district': 'Kebun', 'postal_code': '56789'},
+    {'id': 'LOCAL-11111-pantai', 'name': 'Pantai, Kabupaten Contoh, Provinsi Contoh. 11111',
+     'province': 'Provinsi Contoh', 'city': 'Kabupaten Contoh', 'district': 'Pantai', 'postal_code': '11111'},
+]
+AREA_QUERY = re.compile(r"^[\w .,'()/-]{3,60}$")
+MAX_AREAS = 10
+# Live Maps calls count against the monthly quota, so repeat searches for the
+# same text are served from memory within one instance.
+_AREA_CACHE: dict[str, tuple[float, list[dict]]] = {}
+AREA_CACHE_TTL_SECONDS = 6 * 3600
+AREA_CACHE_SIZE = 256
+
+
+def normalize_area_query(query) -> str:
+    text = ' '.join(str(query or '').split())
+    if not AREA_QUERY.fullmatch(text) or (text.replace(' ', '').isdigit() and len(text) < 5):
+        raise BiteshipError('Ketik minimal 3 huruf nama kecamatan atau kota, atau 5 angka kode pos.')
+    return text
+
+
+def _area(raw: dict) -> dict | None:
+    area_id = raw.get('id')
+    if not isinstance(area_id, str) or not area_id:
+        return None
+    postal = raw.get('postal_code')
+    return {
+        'id': area_id,
+        'name': str(raw.get('name') or ''),
+        'province': str(raw.get('administrative_division_level_1_name') or ''),
+        'city': str(raw.get('administrative_division_level_2_name') or ''),
+        'district': str(raw.get('administrative_division_level_3_name') or ''),
+        'postal_code': '' if postal is None else str(postal),
+    }
+
+
+def search_areas(query, now: float | None = None) -> list[dict]:
+    text = normalize_area_query(query)
+    key = text.casefold()
+    if IS_MOCK:
+        terms = key.split()
+        return [area for area in MOCK_AREAS
+                if all(term in f"{area['name']} {area['postal_code']}".casefold() for term in terms)][:MAX_AREAS]
+
+    now = time.time() if now is None else now
+    cached = _AREA_CACHE.get(key)
+    if cached and now - cached[0] < AREA_CACHE_TTL_SECONDS:
+        return cached[1]
+    resp = requests.get(
+        f'{BASE_URL}/maps/areas',
+        headers=_headers(),
+        params={'countries': 'ID', 'input': text, 'type': 'single'},
+        timeout=8,
+        allow_redirects=False,
+    )
+    resp.raise_for_status()
+    areas = [area for area in map(_area, resp.json().get('areas') or []) if area][:MAX_AREAS]
+    if len(_AREA_CACHE) >= AREA_CACHE_SIZE:
+        _AREA_CACHE.pop(next(iter(_AREA_CACHE)))
+    _AREA_CACHE[key] = (now, areas)
+    return areas
 
 
 def _required_text(value, label):
