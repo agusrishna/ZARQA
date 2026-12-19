@@ -1,0 +1,96 @@
+# ZARQA: pemetaan pengalaman Shopee dan Seller Centre
+
+Tanggal: 18 Desember 2026. Platform: web pembeli dan web Seller Center. Cakupan: **satu toko ZARQA**, bukan marketplace banyak penjual. Tujuan: meniru kelengkapan pekerjaan dan kemudahan alur, dengan merek, konten, warna, data, serta aturan bisnis ZARQA sendiri.
+
+Metode: `replica-recon` dari [replica-skill](https://github.com/Jakeschincariol/replica-skill) commit `77c9436fb3d18c3d58169efb8caf4fe906b0dc51`. Pemetaan ini memakai dokumentasi publik dan kode ZARQA. Belum ada observasi akun Seller Centre asli; rincian keadaan layar yang belum terlihat diberi label **perlu observasi**, bukan dianggap terverifikasi.
+
+## Sumber
+
+| ID | Sumber | Bukti yang dipakai |
+| --- | --- | --- |
+| P1 | [Shopee Seller Centre di Google Play](https://play.google.com/store/apps/details?hl=id&id=com.shopee.shopeeseller) | Produk, pesanan, chat, performa, promosi sebagai lima kelompok utama |
+| P2 | [Panduan Bisnis Saya](https://cdngarenanow-a.akamaihd.net/shopee/seller/seller_cms/a91c27acb4b801fcc1130bee39d246e2/Bisnis%20Saya.pdf) | Dashboard, menu operasi, metrik toko |
+| P3 | [Panduan Pengelolaan Pembeli](https://cdngarenanow-a.akamaihd.net/shopee/seller/seller_cms/1dde128a7417b753403c687aced708b6/Fitur%20Pengelolaan%20Pembeli.pdf) | Rincian pembeli dan grup broadcast |
+| P4 | [Panduan Mass Upload](https://cdngarenanow-a.akamaihd.net/shopee/seller/seller_cms/002b8e90aa8f1d3332813c2be7212744/Fitur%20Mass%20Upload.pdf) | Impor katalog massal |
+| P5 | [Panduan promosi toko](https://cdngarenanow-a.akamaihd.net/shopee/seller/seller_cms/15504c403610cf5ae2adaec0ea0bc82e/Berjualan%20di%20Shopee.pdf) | Voucher, promo toko, paket diskon, produk pilihan, iklan; beberapa layar berasal dari panduan lama dan perlu verifikasi ulang |
+| P6 | [Grandplan ZARQA](../docs/GRANDPLAN.md) dan rute dalam `app/` | Alur pembeli, pilihan teknologi, implementasi yang sudah tersedia |
+
+## Putaran utama
+
+Pembeli menemukan produk → memilih varian → membayar → memantau kiriman → meminta bantuan/retur atau memberi ulasan. Seller menerima order → memvalidasi pembayaran → menyiapkan dan mengirim → menangani masalah → mengukur hasil → memperbarui katalog dan promosi.
+
+## Inventaris layar
+
+Kolom “status ZARQA” adalah pembacaan kode hingga commit `fd62665` di `main`; PR #15 untuk tindak lanjut kiriman masih terbuka saat pembaruan.
+
+| ID | Layar / tujuan | Status ZARQA | Keadaan yang harus diuji |
+| --- | --- | --- | --- |
+| B01 | Beranda dan navigasi kampanye | Ada sebagian | kosong, banner kedaluwarsa, mobile |
+| B02 | Kategori dan filter | Ada sebagian | tanpa hasil, stok habis, URL kembali |
+| B03 | Cari dan urutkan | Ada sebagian | salah ketik, tanpa hasil, halaman lanjut |
+| B04 | Detail produk, media, varian | Ada sebagian | varian habis, media gagal, panduan ukuran kosong |
+| B05 | Keranjang | Ada | stok/harga berubah, item tidak aktif |
+| B06 | Checkout, alamat, ongkir, voucher | Ada sebagian | tarif habis, voucher gagal, retry |
+| B07 | Pembayaran dan pemulihan | Ada sebagian | timeout, tab tertutup, callback hilang |
+| B08 | Daftar dan detail pesanan | Ada sebagian | belum bayar, dikirim, batal, retur |
+| B09 | Retur dan ulasan | Ada sebagian | batas waktu, bukti gagal, satu ulasan per item |
+| B10 | Profil, alamat, wishlist, voucher | Ada sebagian | belum login, alamat tidak valid, voucher habis |
+| B11 | Chat dan pusat bantuan pembeli | Belum ada | percakapan kosong, balasan lambat, eskalasi |
+| B12 | Notifikasi | Belum ada | belum dibaca, izin ditolak, duplikat |
+| S01 | Dashboard tugas dan metrik toko | Ada sebagian | hari tanpa transaksi, data terlambat, akses staf |
+| S02 | Antrean dan filter pesanan | Ada sebagian | SLA lewat, banyak order, filter tersimpan |
+| S03 | Detail pesanan dan tindakan | Ada sebagian | pembayaran ambigu, pickup gagal, role terbatas |
+| S04 | Pengiriman massal dan cetak label | Ada sebagian | hasil per order, cetak ulang, retry |
+| S05 | Pembatalan, retur, refund | Ada sebagian | barang kembali, refund menunggu, bukti |
+| S06 | Katalog produk dan editor SKU | Ada sebagian | SKU duplikat, gambar gagal, varian habis |
+| S07 | Impor/ekspor katalog massal | Belum ada | pratinjau, baris gagal, ulang aman |
+| S08 | Voucher dan promosi toko | Ada sebagian | kuota, batas waktu, margin negatif |
+| S09 | Bundel, flash sale, kampanye | Belum ada | tabrakan promo, stok terpesan |
+| S10 | Iklan dan atribusi internal | Belum ada | batas anggaran, data terlambat |
+| S11 | Chat, rincian pembeli, broadcast | Belum ada | izin, opt out, spam, pesan gagal |
+| S12 | Keuangan, pendapatan, refund, biaya | Ada sebagian | rekonsiliasi, selisih settlement |
+| S13 | Analitik penjualan dan konversi | Ada sebagian | zona waktu, data kosong, privasi |
+| S14 | Pengaturan toko, gudang, kurir, staf | Ada sebagian | role salah, lokasi nonaktif, audit |
+
+Rute Shopee asli dan seluruh keadaan layar belum diverifikasi lewat akun. ID di atas adalah layar **ZARQA yang direncanakan**, bukan klaim rute atau tata letak Shopee identik.
+
+## Alur prioritas
+
+| ID | Alur | Layar | Kegagalan penting |
+| --- | --- | --- | --- |
+| F01 | Temukan produk lalu beli sekarang | B01 → B03/B02 → B04 → B06 → B07 → B08 | varian habis, total berubah |
+| F02 | Pilih beberapa item lalu checkout | B04 → B05 → B06 → B07 → B08 | satu item berubah, voucher tidak cocok |
+| F03 | Seller penuhi order | S01 → S02 → S03 → S04 → B08 | webhook terlambat, pickup ganda |
+| F04 | Seller buat produk dengan varian | S06 → B04 | SKU duplikat, foto gagal |
+| F05 | Seller impor katalog | S07 → S06 | baris gagal tidak menggandakan baris sukses |
+| F06 | Seller buat promosi | S08/S09 → B01/B06 | potongan bertumpuk, kuota habis |
+| F07 | Pembeli bertanya, seller menjawab | B11 ↔ S11 | pemberitahuan hilang, data pribadi |
+| F08 | Pembeli mengajukan retur | B08/B09 → S05 → S12 | barang belum diterima, refund ganda |
+| F09 | Owner cocokkan pembayaran | S01 → S12 → S03 | provider tidak tersedia, status berbeda |
+| F10 | Owner mengukur bisnis | S13 → S06/S08 | atribusi keliru, data tertunda |
+
+Jumlah klik alur Shopee belum dihitung karena belum ada observasi akun; ukur dalam sesi observasi yang sah sebelum menetapkan target interaksi ZARQA.
+
+## Komponen berulang
+
+Navigasi pembeli; navigasi seller berbasis role; pencarian dan filter; kartu produk; pemilih varian; tabel dengan pagination; badge status; timeline pesanan; rincian biaya; editor media; form promo; pilihan tanggal; dialog konfirmasi; toast; keadaan kosong/loading/error; daftar chat; grafik. Setiap komponen perlu keadaan keyboard, layar kecil, data terlambat, dan izin ditolak. Gaya visual mengikuti palet ZARQA di grandplan.
+
+## Model data yang disimpulkan
+
+| Entitas | Relasi dan bukti | Keyakinan |
+| --- | --- | --- |
+| Product, Variant, Media, Inventory | produk–varian–stok dari P1/P4 dan kode ZARQA | tinggi |
+| Cart, CheckoutIntent, PriceQuote | F01/F02 dan kode ZARQA | tinggi |
+| Order, Payment, Shipment, Return, Refund | P1/P2 dan kode ZARQA | tinggi untuk order/shipment/return; sedang untuk refund otomatis |
+| Voucher, Campaign, Bundle | P5 dan kode voucher ZARQA | sedang |
+| Customer, Conversation, Message, Consent | P1/P3; detail izin dan retensi perlu rancangan ZARQA | sedang |
+| Event, DailyMetric, Attribution | P1/P2; definisi konversi perlu disepakati | sedang |
+| StaffRole, Warehouse, AuditEvent | kode ZARQA dan kebutuhan operasional | tinggi |
+
+## Batas replika
+
+ZARQA membangun kemampuan bisnis yang setara untuk **satu toko**. Jaringan pembeli/penjual Shopee, rekening atau dompet Shopee, kredit iklan Shopee, program promosi eksklusif, konten/ulasan pengguna Shopee, algoritme privat, aset merek, dan API privat tidak dapat dipindahkan. Padanan ZARQA seperti promosi internal, analitik, chat dan pembayaran lewat penyedia sah dirancang terpisah.
+
+## Ukuran dan langkah berikutnya
+
+26 kelompok layar, 10 alur, sekitar 20 entitas: **XL**, dikerjakan per irisan vertikal. Tahap berikutnya adalah kontrak arsitektur dan backlog di [architecture.md](architecture.md), lalu pengujian parity dari [features.csv](features.csv). Saat ini observasi langsung Seller Centre dan pengukuran klik belum dilakukan.
