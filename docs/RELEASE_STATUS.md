@@ -21,7 +21,7 @@ Dokumen ini mendampingi [grandplan](GRANDPLAN.md). Status di sini membedakan imp
 - Workflow `deploy-staging.yml` hanya menerbitkan indeks ke database Firestore staging. Ia tidak menerbitkan rules, Storage, Functions, RTDB, Auth, atau App Hosting.
 - Service account staging memiliki `roles/datastore.indexAdmin` dengan kondisi IAM yang menunjuk hanya ke `projects/zarqa-erp-system/databases/zarqa-staging`.
 - Auto-review menolak pembuatan role IAM yang dapat menerbitkan Firebase Rules untuk seluruh project bersama. Service account staging belum diberi izin itu. Riset IAM Conditions belum menemukan dukungan pembatasan `resource.name` untuk Firebase Rules releases, sehingga deploy rules via CI tetap tertahan.
-- Database dan bucket staging baru dibuat pada 19 Desember 2026 dan diverifikasi lagi setelah pembuatan. Jangan ganti nama, aturan, atau isi resource aplikasi lain. CI memeriksa database dan bucket sudah ada di `asia-southeast2` sebelum deploy sehingga Firebase CLI tidak membuat database di lokasi default secara otomatis.
+- Database dan bucket staging baru dibuat pada 19 Desember 2026 dan diverifikasi lagi setelah pembuatan. Jangan ganti nama, aturan, atau isi resource aplikasi lain. CI memeriksa database Firestore sudah ada di `asia-southeast2` sebelum deploy sehingga Firebase CLI tidak membuat database di lokasi default secara otomatis.
 
 ## Gate sebelum deploy transaksi dan web
 

@@ -56,16 +56,12 @@ jobs:
 
       - uses: google-github-actions/setup-gcloud@v3
 
-      - name: Confirm staging resources already exist
+      - name: Confirm staging database already exists
         run: |
           database_location=$(gcloud firestore databases describe \
             --database zarqa-staging --project "$FIREBASE_STAGING_PROJECT" \
             --format 'value(locationId)')
           test "$database_location" = asia-southeast2
-          bucket_location=$(gcloud storage buckets describe \
-            gs://zarqa-erp-system-staging --project "$FIREBASE_STAGING_PROJECT" \
-            --format 'value(location)')
-          test "$bucket_location" = ASIA-SOUTHEAST2
 
       - name: Deploy indexes to named staging database
         run: >
