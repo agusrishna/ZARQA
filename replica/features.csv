@@ -20,7 +20,7 @@ Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exi
 Buyer seller messaging,buyer support,should,yes,no,No conversation data model or UI
 Buyer notifications,buyer support,should,yes,no,No notification center
 Seller task dashboard,seller dashboard,must,yes,partial,GMV and order count exist; task queue incomplete
-Seller order queue and filters,seller orders,must,yes,partial,Order list exists; SLA and saved filters incomplete
+Seller order queue and filters,seller orders,must,yes,partial,Bounded live pages now filter payment or shipping status in Firestore; combined filters SLA and saved views remain open
 Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and labels exist; live provider unverified
 Bulk shipment and label print,seller logistics,must,yes,partial,Local bulk preview and PDF path exist
 Shipment exception handling,seller logistics,must,yes,partial,Open PR 15 proposes returned shipment actions

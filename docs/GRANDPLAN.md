@@ -22,6 +22,8 @@ Keputusan pemilik: ZARQA tetap **satu toko fashion**, dengan web pembeli dan Sel
 
 Urutan pelaksanaan: (A) tutup integritas transaksi, pemenuhan, pelacakan dan retur; (B) percepat pekerjaan seller harian; (C) katalog serta promosi; (D) chat, notifikasi, dan layanan pembeli; (E) keuangan dan analitik; (F) penyempurnaan pengalaman pembeli. Setiap gelombang harus punya bukti alur desktop/mobile, izin, keadaan gagal, pagination/biaya baca, tes emulator, dan CI sebelum deploy staging. Resource Firebase tetap khusus ZARQA dalam project bersama `zarqa-erp-system`, tanpa mengubah aplikasi lain. Rust hanya diaktifkan untuk modul kritis jika pengukuran membenarkan perubahan.
 
+Antrean pesanan seller kini menyediakan filter status pembayaran atau pengiriman langsung dalam query Firestore, dengan maksimal 26 dokumen per halaman termasuk penanda halaman berikutnya. Filter memakai indeks `payment.status + createdAt` dan `shipping.status + createdAt` yang sudah ada; pergantian filter mengulang halaman pertama dan menghapus pilihan massal. Filter gabungan, penanda SLA, dan tampilan tersimpan masih terbuka.
+
 ## Pembaruan Phase 3 • pengalaman belanja
 
 **Identitas ZARQA.** Shopee menjadi referensi alur belanja. Gunakan hijau zamrud gelap (#0B3129), putih gading (#F8F6F0), dan emas lembut (#CBB17B). Pakai serif untuk nama merek dan judul, sans serif untuk kontrol serta rincian harga. Pertahankan kontras teks pada tombol, navigasi dan status stok.
