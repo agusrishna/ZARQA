@@ -90,3 +90,5 @@ It does not deploy Functions or the web app. Those deployments need their own
 isolated function names, data clients, triggers, and provider configuration
 before staging can handle transactions. See the
 [staging setup](docs/GRANDPLAN.md#produk-serupa-dan-deploy-backend-staging).
+Lihat juga [runbook staging](docs/STAGING_RUNBOOK.md) dan
+[status gate rilis](docs/RELEASE_STATUS.md) sebelum menjalankan CI deploy.
