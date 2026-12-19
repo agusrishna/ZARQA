@@ -1,5 +1,6 @@
 """Only run against a disposable local demo project. No external provider calls."""
 import os
+import time
 from inspect import unwrap
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -184,6 +185,35 @@ def test_scheduler(shop):
     db.collection('orders').document(oid).update({'reservation_expires_at':1})
     unwrap(main.release_expired_reservations)(None)
     assert stock(ref)==[(1,0)]*2
+
+
+def test_scheduler_asks_provider_before_release(shop,monkeypatch):
+    import main
+    from services import payment_recovery
+    ref,buy,_=shop
+    paid,pending=(buy(s)['order_id'] for s in 'SM')
+    for oid in (paid,pending):
+        db.collection('orders').document(oid).update({'reservation_expires_at':1})
+    answers={paid:{'order_id':paid,'transaction_id':'trx-'+paid,'transaction_status':'settlement',
+                   'gross_amount':'115000.00'},
+             pending:{'order_id':pending,'transaction_id':'trx-'+pending,'transaction_status':'pending',
+                      'gross_amount':'115000.00'}}
+    monkeypatch.setattr(payment_recovery.midtrans,'IS_MOCK',False)
+    monkeypatch.setattr(payment_recovery.midtrans,'order_payment_status',lambda oid:answers.get(oid))
+    unwrap(main.release_expired_reservations)(None)
+    # The missed payment is applied, and the open payment keeps its stock.
+    assert db.collection('orders').document(paid).get().get('payment.status')=='paid'
+    held=db.collection('orders').document(pending).get()
+    assert held.get('payment.status')=='pending'
+    assert held.get('reservation_expires_at')>time.time()
+    assert db.collection('payment_reconciliation').document(pending).get().get('reason')=='payment_pending'
+    assert stock(ref)==[(0,0),(1,1)]
+
+    answers[pending]=None
+    db.collection('orders').document(pending).update({'reservation_expires_at':1})
+    unwrap(main.release_expired_reservations)(None)
+    assert db.collection('orders').document(pending).get().get('payment.status')=='expired'
+    assert stock(ref)==[(0,0),(1,0)]
 
 
 def test_timeout(shop,monkeypatch):

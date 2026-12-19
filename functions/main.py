@@ -25,7 +25,8 @@ from services.bulk_labels import check_labels, provider_label_id, start_labels
 from services.shipment_sync import (
     ConcurrentShipmentUpdate, reconcile_shipment, recover_due_shipments, sync_shipping_notice,
 )
-from services.webhook_ledger import apply_webhook, expire_order, PaymentMismatch
+from services.webhook_ledger import apply_webhook, PaymentMismatch
+from services.payment_recovery import settle_expired_order
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
 
@@ -156,6 +157,7 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
                     'last_name': name_parts[1] if len(name_parts) > 1 else '',
                     'phone': result['phone'],
                 },
+                reservation_expires_at=result.get('reservation_expires_at'),
             )
 
         with timing.measure('payment_token_write'):
@@ -661,13 +663,23 @@ def recover_shipping_status(event: scheduler_fn.ScheduledEvent) -> None:
     logging.info('Scheduled shipping recovery %s', recover_due_shipments(demo=demo))
 
 
-@scheduler_fn.on_schedule(schedule='every 15 minutes')
+EXPIRED_ORDERS_PER_RUN = 50
+
+
+@scheduler_fn.on_schedule(schedule='every 15 minutes', timeout_sec=540)
 def release_expired_reservations(event: scheduler_fn.ScheduledEvent) -> None:
     expired = (db.collection('orders')
                .where(filter=FieldFilter('payment.status', '==', 'pending'))
-               .where(filter=FieldFilter('reservation_expires_at', '<', time.time())))
+               .where(filter=FieldFilter('reservation_expires_at', '<', time.time()))
+               .order_by('reservation_expires_at')
+               .limit(EXPIRED_ORDERS_PER_RUN))
+    outcomes = {}
     for order in expired.stream():
         try:
-            expire_order(order.id)
+            outcome = settle_expired_order(order.id)
         except Exception:
             logging.exception('Reservation release failed for %s', order.id)
+            outcome = 'error'
+        outcomes[outcome] = outcomes.get(outcome, 0) + 1
+    if outcomes:
+        logging.info('Expired reservations %s', outcomes)
