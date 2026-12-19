@@ -41,6 +41,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             functions/requirements.txt
+            functions/requirements-dev.txt
 
       - name: Check staging functions targets
         env:
@@ -55,17 +56,12 @@ jobs:
         run: |
           npm ci
           python -m venv functions/venv
-          functions/venv/bin/pip install -r functions/requirements.txt
+          functions/venv/bin/pip install -r functions/requirements-dev.txt
 
-      - name: Verify staging isolation before deployment
-        run: |
-          GCLOUD_PROJECT="$FIREBASE_STAGING_PROJECT" \
-          FIREBASE_CONFIG="{\"projectId\":\"$FIREBASE_STAGING_PROJECT\"}" \
-          FIRESTORE_EMULATOR_HOST="127.0.0.1:8080" \
-          METADATA_SERVER_DETECTION="none" \
-          ZARQA_APP_ENVIRONMENT="staging" \
-          ZARQA_FIRESTORE_DATABASE="zarqa-staging" \
-          functions/venv/bin/python -c "import sys; sys.path.insert(0, 'functions'); import main; assert main.is_staging and main.database_id == 'zarqa-staging' and not hasattr(main, 'set_user_role')"
+      # Discovery runs main.py with the staging env, so this proves every trigger
+      # binds zarqa-staging and every function runs as the dedicated identity.
+      - name: Verify staging discovery before deployment
+        run: functions/venv/bin/python -m pytest -q functions/tests/test_firestore_target.py
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3
@@ -83,15 +79,19 @@ jobs:
             --format 'value(locationId)')
           test "$database_location" = asia-southeast2
 
-      - name: Write ephemeral staging runtime env
+      - name: Confirm dedicated staging runtime identity exists
         run: |
-          cat > "functions/.env.${FIREBASE_STAGING_PROJECT}" <<'EOF'
-          ZARQA_APP_ENVIRONMENT=staging
-          ZARQA_FIRESTORE_DATABASE=zarqa-staging
-          MIDTRANS_IS_PRODUCTION=false
-          BITESHIP_AUTO_RECONCILE=false
-          EOF
+          gcloud iam service-accounts describe \
+            zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com \
+            --project "$FIREBASE_STAGING_PROJECT" --format 'value(email)'
 
+      # Firebase CLI loads functions/.env.<alias>; only the `staging` alias reads
+      # this file, so production deploys of the same project never pick it up.
+      - name: Write ephemeral staging runtime env
+        run: node scripts/staging-preflight.cjs --ci --write-functions-env
+
+      # The process env keeps discovery on staging even if the dotenv file were
+      # skipped; the postcheck below still verifies the deployed runtime env.
       - name: Deploy isolated staging Functions codebase
         env:
           ZARQA_APP_ENVIRONMENT: staging
@@ -100,19 +100,15 @@ jobs:
           ./node_modules/.bin/firebase deploy
           --non-interactive
           --config firebase.staging-functions.json
-          --project "$FIREBASE_STAGING_PROJECT"
+          --project staging
           --only functions:zarqa-staging
 
-      - name: Confirm isolated staging functions and no role endpoint
+      - name: Confirm deployed staging Functions stay isolated
         run: |
-          functions_list=$(gcloud functions list --gen2 --regions=us-central1 \
-            --project="$FIREBASE_STAGING_PROJECT" --format='value(name)')
-          echo "$functions_list" | grep -qxE '.*/zarqa-staging-healthcheck$'
-          if echo "$functions_list" | grep -qE '/zarqa-staging-set_user_role$'; then
-            echo "ERROR: set_user_role must not be deployed to staging" >&2
-            exit 1
-          fi
+          gcloud functions list --regions=us-central1 \
+            --project="$FIREBASE_STAGING_PROJECT" --format=json > "$RUNNER_TEMP/functions.json"
+          node scripts/staging-preflight.cjs --functions-postcheck "$RUNNER_TEMP/functions.json"
 
       - name: Clean up ephemeral staging runtime env
         if: always()
-        run: rm -f "functions/.env.${FIREBASE_STAGING_PROJECT}"
+        run: rm -f functions/.env.staging

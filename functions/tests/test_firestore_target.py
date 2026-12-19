@@ -96,3 +96,63 @@ def test_firestore_triggers_bind_database_id_and_role_mutation_is_guarded():
 
     assert set(triggers) == {'on_order_paid_aggregate', 'on_review_created'}
     assert role_fn_guarded, 'set_user_role must not be exposed when is_staging is True'
+
+
+DISCOVERY_PROBE = '''
+import json, os
+if os.getenv("ZARQA_TEST_DLL_DIR"):
+    os.add_dll_directory(os.environ["ZARQA_TEST_DLL_DIR"])
+from firebase_functions.private import serving
+endpoints = {}
+for name, fn in serving.get_functions().items():
+    endpoint = fn.__firebase_endpoint__
+    trigger = endpoint.eventTrigger or {}
+    endpoints[name] = {
+        "serviceAccount": endpoint.serviceAccountEmail if isinstance(endpoint.serviceAccountEmail, str) else None,
+        "database": (trigger.get("eventFilters") or {}).get("database"),
+        "event": bool(trigger),
+    }
+print(json.dumps(endpoints))
+'''
+
+STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
+
+
+def discover(project, environment=None, database=None):
+    env = os.environ.copy()
+    for key in ('GOOGLE_APPLICATION_CREDENTIALS', 'ZARQA_APP_ENVIRONMENT', 'ZARQA_FIRESTORE_DATABASE',
+                'MIDTRANS_SERVER_KEY', 'BITESHIP_API_KEY'):
+        env.pop(key, None)
+    env.update({
+        'GCLOUD_PROJECT': project,
+        'FIREBASE_CONFIG': json.dumps({'projectId': project}),
+        'FIRESTORE_EMULATOR_HOST': '127.0.0.1:8080',
+        'METADATA_SERVER_DETECTION': 'none',
+    })
+    if environment:
+        env['ZARQA_APP_ENVIRONMENT'] = environment
+    if database:
+        env['ZARQA_FIRESTORE_DATABASE'] = database
+    result = subprocess.run(
+        [sys.executable, '-c', DISCOVERY_PROBE], cwd=FUNCTIONS_DIR, env=env,
+        text=True, capture_output=True, check=False, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout.strip().splitlines()[-1])
+
+
+def test_staging_discovery_binds_named_database_and_dedicated_runtime_identity():
+    endpoints = discover('zarqa-erp-system', 'staging', 'zarqa-staging')
+    assert endpoints, 'Discovery must find staging Functions'
+    assert 'set_user_role' not in endpoints
+    assert {e['serviceAccount'] for e in endpoints.values()} == {STAGING_RUNTIME_SERVICE_ACCOUNT}
+    events = {name: e['database'] for name, e in endpoints.items() if e['event']}
+    assert events == {'on_order_paid_aggregate': 'zarqa-staging', 'on_review_created': 'zarqa-staging'}
+
+
+def test_default_discovery_keeps_default_database_and_runtime_identity():
+    endpoints = discover('demo-zarqa')
+    assert 'set_user_role' in endpoints
+    assert all(not e['serviceAccount'] for e in endpoints.values())
+    events = {name: e['database'] for name, e in endpoints.items() if e['event']}
+    assert events == {'on_order_paid_aggregate': '(default)', 'on_review_created': '(default)'}
