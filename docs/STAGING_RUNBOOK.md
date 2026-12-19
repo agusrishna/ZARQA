@@ -32,7 +32,9 @@ Workflow Rules pada 19 Desember 2026 berhasil di attempt kedua. Attempt pertama 
 
 ## Gate sebelum staging transaksi
 
-Functions Python saat ini memakai nama yang sama dengan fungsi produksi dan klien Firestore default. Deploy kode tersebut ke project bersama dapat memperbarui fungsi yang dipakai aplikasi lain. Siapkan paket/codebase dan nama fungsi staging khusus, database bernama di semua klien server, trigger yang menunjuk database bernama, serta rahasia provider testing. Uji bahwa checkout, webhook, scheduler, dan role tidak menyentuh database default atau pengguna aplikasi lain. Setelah itu baru tambahkan langkah deploy Functions dan App Hosting ke CI.
+Isolasi kode Functions staging sudah disiapkan di `firebase.staging-functions.json` (`codebase: "zarqa-staging"`, `prefix: "zarqa-staging"`, mengabaikan `.env.local`), `functions/main.py` (trigger Firestore memakai `database=database_id` dan `set_user_role` tidak diekspos saat `is_staging=True`), serta frontend `lib/functions/name.ts` dan `apphosting.staging.yaml` (`NEXT_PUBLIC_FUNCTIONS_PREFIX=zarqa-staging`). Guard `next.config.ts` juga sudah disesuaikan untuk model satu project (`zarqa-erp-system`).
+
+Sebelum deploy ke cloud, siapkan workflow CI khusus Functions staging yang memasok `ZARQA_APP_ENVIRONMENT=staging` dan `ZARQA_FIRESTORE_DATABASE=zarqa-staging` secara terisolasi baik saat discovery maupun runtime (jangan menaruh berkas `.env.zarqa-erp-system` di folder `functions/` karena dapat terbaca oleh codebase lain), siapkan rahasia provider testing dan webhook terpisah, lalu uji bahwa checkout, webhook, dan scheduler tidak menyentuh database default atau pengguna aplikasi lain. Setelah itu baru jalankan rollout App Hosting staging.
 
 RTDB tetap tidak disentuh. Jika fitur baru benar-benar memakainya, buat instance khusus dan rules khusus setelah desain data serta biaya disetujui.
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { httpsCallable } from 'firebase/functions';
+import { functionName } from './name';
 import { submitCheckout } from './checkout-request';
 import { auth, functions } from '@/lib/firebase/client';
 
@@ -31,7 +32,7 @@ export interface CheckoutAddress {
 const calculateShippingFn = httpsCallable<
   { items: CheckoutItemInput[]; destination_district_id: string },
   { couriers: CourierOption[] }
->(functions, 'calculate_shipping');
+>(functions, functionName('calculate_shipping'));
 
 export async function calculateShipping(items: CheckoutItemInput[], destinationDistrictId: string) {
   const res = await calculateShippingFn({ items, destination_district_id: destinationDistrictId });
@@ -49,7 +50,7 @@ const checkoutPaymentFn = httpsCallable<
     voucherCode?: string | null;
   },
   { orderId: string; snap_token: string }
->(functions, 'checkout_payment');
+>(functions, functionName('checkout_payment'));
 
 export async function checkoutPayment(
   items: CheckoutItemInput[],
@@ -75,7 +76,7 @@ type PickupResponse = {
 
 const biteshipRequestPickupFn = httpsCallable<{ orderIds: string[] }, PickupResponse>(
   functions,
-  'biteship_request_pickup'
+  functionName('biteship_request_pickup')
 );
 
 export async function biteshipRequestPickup(orderIds: string[]) {
@@ -93,14 +94,14 @@ export async function biteshipRequestPickup(orderIds: string[]) {
   return results;
 }
 
-const completeOrderFn = httpsCallable<{ orderId: string }, { ok: boolean }>(functions, 'complete_order');
+const completeOrderFn = httpsCallable<{ orderId: string }, { ok: boolean }>(functions, functionName('complete_order'));
 
 export async function completeOrder(orderId: string) {
   const res = await completeOrderFn({ orderId });
   return res.data;
 }
 
-const setUserRoleFn = httpsCallable<{ uid: string; role: string }, { ok: boolean }>(functions, 'set_user_role');
+const setUserRoleFn = httpsCallable<{ uid: string; role: string }, { ok: boolean }>(functions, functionName('set_user_role'));
 
 export async function setUserRole(uid: string, role: string) {
   const res = await setUserRoleFn({ uid, role });

@@ -7,7 +7,8 @@ if not firebase_admin._apps:
     firebase_admin.initialize_app()
 
 database_id = os.getenv('ZARQA_FIRESTORE_DATABASE') or '(default)'
-if os.getenv('ZARQA_APP_ENVIRONMENT') == 'staging':
+is_staging = os.getenv('ZARQA_APP_ENVIRONMENT') == 'staging'
+if is_staging:
     if database_id != 'zarqa-staging' or firebase_admin.get_app().project_id != 'zarqa-erp-system':
         raise RuntimeError('Staging Functions must use the zarqa-staging Firestore database.')
 elif database_id != '(default)':

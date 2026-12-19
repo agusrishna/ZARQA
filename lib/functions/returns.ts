@@ -1,24 +1,25 @@
 import { httpsCallable } from 'firebase/functions';
+import { functionName } from './name';
 import { functions } from '@/lib/firebase/client';
 
 type OrderRef = { orderId: string };
 type Note = { note: string };
 
-export const submitReturn = httpsCallable<OrderRef & { reason: string }>(functions, 'submit_return_request');
+export const submitReturn = httpsCallable<OrderRef & { reason: string }>(functions, functionName('submit_return_request'));
 export const reviewReturn = httpsCallable<OrderRef & {
   decision: 'approved' | 'declined'; decisionNote: string;
-}>(functions, 'review_return_request');
+}>(functions, functionName('review_return_request'));
 export const advanceReturn = httpsCallable<OrderRef & (
   | { action: 'ship'; courier: string; waybill: string }
   | { action: 'receive' }
   | { action: 'inspect'; result: 'checked' | 'needs_review'; inspectionNote: string }
-)>(functions, 'advance_return_request');
+)>(functions, functionName('advance_return_request'));
 export const resolveReturn = httpsCallable<OrderRef & (
   | ({ action: 'draft'; amount: number } & Note)
   | { action: 'withdraw'; revision: number }
   | ({ action: 'close' } & Note)
-)>(functions, 'resolve_return_request');
+)>(functions, functionName('resolve_return_request'));
 export const recordReturnInventory = httpsCallable<OrderRef & Note & {
   action: 'restock' | 'no_restock';
   items: Array<{ index: number; quantity: number }>;
-}>(functions, 'record_return_inventory');
+}>(functions, functionName('record_return_inventory'));

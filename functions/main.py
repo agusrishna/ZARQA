@@ -10,7 +10,7 @@ from firebase_admin import auth as admin_auth
 from google.cloud import firestore
 
 from shared.auth_guard import require_role
-from shared.firestore_client import db
+from shared.firestore_client import database_id, db, is_staging
 from adapters import biteship, midtrans
 from services.checkout_timing import CheckoutTiming
 from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items, snap_items
@@ -176,7 +176,7 @@ def midtrans_webhook(req: https_fn.Request) -> https_fn.Response:
     return https_fn.Response('OK', status=200)
 
 
-@firestore_fn.on_document_updated(document='orders/{orderId}')
+@firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
 def on_order_paid_aggregate(event: firestore_fn.Event) -> None:
     before = (event.data.before.to_dict() if event.data.before else None) or {}
     after = (event.data.after.to_dict() if event.data.after else None) or {}
@@ -193,7 +193,7 @@ def on_order_paid_aggregate(event: firestore_fn.Event) -> None:
     apply_paid_order_stats(order_id)
 
 
-@firestore_fn.on_document_created(document='products/{productId}/reviews/{reviewId}')
+@firestore_fn.on_document_created(document='products/{productId}/reviews/{reviewId}', database=database_id)
 def on_review_created(event: firestore_fn.Event) -> None:
     review = event.data.to_dict() if event.data else None
     if not review:
@@ -597,24 +597,25 @@ def biteship_request_pickup(req: https_fn.CallableRequest) -> dict:
 VALID_ROLES = {'customer', 'warehouse_manager', 'owner'}
 
 
-@https_fn.on_call()
-def set_user_role(req: https_fn.CallableRequest) -> dict:
-    require_role(req, {'owner'})
+if not is_staging:
+    @https_fn.on_call()
+    def set_user_role(req: https_fn.CallableRequest) -> dict:
+        require_role(req, {'owner'})
 
-    target_uid = req.data.get('uid')
-    new_role = req.data.get('role')
-    if not target_uid or new_role not in VALID_ROLES:
-        raise https_fn.HttpsError(
-            code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
-            message=f'role must be one of {sorted(VALID_ROLES)}',
-        )
+        target_uid = req.data.get('uid')
+        new_role = req.data.get('role')
+        if not target_uid or new_role not in VALID_ROLES:
+            raise https_fn.HttpsError(
+                code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                message=f'role must be one of {sorted(VALID_ROLES)}',
+            )
 
-    admin_auth.set_custom_user_claims(target_uid, {'role': new_role})
-    db.collection('users').document(target_uid).update({
-        'role': new_role,
-        'updatedAt': firestore.SERVER_TIMESTAMP,
-    })
-    return {'ok': True}
+        admin_auth.set_custom_user_claims(target_uid, {'role': new_role})
+        db.collection('users').document(target_uid).update({
+            'role': new_role,
+            'updatedAt': firestore.SERVER_TIMESTAMP,
+        })
+        return {'ok': True}
 
 
 @scheduler_fn.on_schedule(schedule='every 5 minutes', timeout_sec=120)

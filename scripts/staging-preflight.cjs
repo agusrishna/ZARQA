@@ -4,8 +4,10 @@ const {resolve} = require('node:path');
 
 const STAGING_DATABASE = 'zarqa-staging';
 const STAGING_BUCKET = 'zarqa-erp-system-staging';
+const STAGING_FUNCTIONS_CODEBASE = 'zarqa-staging';
+const STAGING_FUNCTIONS_PREFIX = 'zarqa-staging';
 
-function stagingProject(config, env, {ci = false, deployConfig, indexConfig, rulesConfig, productionConfig} = {}) {
+function stagingProject(config, env, {ci = false, deployConfig, indexConfig, rulesConfig, functionsConfig, productionConfig} = {}) {
   const project = config.projects?.staging;
   if (typeof project !== 'string' || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project) || project.startsWith('demo-')) {
     throw new Error('Alias staging harus berisi ID proyek Firebase yang valid.');
@@ -68,6 +70,24 @@ function stagingProject(config, env, {ci = false, deployConfig, indexConfig, rul
       throw new Error('firebase.staging-rules.json harus menargetkan hanya rules Firestore dan Storage staging.');
     }
   }
+  if (functionsConfig) {
+    const fns = functionsConfig.functions;
+    const entry = Array.isArray(fns) && fns.length === 1 ? fns[0] : null;
+    const requiredIgnores = ['venv', 'tests', '.env.local'];
+    const prodCodebases = new Set((productionConfig?.functions ?? []).map(item => item?.codebase ?? 'default'));
+    if (Object.keys(functionsConfig).join(',') !== 'functions' ||
+        !entry ||
+        Object.keys(entry).sort().join(',') !== 'codebase,ignore,prefix,runtime,source' ||
+        entry.source !== 'functions' ||
+        entry.codebase !== STAGING_FUNCTIONS_CODEBASE ||
+        prodCodebases.has(entry.codebase) ||
+        entry.prefix !== STAGING_FUNCTIONS_PREFIX ||
+        entry.runtime !== 'python312' ||
+        !Array.isArray(entry.ignore) ||
+        !requiredIgnores.every(item => entry.ignore.includes(item))) {
+      throw new Error('firebase.staging-functions.json harus memakai codebase dan prefix staging yang terisolasi.');
+    }
+  }
   return project;
 }
 
@@ -81,6 +101,7 @@ if (require.main === module) {
       deployConfig: readJson('firebase.staging.json'),
       indexConfig: readJson('firebase.staging-indexes.json'),
       rulesConfig: readJson('firebase.staging-rules.json'),
+      functionsConfig: readJson('firebase.staging-functions.json'),
       productionConfig: readJson('firebase.json'),
     });
     console.log('Target staging terverifikasi:', project, STAGING_DATABASE, STAGING_BUCKET);
