@@ -10,6 +10,7 @@ import { WishlistButton } from '@/components/customer/WishlistButton';
 import { Badge } from '@/components/ui/Badge';
 import { StarRating } from '@/components/ui/StarRating';
 import { formatRupiah, formatSoldCount, formatDiscountPercent } from '@/lib/format';
+import { sizeGuideText } from '@/lib/product/sizeGuide';
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -50,6 +51,10 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         <h2 className="text-sm font-semibold text-neutral-900">Deskripsi</h2>
         <p className="whitespace-pre-line text-sm text-neutral-700">{product.description}</p>
         <p className="text-xs text-neutral-400">Berat: {product.weight_grams}g</p>
+        <details className="rounded-md border border-neutral-200 p-3">
+          <summary className="cursor-pointer text-sm font-semibold text-neutral-900">Panduan ukuran</summary>
+          <p className="mt-2 whitespace-pre-line text-sm text-neutral-700">{sizeGuideText(product.sizeGuide, product.category)}</p>
+        </details>
       </div>
 
       <div className="border-t border-neutral-200">

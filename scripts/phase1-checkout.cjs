@@ -88,6 +88,43 @@ async function verifyRoles(id) {
   console.log('Callable role checks OK (anonymous, customer, warehouse, owner)')
 }
 
+async function nextSizeGuide(owner,db,origin){
+  const products=db.collection('products')
+  const {docs:[sample]}=await products.where('isActive','==',true).limit(1).get()
+  const ref=products.doc('NEXT-SIZE-GUIDE')
+  const base={...sample.data()}
+  delete base.sizeGuide
+  await ref.set({...base,id:ref.id,name:'Produk panduan ukuran',category:'Celana',createdAt:new Date(2026,2,1)})
+  const guide='S: lingkar pinggang 70 cm\nM: lingkar pinggang 74 cm'
+  const field=()=>owner.getByLabel('Panduan ukuran')
+  const storeGuide=async()=>{
+    await owner.goto(origin+'/product/'+ref.id)
+    await owner.getByText('Panduan ukuran',{exact:true}).click()
+    return owner.locator('details').filter({hasText:'Panduan ukuran'}).locator('p').innerText()
+  }
+  try{
+    assert.match(await storeGuide(),/^Bentangkan celana yang pas/)
+    await owner.goto(origin+'/seller/products/'+ref.id+'/edit')
+    await field().fill('  '+guide+'  ')
+    await owner.getByRole('button',{name:'Simpan Produk',exact:true}).click()
+    await owner.waitForURL(origin+'/seller/products')
+    assert.equal((await ref.get()).get('sizeGuide'),guide)
+    assert.equal(await storeGuide(),guide)
+
+    await owner.goto(origin+'/seller/products/'+ref.id+'/edit')
+    assert.equal(await field().inputValue(),guide)
+    await field().fill('')
+    await owner.getByRole('button',{name:'Simpan Produk',exact:true}).click()
+    await owner.waitForURL(origin+'/seller/products')
+    assert.equal((await ref.get()).get('sizeGuide'),undefined)
+    assert.match(await storeGuide(),/^Bentangkan celana yang pas/)
+    console.log('Next staff size guide edit, store display and measuring fallback OK')
+  }finally{
+    await ref.collection('costs').doc('current').delete()
+    await ref.delete()
+  }
+}
+
 async function nextRelatedProducts(page,db,origin){
   const products=db.collection('products')
   const {docs:[sample]}=await products.where('isActive','==',true).limit(1).get()
@@ -414,6 +451,7 @@ async function nextCheckout(browser,db,query,paidId,rustPage){
       await owner.fill('input[type=password]','password123')
       await owner.click('form button[type=submit]')
       await owner.waitForURL(nextOrigin+'/')
+      await nextSizeGuide(owner,db,nextOrigin)
       await owner.goto(nextOrigin+'/seller/returns')
       await owner.getByRole('link',{name:ref.id,exact:true}).click()
       await owner.getByLabel('Keputusan').selectOption('approved')

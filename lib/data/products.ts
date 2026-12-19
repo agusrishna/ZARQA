@@ -9,6 +9,7 @@ function toProduct(id: string, data: FirebaseFirestore.DocumentData): Product {
     name: data.name,
     slug: data.slug,
     description: data.description,
+    sizeGuide: typeof data.sizeGuide === 'string' ? data.sizeGuide : undefined,
     category: data.category,
     price: data.price,
     compareAtPrice: data.compareAtPrice ?? undefined,

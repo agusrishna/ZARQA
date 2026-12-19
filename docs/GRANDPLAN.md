@@ -22,7 +22,7 @@ Pembaruan tahap di bawah mencatat pekerjaan dan pengujian sebelumnya, termasuk p
 
 **Pengujian.** Chrome memverifikasi detail tanpa JavaScript, galeri depan dan belakang, perubahan ilustrasi warna, reset jumlah dan ukuran, pemulihan filter setelah muat ulang serta lebar 360, 390, 768 dan 1440 px. Uji dua kaos dari keranjang menghasilkan Rp130.000 + Rp15.000 ongkir. Uji Beli Sekarang satu kaos menghasilkan Rp80.000 termasuk ongkir. Semua pembayaran dan pengiriman disimulasikan.
 
-**Pekerjaan terbuka.** Ilustrasi lokal untuk sepuluh produk contoh perlu diganti dengan foto resmi saat tersedia. Panduan menampilkan cara mengukur jika kolom sizeGuide belum diisi. Pengelolaan panduan ukuran di Seller Center, pelacakan serta validasi produksi masih terbuka.
+**Pekerjaan terbuka.** Ilustrasi lokal untuk sepuluh produk contoh perlu diganti dengan foto resmi saat tersedia. Panduan menampilkan cara mengukur jika kolom sizeGuide belum diisi. Panduan ukuran kini bisa diisi staf di Seller Center. Pelacakan serta validasi produksi masih terbuka.
 
 **Pemilih wilayah alamat.** Formulir alamat Next.js tidak lagi meminta pembeli mengetik ID wilayah. Pembeli mencari kecamatan, kota, atau kode pos, lalu memilih dari daftar. Callable `search_areas` memanggil [pencarian area Biteship](https://biteship.com/en/docs/api/maps/search_area) (`GET /v1/maps/areas`, `type=single`) hanya untuk pengguna yang masuk, setelah jeda ketik, minimal 3 huruf atau 5 angka kode pos, dan menyimpan hasil per teks selama 6 jam dalam satu instance karena panggilan dengan kunci produksi memotong kuota Maps. Tanpa kunci Biteship, pencarian memakai tiga area fiktif `LOCAL-…` yang hanya berlaku untuk ongkir simulasi. Kebijakan biaya testing mode Biteship untuk Maps belum terkonfirmasi karena halaman bantuannya tidak dapat dibaca; periksa sebelum mengisi kunci testing. Prototipe Rust belum memakai pemilih ini.
 
@@ -116,6 +116,8 @@ Riset perilaku menggunakan dokumentasi publik. Alur terdokumentasi dibedakan dar
 | Rekonsiliasi | /seller/payments | Owner melihat 50 catatan `payment_reconciliation` terbaru beserta alasan, status Midtrans, jumlah pengecekan dan tautan pesanan. Hanya owner dapat membaca dan tidak ada klien yang dapat menulis. Penyelesaian, refund dan penandaan selesai masih dilakukan di luar aplikasi |
 
 **Sistem desain.** Gunakan palet zamrud, gading dan emas ZARQA, jarak berbasis 4 px, angka rupiah konsisten dan foto produk sebagai fokus. Prioritaskan dua kolom di ponsel dan kisi adaptif desktop. Uji lebar 360, 390, 768 dan 1440 px. Pastikan fokus keyboard jelas, tombol nyaman disentuh, status tidak bergantung pada warna, dan panel tetap tidak menutupi konten. Setiap layar memiliki keadaan memuat, kosong, gagal, coba lagi dan berhasil. Stok, rating, diskon dan tenggat harus berasal dari data asli.
+
+**Panduan ukuran.** Staf mengisi teks `sizeGuide` di form produk Seller Center, maksimal 2.000 karakter. Halaman produk Next.js dan prototipe Rust menampilkannya di bagian Panduan ukuran. Jika dikosongkan, kolom dihapus dan halaman kembali menjelaskan cara mengukur sesuai kategori. Firestore Rules menolak nilai selain teks atau lebih dari 2.000 karakter. Panduan masih berupa teks bebas, belum tabel terstruktur per ukuran.
 
 **Ditunda** sampai ada bukti kebutuhan dan biaya operasional yang layak — koin, siaran langsung, iklan berbayar, rekomendasi personal, chat real-time, banyak penjual, escrow dan komisi. Untuk satu toko, dahulukan ukuran yang akurat, ongkir transparan dan kepastian pemenuhan.
 
