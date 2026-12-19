@@ -18,3 +18,8 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  - variable: NEXT_PUBLIC_FUNCTIONS_PREFIX
+    value: zarqa-staging
+    availability:
+      - BUILD
+      - RUNTIME

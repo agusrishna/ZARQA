@@ -58,3 +58,41 @@ def test_named_database_requires_staging_environment():
     result = probe('demo-zarqa', database='zarqa-staging')
     assert result.returncode != 0
     assert 'A named Firestore database requires the staging environment.' in result.stderr
+
+
+def test_firestore_triggers_bind_database_id_and_role_mutation_is_guarded():
+    import ast
+
+    source = (FUNCTIONS_DIR / 'main.py').read_text(encoding='utf-8')
+    tree = ast.parse(source)
+    trigger_names = {'on_document_created', 'on_document_updated', 'on_document_deleted', 'on_document_written'}
+    triggers = []
+    role_fn_guarded = False
+
+    def has_not_is_staging(test_node):
+        return (
+            isinstance(test_node, ast.UnaryOp)
+            and isinstance(test_node.op, ast.Not)
+            and isinstance(test_node.operand, ast.Name)
+            and test_node.operand.id == 'is_staging'
+        )
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef):
+            for dec in node.decorator_list:
+                if (
+                    isinstance(dec, ast.Call)
+                    and isinstance(dec.func, ast.Attribute)
+                    and dec.func.attr in trigger_names
+                ):
+                    db_kw = [kw for kw in dec.keywords if kw.arg == 'database']
+                    assert len(db_kw) == 1, f'Trigger {node.name} must pass database=database_id'
+                    assert isinstance(db_kw[0].value, ast.Name) and db_kw[0].value.id == 'database_id'
+                    triggers.append(node.name)
+        if isinstance(node, ast.If) and has_not_is_staging(node.test):
+            for stmt in node.body:
+                if isinstance(stmt, ast.FunctionDef) and stmt.name == 'set_user_role':
+                    role_fn_guarded = True
+
+    assert set(triggers) == {'on_order_paid_aggregate', 'on_review_created'}
+    assert role_fn_guarded, 'set_user_role must not be exposed when is_staging is True'

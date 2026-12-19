@@ -6,15 +6,16 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { doc, getDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '@/lib/firebase/client';
+import { functionName } from '@/lib/functions/name';
 import type { Order } from '@/lib/types/order';
 
 type Paper = 'a4' | '8x10cm' | '10x15cm';
 type LabelResult = {mode?: 'pdf'|'preview'; status?: string; jobId?: string; url?: string; partial?: boolean; count?: number; total?: number};
-const singleLabel = httpsCallable<{orderId:string; paperSize:Paper}, LabelResult>(functions,'biteship_shipping_label');
+const singleLabel = httpsCallable<{orderId:string; paperSize:Paper}, LabelResult>(functions, functionName('biteship_shipping_label'));
 const bulkLabel = httpsCallable<
   {action:'start'; orderIds:string[]; paperSize:Paper} | {action:'check'; orderIds:string[]; jobId:string},
   LabelResult
->(functions,'biteship_bulk_labels');
+>(functions, functionName('biteship_bulk_labels'));
 
 function printable(order: Order) {
   return order.payment?.status==='paid' && order.status!=='cancelled'

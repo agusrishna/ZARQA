@@ -1,0 +1,19 @@
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "zarqa-staging",
+      "prefix": "zarqa-staging",
+      "runtime": "python312",
+      "ignore": [
+        "venv",
+        ".git",
+        "__pycache__",
+        "*.pyc",
+        ".pytest_cache",
+        "tests",
+        ".env.local"
+      ]
+    }
+  ]
+}

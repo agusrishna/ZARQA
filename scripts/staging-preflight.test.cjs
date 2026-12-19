@@ -10,9 +10,10 @@ const config = readJson('.firebaserc');
 const deployConfig = readJson('firebase.staging.json');
 const indexConfig = readJson('firebase.staging-indexes.json');
 const rulesConfig = readJson('firebase.staging-rules.json');
+const functionsConfig = readJson('firebase.staging-functions.json');
 const productionConfig = readJson('firebase.json');
 const env = {FIREBASE_STAGING_PROJECT: 'zarqa-erp-system'};
-const options = {ci: true, deployConfig, indexConfig, rulesConfig, productionConfig};
+const options = {ci: true, deployConfig, indexConfig, rulesConfig, functionsConfig, productionConfig};
 
 test('accepts explicit staging resources inside the production Firebase project', () => {
   assert.equal(stagingProject(config, env, options), 'zarqa-erp-system');
@@ -59,6 +60,20 @@ test('rejects another database, bucket target, indexes, and project-wide resourc
     {...rulesConfig, functions: {source: 'functions'}},
   ]) {
     assert.throws(() => stagingProject(config, env, {...options, rulesConfig: changed}));
+  }
+});
+
+test('rejects unisolated staging Functions codebase, prefix, or ignore list', () => {
+  const base = functionsConfig.functions[0];
+  for (const changed of [
+    {...functionsConfig, firestore: {rules: 'firestore.rules'}},
+    {functions: [{...base, codebase: 'default'}]},
+    {functions: [{...base, prefix: undefined}]},
+    {functions: [{...base, prefix: 'zarqa'}]},
+    {functions: [{...base, ignore: ['venv', 'tests']}]},
+    {functions: [base, {...base, codebase: 'other'}]},
+  ]) {
+    assert.throws(() => stagingProject(config, env, {...options, functionsConfig: changed}));
   }
 });
 
