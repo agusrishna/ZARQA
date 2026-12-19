@@ -4,6 +4,8 @@ import { use, useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Order } from '@/lib/types/order';
+import { useRole } from '@/lib/auth/useRole';
+import { ShipmentFollowup } from '@/components/seller/ShipmentFollowup';
 import { formatShippingTime, shippingHistory, shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
 
 function formatRupiah(amount: number): string {
@@ -13,6 +15,7 @@ function formatRupiah(amount: number): string {
 export default function SellerOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [order, setOrder] = useState<Order | null>(null);
+  const { isOwner } = useRole();
 
   useEffect(() => {
     return onSnapshot(doc(db, 'orders', id), (snap) => {
@@ -44,7 +47,20 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
           </ol>
         )}
         {order.shipping.waybill_number && <p className="mt-1 text-sm">No. Resi: <span className="font-mono">{order.shipping.waybill_number}</span></p>}
+        {order.shipping.followup && (
+          <p className="mt-2 text-sm">
+            Tindak lanjut: {order.shipping.followup.action === 'reship' ? 'Kirim ulang' : 'Dibatalkan untuk refund manual'} · {formatShippingTime(order.shipping.followup.at)}
+            <span className="block text-xs text-neutral-600">{order.shipping.followup.note}</span>
+          </p>
+        )}
+        {(order.shipping.previous_shipments ?? []).length > 0 && (
+          <p className="mt-1 text-xs text-neutral-500">
+            Resi sebelumnya: {(order.shipping.previous_shipments ?? []).map((item) => item.waybill_number || item.biteship_order_id || '-').join(', ')}
+          </p>
+        )}
       </div>
+
+      {isOwner && <ShipmentFollowup order={order} />}
 
       <div className="space-y-2 rounded-lg border border-neutral-200 bg-white p-3">
         {order.items.map((item) => (

@@ -11,7 +11,16 @@ const HELP: Record<string, string> = {
 };
 
 export function ShippingStatus({ order }: { order: Order }) {
-  if (order.payment.status !== 'paid' || order.status === 'cancelled') return null;
+  if (order.payment.status !== 'paid') return null;
+  if (order.status === 'cancelled') {
+    if (order.shipping.followup?.action !== 'refund') return null;
+    return (
+      <section aria-label="Status pengiriman" className="rounded-lg border border-neutral-200 p-3 text-sm">
+        <p className="font-semibold text-neutral-900">Pengiriman tidak dilanjutkan</p>
+        <p className="mt-1 text-xs text-neutral-600">Toko membatalkan pesanan ini dan akan menghubungi Anda untuk pengembalian dana.</p>
+      </section>
+    );
+  }
   const history = shippingHistory(order);
   const problem = shippingNeedsAttention(order.shipping);
   return (

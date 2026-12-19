@@ -18,7 +18,7 @@ Daftar resource dibaca pada 19 Desember 2026. Periksa ulang sebelum provisioning
 
 ## Jalur rilis yang tersedia
 
-1. Pull request menjalankan `.github/workflows/verify.yml` dengan Firebase Emulator `demo-zarqa`. Lulusnya build dan tes ini adalah syarat sebelum merge.
+1. Pull request dan push ke `main` menjalankan gate cepat `.github/workflows/verify.yml` pada runner Linux: lint, TypeScript, tes guard staging, tes Python terpilih, build Next.js, dan Firestore Rules Emulator `demo-zarqa`. Gate rilis penuh tetap berjalan pada runner Windows saat workflow verifikasi dipanggil oleh workflow deploy atau dijalankan manual; gate penuh mencakup Rust/WASM dan alur emulator lintas aplikasi. Ini mengurangi pemakaian Actions tanpa menghapus pemeriksaan sebelum deploy. Jangan deploy hanya berdasarkan gate cepat.
 2. Workflow manual `.github/workflows/deploy-staging.yml` untuk indeks dan `.github/workflows/deploy-staging-rules.yml` untuk Rules hanya berjalan dari branch default dan environment GitHub `staging`.
 3. `scripts/staging-preflight.cjs --ci` memeriksa project, ID database, region, target bucket, dan ketiadaan konfigurasi Functions, RTDB, serta Hosting.
 4. Setelah autentikasi OIDC, CI memeriksa database staging sudah ada di region yang ditentukan. Workflow indeks memakai `firebase.staging-indexes.json --only firestore:indexes`. Workflow Rules memakai `firebase.staging-rules.json --only firestore:rules,storage:staging` dan memastikan kedua release staging ada setelah deploy.

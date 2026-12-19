@@ -9,6 +9,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   rejected: 'Pengiriman tidak dapat dilanjutkan',
   disposed: 'Pengiriman tidak dapat dilanjutkan',
   dropping_off: 'Kurir sedang mengantar paket',
+  reship: 'Pengiriman ulang disiapkan',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -23,7 +24,7 @@ const STATUS_LABELS: Record<string, string> = {
 // Provider states where the package will not arrive as planned without help.
 const PROBLEM_STATES = new Set(['on_hold', 'courier_not_found', 'return_in_transit', 'returned', 'rejected', 'disposed']);
 
-type ShippingState = { status?: string; provider_status?: string };
+type ShippingState = { status?: string; provider_status?: string; followup?: { action: string } };
 
 export function shippingLabel(shipping: ShippingState) {
   return (
@@ -34,7 +35,24 @@ export function shippingLabel(shipping: ShippingState) {
 }
 
 export function shippingNeedsAttention(shipping: ShippingState) {
+  if (shipping.followup?.action === 'refund') return false;
   return PROBLEM_STATES.has(shipping.provider_status ?? '');
+}
+
+// Kept in step with RESHIPPABLE and REFUNDABLE in functions/services/shipment_followup.py.
+const RESHIPPABLE = new Set(['returned', 'rejected', 'cancelled']);
+
+function followupOpen(order: Pick<Order, 'status' | 'payment' | 'shipping'>) {
+  return order.payment.status === 'paid' && order.status !== 'completed' && order.status !== 'cancelled'
+    && order.shipping.status === 'cancelled';
+}
+
+export function canReshipShipment(order: Pick<Order, 'status' | 'payment' | 'shipping'>) {
+  return followupOpen(order) && RESHIPPABLE.has(order.shipping.provider_status ?? '');
+}
+
+export function canRefundShipment(order: Pick<Order, 'status' | 'payment' | 'shipping'>) {
+  return canReshipShipment(order) || (followupOpen(order) && order.shipping.provider_status === 'disposed');
 }
 
 export function shippingHistory(order: Pick<Order, 'shipping'>) {
