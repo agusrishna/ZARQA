@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { addDoc, collection, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteField, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Product, ProductVariant } from '@/lib/types/product';
 import { useRole } from '@/lib/auth/useRole';
+import { SIZE_GUIDE_MAX_LENGTH } from '@/lib/product/sizeGuide';
 
 function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -18,6 +19,7 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
   const [name, setName] = useState(initial?.name ?? '');
   const [category, setCategory] = useState(initial?.category ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
+  const [sizeGuide, setSizeGuide] = useState(initial?.sizeGuide ?? '');
   const [price, setPrice] = useState(initial?.price ?? 0);
   const [compareAtPrice, setCompareAtPrice] = useState(initial?.compareAtPrice ?? 0);
   const [baseHpp, setBaseHpp] = useState(initial?.base_hpp ?? 0);
@@ -39,10 +41,13 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
     setSaving(true);
     setError(null);
     try {
+      const guide = sizeGuide.trim();
       const payload = {
         name,
         slug: slugify(name),
         description,
+        // An emptied guide is removed so the store page explains how to measure.
+        ...(guide ? { sizeGuide: guide } : initial ? { sizeGuide: deleteField() } : {}),
         category,
         price: Number(price),
         ...(compareAtPrice ? { compareAtPrice: Number(compareAtPrice) } : {}),
@@ -84,6 +89,21 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
       <input required placeholder="Nama Produk" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={name} onChange={(e) => setName(e.target.value)} />
       <input placeholder="Kategori" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={category} onChange={(e) => setCategory(e.target.value)} />
       <textarea placeholder="Deskripsi" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={description} onChange={(e) => setDescription(e.target.value)} />
+      <label className="block space-y-1 text-sm">
+        <span className="font-semibold text-neutral-900">Panduan ukuran</span>
+        <textarea
+          aria-describedby="size-guide-help"
+          rows={5}
+          maxLength={SIZE_GUIDE_MAX_LENGTH}
+          placeholder={'Contoh:\nS: lebar dada 48 cm, panjang 68 cm\nM: lebar dada 50 cm, panjang 70 cm'}
+          className="w-full rounded-md border border-neutral-300 p-2 text-sm"
+          value={sizeGuide}
+          onChange={(e) => setSizeGuide(e.target.value)}
+        />
+        <span id="size-guide-help" className="block text-xs text-neutral-500">
+          Tampil di halaman produk. Kosongkan agar pembeli melihat cara mengukur. {sizeGuide.length}/{SIZE_GUIDE_MAX_LENGTH}
+        </span>
+      </label>
       <input placeholder="URL Gambar" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
       <div className="grid grid-cols-2 gap-2">
         <input required type="number" placeholder="Harga Jual" className="rounded-md border border-neutral-300 p-2 text-sm" value={price} onChange={(e) => setPrice(Number(e.target.value))} />

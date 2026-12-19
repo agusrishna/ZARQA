@@ -15,6 +15,12 @@ service cloud.firestore {
       return isSignedIn() && role() == 'owner';
     }
 
+    // Free-text size guide on a product; the store page shows how to measure when it is absent.
+    function validSizeGuide() {
+      return !('sizeGuide' in request.resource.data)
+        || (request.resource.data.sizeGuide is string && request.resource.data.sizeGuide.size() <= 2000);
+    }
+
     function isWarehouse() {
       return isSignedIn() && role() == 'warehouse_manager';
     }
@@ -50,7 +56,7 @@ service cloud.firestore {
     // never on this document, so it can be public-read without leaking HPP.
     match /products/{productId} {
       allow read: if true;
-      allow update, create: if isStaff();
+      allow update, create: if isStaff() && validSizeGuide();
       allow delete: if isOwner();
 
       // base_hpp — owner-only, never exposed to warehouse_manager or customers.

@@ -113,6 +113,8 @@ Riset perilaku menggunakan dokumentasi publik. Alur terdokumentasi dibedakan dar
 
 **Sistem desain.** Gunakan palet zamrud, gading dan emas ZARQA, jarak berbasis 4 px, angka rupiah konsisten dan foto produk sebagai fokus. Prioritaskan dua kolom di ponsel dan kisi adaptif desktop. Uji lebar 360, 390, 768 dan 1440 px. Pastikan fokus keyboard jelas, tombol nyaman disentuh, status tidak bergantung pada warna, dan panel tetap tidak menutupi konten. Setiap layar memiliki keadaan memuat, kosong, gagal, coba lagi dan berhasil. Stok, rating, diskon dan tenggat harus berasal dari data asli.
 
+**Panduan ukuran.** Staf mengisi teks `sizeGuide` di form produk Seller Center, maksimal 2.000 karakter. Halaman produk Next.js dan prototipe Rust menampilkannya di bagian Panduan ukuran. Jika dikosongkan, kolom dihapus dan halaman kembali menjelaskan cara mengukur sesuai kategori. Firestore Rules menolak nilai selain teks atau lebih dari 2.000 karakter. Panduan masih berupa teks bebas, belum tabel terstruktur per ukuran.
+
 **Ditunda** sampai ada bukti kebutuhan dan biaya operasional yang layak — koin, siaran langsung, iklan berbayar, rekomendasi personal, chat real-time, banyak penjual, escrow dan komisi. Untuk satu toko, dahulukan ukuran yang akurat, ongkir transparan dan kepastian pemenuhan.
 
 ## 4. Arsitektur tujuan

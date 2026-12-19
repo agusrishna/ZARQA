@@ -12,6 +12,8 @@ export interface Product {
   name: string;
   slug: string;
   description: string;
+  // Free text shown as the size guide; empty means show how to measure.
+  sizeGuide?: string;
   category: string;
   price: number;
   compareAtPrice?: number;
