@@ -398,6 +398,19 @@ async function nextCheckout(browser,db,query,paidId,rustPage){
       await owner.getByText('Simulasi PDF gabungan selesai.',{exact:true}).waitFor()
       console.log('Next staff bulk shipping label request and status OK')
 
+      const record=db.doc('payment_reconciliation/NEXT-RECON-TRX')
+      await record.set({orderId:paidId,reason:'late_payment',status:'expired',updatedAt:Timestamp.now()})
+      try{
+        await owner.goto(nextOrigin+'/seller/payments')
+        const queue=owner.getByRole('list',{name:'Catatan rekonsiliasi'})
+        const entry=queue.getByRole('listitem').filter({hasText:'transaksi NEXT-RECON-TRX'})
+        await entry.getByText('Pembayaran masuk setelah pesanan tidak lagi menunggu bayar',{exact:true}).waitFor()
+        assert.equal(await entry.getByRole('link',{name:paidId,exact:true}).getAttribute('href'),'/seller/orders/'+paidId)
+        console.log('Next owner payment reconciliation queue OK')
+      }finally{
+        await record.delete()
+      }
+
       await rustPage.goto(origin+'/orders/'+ref.id)
       await rustPage.getByText('Pemeriksaan retur selesai',{exact:true}).waitFor()
       await rustPage.getByText('Barang contoh telah diperiksa.',{exact:true}).waitFor()

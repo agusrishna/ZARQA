@@ -110,6 +110,7 @@ Riset perilaku menggunakan dokumentasi publik. Alur terdokumentasi dibedakan dar
 | Penjualan | /seller/dashboard, /seller/orders, /seller/orders/[id], /seller/orders/print-awb | Antrean berdasarkan tenggat, filter, seleksi massal, pickup dengan hasil per order, cetak label resmi per pilihan, cetak ulang tanpa pickup kedua, rekonsiliasi |
 | Katalog | /seller/products, /seller/products/new, /seller/products/[id]/edit | Unggah media ke Storage, validasi ukuran dan tipe, matriks SKU, bobot, harga pembanding, stok tersedia dan dipesan, HPP khusus owner |
 | Pengelolaan | /seller/vouchers, /seller/users | Masa aktif zona waktu toko, kuota, batas potongan, catatan perubahan. Hanya owner mengubah role, cegah penghapusan owner terakhir |
+| Rekonsiliasi | /seller/payments | Owner melihat 50 catatan `payment_reconciliation` terbaru beserta alasan, status Midtrans, jumlah pengecekan dan tautan pesanan. Hanya owner dapat membaca dan tidak ada klien yang dapat menulis. Penyelesaian, refund dan penandaan selesai masih dilakukan di luar aplikasi |
 
 **Sistem desain.** Gunakan palet zamrud, gading dan emas ZARQA, jarak berbasis 4 px, angka rupiah konsisten dan foto produk sebagai fokus. Prioritaskan dua kolom di ponsel dan kisi adaptif desktop. Uji lebar 360, 390, 768 dan 1440 px. Pastikan fokus keyboard jelas, tombol nyaman disentuh, status tidak bergantung pada warna, dan panel tetap tidak menutupi konten. Setiap layar memiliki keadaan memuat, kosong, gagal, coba lagi dan berhasil. Stok, rating, diskon dan tenggat harus berasal dari data asli.
 

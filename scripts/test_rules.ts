@@ -40,6 +40,7 @@ async function main() {
     await db.doc('products/p1/costs/current').set({ base_hpp: 40000 });
     await db.doc('orders/o1').set({ userId: 'customer-uid', financials: { total: 100000 } });
     await db.doc('orders/o1/internal/financials').set({ net_profit: 60000 });
+    await db.doc('payment_reconciliation/o1').set({ orderId: 'o1', reason: 'late_payment' });
   });
 
   const anon = testEnv.unauthenticatedContext().firestore();
@@ -62,6 +63,11 @@ async function main() {
 
   check('customer CANNOT create an order directly', await assertFails(setDoc(doc(customer, 'orders/o2'), { userId: 'customer-uid' })).then(() => true, () => false));
   check('customer CANNOT update an order directly', await assertFails(updateDoc(doc(customer, 'orders/o1'), { status: 'paid' })).then(() => true, () => false));
+
+  check('owner CAN read payment reconciliation', await assertSucceeds(getDoc(doc(owner, 'payment_reconciliation/o1'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT read payment reconciliation', await assertFails(getDoc(doc(warehouse, 'payment_reconciliation/o1'))).then(() => true, () => false));
+  check('order owner CANNOT read payment reconciliation', await assertFails(getDoc(doc(customer, 'payment_reconciliation/o1'))).then(() => true, () => false));
+  check('owner CANNOT write payment reconciliation', await assertFails(setDoc(doc(owner, 'payment_reconciliation/o1'), { reason: 'resolved' })).then(() => true, () => false));
 
   check('customer CANNOT set their own role via profile write', await assertFails(setDoc(doc(customer, 'users/customer-uid'), { role: 'owner' })).then(() => true, () => false));
   check('customer CAN create their own profile without role', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid'), { displayName: 'Budi' })).then(() => true, () => false));
