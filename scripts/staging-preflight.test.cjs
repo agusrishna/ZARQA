@@ -9,9 +9,10 @@ const readJson = name => JSON.parse(readFileSync(resolve(root, name), 'utf8'));
 const config = readJson('.firebaserc');
 const deployConfig = readJson('firebase.staging.json');
 const indexConfig = readJson('firebase.staging-indexes.json');
+const rulesConfig = readJson('firebase.staging-rules.json');
 const productionConfig = readJson('firebase.json');
 const env = {FIREBASE_STAGING_PROJECT: 'zarqa-erp-system'};
-const options = {ci: true, deployConfig, indexConfig, productionConfig};
+const options = {ci: true, deployConfig, indexConfig, rulesConfig, productionConfig};
 
 test('accepts explicit staging resources inside the production Firebase project', () => {
   assert.equal(stagingProject(config, env, options), 'zarqa-erp-system');
@@ -48,4 +49,23 @@ test('rejects rules, storage, and another database in the indexes deployment con
   assert.throws(() => stagingProject(config, env, {
     ...options, indexConfig: {firestore: {...indexConfig.firestore, database: '(default)'}},
   }));
+});
+
+test('rejects another database, bucket target, indexes, and project-wide resources in the rules config', () => {
+  for (const changed of [
+    {...rulesConfig, firestore: {...rulesConfig.firestore, database: '(default)'}},
+    {...rulesConfig, storage: [{...rulesConfig.storage[0], target: 'production'}]},
+    {...rulesConfig, firestore: {...rulesConfig.firestore, indexes: 'firestore.indexes.json'}},
+    {...rulesConfig, functions: {source: 'functions'}},
+  ]) {
+    assert.throws(() => stagingProject(config, env, {...options, rulesConfig: changed}));
+  }
+});
+
+test('rejects changing both Firebase aliases away from the approved project', () => {
+  const changed = structuredClone(config);
+  changed.projects.default = 'other-firebase-project';
+  changed.projects.staging = 'other-firebase-project';
+  changed.targets['other-firebase-project'] = changed.targets['zarqa-erp-system'];
+  assert.throws(() => stagingProject(changed, {...env, FIREBASE_STAGING_PROJECT: 'other-firebase-project'}, options));
 });
