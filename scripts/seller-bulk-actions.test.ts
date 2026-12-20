@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { canPrintLabel, canRequestPickup } from '../lib/seller/bulkActions';
 import type { Order } from '../lib/types/order';
+import { processPickupBatch } from '../lib/shipping/pickupBatch';
 
 function order(overrides: {
   payment?: Partial<Order['payment']>;
@@ -41,4 +42,39 @@ test('label selection requires a recorded shipment and waybill', () => {
   assert.equal(canPrintLabel(order({ status: 'cancelled', shipping: printable.shipping })), false);
   assert.equal(canPrintLabel(order({ shipping: { ...printable.shipping, provider_status: 'return_in_transit' } })), false);
   assert.equal(canPrintLabel(order({ shipping: { ...printable.shipping, biteship_order_id: 'bad/id' } })), false);
+});
+
+test('pickup batches keep successful orders and per-order issues', async () => {
+  const calls: string[][] = [];
+  const outcome = await processPickupBatch(['a', 'b', 'c', 'd'], async (ids) => {
+    calls.push(ids);
+    return ids[0] === 'a'
+      ? { results: [{ orderId: 'a', waybill_number: 'AWB-A' }, { orderId: 'c', waybill_number: 'AWB-C' }], issues: [{ orderId: 'b', code: 'review' }] }
+      : { results: [{ orderId: 'd', waybill_number: 'AWB-D' }], issues: [] };
+  });
+  assert.deepEqual(calls, [['a', 'b', 'c'], ['d']]);
+  assert.deepEqual(outcome.results.map((item) => item.orderId), ['a', 'c', 'd']);
+  assert.deepEqual(outcome.issues, [{ orderId: 'b', code: 'review' }]);
+  assert.deepEqual(outcome.unconfirmed, []);
+  assert.deepEqual(outcome.notAttempted, []);
+  assert.equal(outcome.interrupted, false);
+});
+
+test('a lost response preserves earlier successes and never sends later chunks', async () => {
+  const calls: string[][] = [];
+  const outcome = await processPickupBatch(['a', 'b', 'c', 'd', 'e', 'f', 'g'], async (ids) => {
+    calls.push(ids);
+    if (ids[0] === 'd') throw new Error('connection dropped');
+    return { results: ids.map((orderId) => ({ orderId, waybill_number: 'AWB' })) };
+  });
+  assert.deepEqual(calls, [['a', 'b', 'c'], ['d', 'e', 'f']]);
+  assert.deepEqual(outcome.results.map((item) => item.orderId), ['a', 'b', 'c']);
+  assert.deepEqual(outcome.unconfirmed, ['d', 'e', 'f']);
+  assert.deepEqual(outcome.notAttempted, ['g']);
+  assert.equal(outcome.interrupted, true);
+});
+
+test('an order omitted from the server response remains unconfirmed', async () => {
+  const outcome = await processPickupBatch(['a', 'b'], async () => ({ results: [{ orderId: 'a', waybill_number: 'AWB' }] }));
+  assert.deepEqual(outcome.unconfirmed, ['b']);
 });
