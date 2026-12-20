@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { use, useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
@@ -17,7 +19,9 @@ function formatRupiah(amount: number): string {
 export default function SellerOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [result, setResult] = useState<{ id: string; order: Order | null; error: string }>();
-  const { isOwner, isStaff } = useRole();
+  const { hasRole } = useRole();
+  const canFollowup = hasRole('operations', 'returns_manager');
+  const canChat = hasRole('operations', 'customer_support');
   const { user } = useAuth();
 
   useEffect(() => {
@@ -68,7 +72,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
         )}
       </div>
 
-      {isOwner && <ShipmentFollowup order={order} />}
+      {canFollowup && <ShipmentFollowup order={order} />}
 
       <div className="space-y-2 rounded-lg border border-neutral-200 bg-white p-3">
         {order.items.map((item) => (
@@ -86,10 +90,11 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
       <div className="rounded-lg border border-neutral-200 bg-white p-3 text-sm text-neutral-600">
         <p className="font-medium text-neutral-900">Alamat Pengiriman</p>
         <p>{order.shipping.customer_name} · {order.shipping.phone}</p>
+        {hasRole('customer_support', 'operations') && <Link href={`/seller/customers/${order.userId}`} className="text-xs underline">Lihat profil pelanggan</Link>}
         <p>{order.shipping.address.detail}, {order.shipping.address.district}, {order.shipping.address.city}, {order.shipping.address.province} {order.shipping.address.postalCode}</p>
       </div>
 
-      {isStaff && user && (
+      {canChat && user && (
         <OrderChat orderId={order.id} viewer="staff" uid={user.uid}
           reply={{ status: order.status, waybill: order.shipping.waybill_number, courier: order.shipping.courier }} />
       )}

@@ -6,7 +6,8 @@ import { useRole } from '@/lib/auth/useRole';
 import { useOrderChatThreads } from '@/lib/data/orderChat';
 
 export default function SellerMessagesPage() {
-  const { isStaff, loading } = useRole();
+  const { hasRole, loading } = useRole();
+  const isStaff = hasRole('customer_support', 'operations');
   const [onlyAwaiting, setOnlyAwaiting] = useState(true);
   const [pages, setPages] = useState(1);
 

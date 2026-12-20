@@ -4,12 +4,14 @@ export function PriceBreakdown({
   subtotal,
   shippingFee,
   discount = 0,
+  bundleDiscount = 0,
 }: {
   subtotal: number;
   shippingFee: number | null;
   discount?: number;
+  bundleDiscount?: number;
 }) {
-  const total = subtotal + (shippingFee ?? 0) - discount;
+  const total = subtotal + (shippingFee ?? 0) - discount - bundleDiscount;
 
   return (
     <div className="space-y-1.5 rounded-lg border border-neutral-200 p-3 text-sm">
@@ -21,6 +23,12 @@ export function PriceBreakdown({
         <span>Ongkos Kirim</span>
         <span>{shippingFee === null ? 'Pilih ekspedisi' : formatRupiah(shippingFee)}</span>
       </div>
+      {bundleDiscount > 0 && (
+        <div className="flex justify-between text-accent">
+          <span>Hemat paket</span>
+          <span>-{formatRupiah(bundleDiscount)}</span>
+        </div>
+      )}
       {discount > 0 && (
         <div className="flex justify-between text-accent">
           <span>Diskon Voucher</span>

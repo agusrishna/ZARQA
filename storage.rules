@@ -13,8 +13,15 @@ service firebase.storage {
         : request.auth.token.get('zarqa_role', null);
     }
 
+    function roles() {
+      return bucket == 'zarqa-erp-system-staging'
+        ? request.auth.token.get('zarqa_staging_roles', [])
+        : request.auth.token.get('zarqa_roles', []);
+    }
+
     function isStaff() {
-      return isSignedIn() && (role() == 'owner' || role() == 'warehouse_manager');
+      return isSignedIn() && ('owner' in roles() || 'catalog_manager' in roles() || 'warehouse_manager' in roles()
+        || (roles().size() == 0 && (role() == 'owner' || role() == 'warehouse_manager')));
     }
 
     // Product images/video — public read (storefront), staff-only upload.
