@@ -86,6 +86,33 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Scheduled home campaigns. The live one replaces the hero text between
+    // startsAt and endsAt; links stay on this store's category and search pages.
+    match /zarqa_storefront/home/campaigns/{campaignId} {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasAll(['title', 'body', 'cta', 'href', 'startsAt', 'endsAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['title', 'body', 'cta', 'href', 'startsAt', 'endsAt', 'updatedAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 80
+        && request.resource.data.body is string
+        && request.resource.data.body.size() > 0
+        && request.resource.data.body.size() <= 180
+        && request.resource.data.cta is string
+        && request.resource.data.cta.size() > 0
+        && request.resource.data.cta.size() <= 36
+        && request.resource.data.href is string
+        && request.resource.data.href.matches('^/(kategori(/[a-z0-9-]{1,60})?|search([?]q=[a-z0-9+%-]{1,60})?)$')
+        && request.resource.data.startsAt is timestamp
+        && request.resource.data.endsAt is timestamp
+        && request.resource.data.endsAt > request.resource.data.startsAt
+        && request.resource.data.endsAt > request.time
+        && request.resource.data.endsAt <= request.resource.data.startsAt + duration.value(90, 'd')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner();
+    }
+
     // Profile documents. `role` mirrors the JWT custom claim for display only —
     // it can never be set/changed by a direct client write, only by the
     // set_user_role Cloud Function (Admin SDK, bypasses these rules).

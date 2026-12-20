@@ -1,8 +1,8 @@
 feature,area,priority,original,clone,notes
-Browse home and campaigns,buyer discovery,must,yes,partial,Curated home and owner-managed hero exist; scheduled campaign engine remains open
+Browse home and campaigns,buyer discovery,must,yes,partial,Curated home owner-managed hero and scheduled campaigns that replace the hero text in WIB windows exist; campaign images product sets and landing pages remain open
 Browse categories,buyer discovery,must,yes,partial,Category pages filter by size colour price and stock on the same variant with counts five sorts and URL pages; no nested categories or seller-defined attributes beyond size and colour and the whole active catalog is read per visit
 Search and sort products,buyer discovery,must,yes,partial,Ranked multi-word search across name category variants and description with typo tolerance six sorts and URL pages; whole active catalog is read per visit and needs a search index before the catalog grows past a few hundred products
-Filter by size color price and stock,buyer discovery,should,yes,partial,Category pages filter size colour price and stock on the same variant; search results have no filters yet
+Filter by size color price and stock,buyer discovery,should,yes,yes,Category and search pages filter size colour price and stock on the same variant with counts and shareable URLs
 Product media and variant selection,buyer product,must,yes,partial,Gallery and SKU selection exist; real media pending
 Size guide and care details,buyer product,should,yes,partial,Size guide display and seller editing merged; production validation pending
 Ratings and verified reviews,buyer product,should,yes,partial,Review flow exists but production validation pending

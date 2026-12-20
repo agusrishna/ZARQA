@@ -56,3 +56,11 @@ test('builds shareable links and counts active filters', () => {
   assert.deepEqual(toggleValue(['M'], 'M'), []);
   assert.deepEqual(toggleValue(['M'], 'L'), ['M', 'L']);
 });
+
+test('keeps the search query with filters, and relevance as its default sort', () => {
+  const f = { ...NO_FILTERS, colors: ['Hitam'] };
+  assert.equal(catalogHref('/search', f, 'relevance', 1, 'kemeja linen'), '/search?q=kemeja+linen&color=Hitam');
+  assert.equal(catalogHref('/search', f, 'newest', 1, 'kemeja'), '/search?q=kemeja&color=Hitam&sort=newest');
+  assert.equal(catalogHref('/search', NO_FILTERS, 'newest', 2), '/search?page=2');
+  assert.equal(catalogHref('/search', f, 'price_asc', 1, '   '), '/search?color=Hitam&sort=price_asc');
+});

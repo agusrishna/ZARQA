@@ -9,7 +9,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { addDoc, collection, deleteDoc, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { Timestamp, addDoc, collection, deleteDoc, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 
 const PROJECT_ID = 'zarqa-rules-test';
 
@@ -79,6 +79,26 @@ async function main() {
   check('customer CANNOT teach a template', await assertFails(updateDoc(doc(customer, template), { uses: increment(1) })).then(() => true, () => false));
   check('customer CANNOT delete a template', await assertFails(deleteDoc(doc(customer, template))).then(() => true, () => false));
   check('staff CAN delete a template', await assertSucceeds(deleteDoc(doc(warehouse, template))).then(() => true, () => false));
+
+  const campaign = 'zarqa_storefront/home/campaigns/c1';
+  const nowMs = Date.now();
+  const campaignContent = {
+    title: 'Pekan Gamis', body: 'Koleksi gamis pilihan.', cta: 'Lihat gamis', href: '/kategori/gamis',
+    startsAt: Timestamp.fromMillis(nowMs - 3600_000), endsAt: Timestamp.fromMillis(nowMs + 86400_000), updatedAt: serverTimestamp(),
+  };
+  check('owner CAN schedule a home campaign', await assertSucceeds(setDoc(doc(owner, campaign), campaignContent)).then(() => true, () => false));
+  check('public CAN read home campaigns', await assertSucceeds(getDoc(doc(anon, campaign))).then(() => true, () => false));
+  check('customer CANNOT schedule a campaign', await assertFails(setDoc(doc(customer, 'zarqa_storefront/home/campaigns/c2'), campaignContent)).then(() => true, () => false));
+  check('other app owner CANNOT schedule a campaign', await assertFails(setDoc(doc(otherAppOwner, 'zarqa_storefront/home/campaigns/c2'), campaignContent)).then(() => true, () => false));
+  check('owner CANNOT link a campaign off-site', await assertFails(setDoc(doc(owner, campaign), { ...campaignContent, href: 'https://example.com' })).then(() => true, () => false));
+  check('owner CANNOT link a campaign to seller pages', await assertFails(setDoc(doc(owner, campaign), { ...campaignContent, href: '/seller' })).then(() => true, () => false));
+  check('owner CAN link a campaign to a search', await assertSucceeds(setDoc(doc(owner, campaign), { ...campaignContent, href: '/search?q=kemeja+linen' })).then(() => true, () => false));
+  check('owner CANNOT end a campaign before it starts', await assertFails(setDoc(doc(owner, campaign), { ...campaignContent, endsAt: Timestamp.fromMillis(nowMs - 7200_000) })).then(() => true, () => false));
+  check('owner CANNOT schedule a campaign that already ended', await assertFails(setDoc(doc(owner, campaign), { ...campaignContent, startsAt: Timestamp.fromMillis(nowMs - 7200_000), endsAt: Timestamp.fromMillis(nowMs - 3600_000) })).then(() => true, () => false));
+  check('owner CANNOT run a campaign over 90 days', await assertFails(setDoc(doc(owner, campaign), { ...campaignContent, endsAt: Timestamp.fromMillis(nowMs + 91 * 86400_000) })).then(() => true, () => false));
+  check('owner CANNOT add extra campaign fields', await assertFails(setDoc(doc(owner, campaign), { ...campaignContent, html: '<script>' })).then(() => true, () => false));
+  check('customer CANNOT delete a campaign', await assertFails(deleteDoc(doc(customer, campaign))).then(() => true, () => false));
+  check('owner CAN delete a campaign', await assertSucceeds(deleteDoc(doc(owner, campaign))).then(() => true, () => false));
 
   const storefront = 'zarqa_storefront/home';
   const homeContent = { heroTitle: 'Koleksi ZARQA', heroBody: 'Pilih busana yang tepat.', heroCta: 'Lihat koleksi', heroHref: '/kategori', updatedAt: serverTimestamp() };
