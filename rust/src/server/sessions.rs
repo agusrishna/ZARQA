@@ -46,6 +46,9 @@ fn same_origin(headers: &HeaderMap) -> Result<(), Code> {
         Err(Code::FORBIDDEN)
     }
 }
+fn zarqa_role(claims: &Value) -> &str {
+    claims["zarqa_role"].as_str().unwrap_or("customer")
+}
 async fn lookup(state: &State, token: &str) -> Result<Identity, Code> {
     if token.is_empty() || token.len() > 8192 {
         return Err(Code::UNAUTHORIZED);
@@ -66,8 +69,23 @@ async fn lookup(state: &State, token: &str) -> Result<Identity, Code> {
         serde_json::from_str(user["customAttributes"].as_str().unwrap_or("{}")).unwrap_or_default();
     Ok(Identity {
         uid,
-        role: claims["role"].as_str().unwrap_or("customer").into(),
+        role: zarqa_role(&claims).into(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_zarqa_claim_grants_staff_role() {
+        assert_eq!(zarqa_role(&json!({"role": "owner"})), "customer");
+        assert_eq!(
+            zarqa_role(&json!({"zarqa_role": "warehouse_manager"})),
+            "warehouse_manager"
+        );
+        assert_eq!(zarqa_role(&json!({"zarqa_role": "owner"})), "owner");
+    }
 }
 pub async fn login(
     App(state): App<State>,
