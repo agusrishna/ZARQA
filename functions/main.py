@@ -32,6 +32,7 @@ from services.payment_recovery import settle_expired_order
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.order_chat import record_message
 from services.audit_log import purge_old_audit, record_action, record_write
+from services.staff_notifications import deliver_staff_order_notices, purge_old_staff_notices
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
@@ -267,6 +268,13 @@ def on_storefront_audit(event: firestore_fn.AuthEvent) -> None:
 @firestore_fn.on_document_written_with_auth_context(document='zarqa_storefront/home/campaigns/{campaignId}', database=database_id)
 def on_campaign_audit(event: firestore_fn.AuthEvent) -> None:
     record_write(event, 'campaign', event.params['campaignId'])
+
+
+@firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
+def on_order_notify_staff(event: firestore_fn.Event) -> None:
+    before = (event.data.before.to_dict() if event.data.before else None) or {}
+    after = (event.data.after.to_dict() if event.data.after else None) or {}
+    deliver_staff_order_notices(event.params['orderId'], before, after)
 
 
 @firestore_fn.on_document_created(document='products/{productId}/reviews/{reviewId}', database=database_id)
@@ -791,3 +799,6 @@ def purge_old_buyer_notices(event: scheduler_fn.ScheduledEvent) -> None:
     audit_deleted = purge_old_audit()
     if audit_deleted:
         logging.info('Deleted %s audit entries past retention', audit_deleted)
+    staff_deleted = purge_old_staff_notices()
+    if staff_deleted:
+        logging.info('Deleted %s staff notices past retention', staff_deleted)
