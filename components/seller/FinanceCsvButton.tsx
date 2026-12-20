@@ -2,14 +2,9 @@
 
 import { useState } from 'react';
 import { ExportTooLargeError, fetchPaidOrdersForExport } from '@/lib/data/finance';
+import { toEpochSeconds } from '@/lib/firestoreTime';
 import { MAX_EXPORT_ORDERS, financeCsv, financeCsvName } from '@/lib/seller/financeCsv';
 import type { FinancePeriod } from '@/lib/seller/financePeriod';
-
-function seconds(value: unknown) {
-  if (typeof value === 'number') return value;
-  const raw = (value as { seconds?: unknown } | undefined)?.seconds;
-  return typeof raw === 'number' ? raw : undefined;
-}
 
 export function FinanceCsvButton({ period }: { period: FinancePeriod }) {
   const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
@@ -20,7 +15,7 @@ export function FinanceCsvButton({ period }: { period: FinancePeriod }) {
       const orders = await fetchPaidOrdersForExport(period, MAX_EXPORT_ORDERS);
       const csv = financeCsv(orders.map((order) => ({
         orderId: order.id,
-        paidAtSeconds: seconds(order.payment.paid_at),
+        paidAtSeconds: toEpochSeconds(order.payment.paid_at),
         status: order.status,
         subtotal: order.financials.subtotal,
         discount: order.financials.discount ?? 0,
