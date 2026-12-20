@@ -11,7 +11,7 @@ const SNAP_JS_SRC =
 
 export default function CustomerLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col bg-white">
+    <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col bg-white">
       {process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY && (
         <Script
           src={SNAP_JS_SRC}

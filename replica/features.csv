@@ -1,5 +1,5 @@
 feature,area,priority,original,clone,notes
-Browse home and campaigns,buyer discovery,must,yes,partial,Home exists; campaign scheduling remains open
+Browse home and campaigns,buyer discovery,must,yes,partial,Curated home and owner-managed hero exist; scheduled campaign engine remains open
 Browse categories,buyer discovery,must,yes,partial,Category routes exist; full facet coverage remains open
 Search and sort products,buyer discovery,must,yes,partial,Ranked multi-word search across name category variants and description with typo tolerance six sorts and URL pages; whole active catalog is read per visit and needs a search index before the catalog grows past a few hundred products
 Filter by size color price and stock,buyer discovery,should,yes,partial,Some filters exist
@@ -17,10 +17,10 @@ Order list and status tabs,buyer orders,must,yes,partial,Bounded cursor pages no
 Shipment tracking timeline,buyer orders,must,yes,partial,History and status display merged; live provider validation pending
 Cancel and return request,buyer aftersales,must,yes,partial,Return routes exist; refund execution manual
 Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exists; end to end validation pending
-Buyer seller messaging,buyer support,should,yes,no,No conversation data model or UI
-Buyer notifications,buyer support,should,yes,partial,In-app order notices for payment shipment and return changes with unread badge; push email and preferences remain open
-Seller task dashboard,seller dashboard,must,yes,partial,GMV and order count plus task shortcuts exist; queue counts and SLA remain open
-Seller order queue and filters,seller orders,must,yes,partial,Bounded status filters have shareable URLs and exact ID lookup; combined filters SLA and saved views remain open
+Buyer seller messaging,buyer support,should,yes,partial,Asynchronous order messages and staff inbox exist; general realtime chat and attachments remain open
+Buyer notifications,buyer support,should,yes,partial,In-app order notices with unread badge and preferences exist; push and email remain open
+Seller task dashboard,seller dashboard,must,yes,partial,GMV order count task shortcuts and queue counts exist; formal SLA and mobile acceptance remain open
+Seller order queue and filters,seller orders,must,yes,partial,Bounded filters exact ID lookup saved views and mobile order cards exist; staging validation remains open
 Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and labels exist; live provider unverified
 Bulk shipment and label print,seller logistics,must,yes,partial,Bulk pickup and label selection have separate eligibility counts and partial response feedback; live provider recovery remains open
 Shipment exception handling,seller logistics,must,yes,partial,Open PR 15 proposes returned shipment actions
@@ -39,6 +39,16 @@ Opt in broadcast,seller customers,could,yes,no,Requires consent and delivery con
 Revenue fees and refunds ledger,seller finance,must,yes,partial,Owner period summary of paid orders with shipping discount and paid-then-cancelled totals traced to orders; Midtrans fees courier cost return refunds and settlement pending
 Payment reconciliation queue,seller finance,must,yes,yes,Owner only read queue merged; resolution remains manual and belongs to ledger workflow
 Sales traffic and conversion analytics,seller analytics,should,yes,partial,Daily sales metric exists; traffic funnel absent
+Owner managed home hero,buyer discovery,should,yes,yes,Single scoped document with owner-only validated editing and server render
+Editorial and brand content,buyer discovery,should,yes,partial,Service-value section and footer exist; blog and managed editorial content absent
+Loyalty points and membership,buyer retention,could,yes,no,Requires owner-defined accrual redemption accounting and terms
+Seller mobile navigation,seller dashboard,must,yes,yes,Responsive five-tab navigation to existing tools
+Seller marketing hub,seller promotion,should,yes,partial,Links to vouchers catalog and storefront; campaigns live and attribution absent
+Seller notification inbox,seller dashboard,should,yes,no,Task counts exist but no dedicated seller notice inbox or read state
+Seven-day sales performance,seller analytics,should,yes,partial,Bounded seven-day transaction aggregate and top five sold products exist; visitors conversion and attribution absent
+Seller settlement and transaction history,seller finance,should,yes,partial,Order and finance views exist; provider settlement ledger absent
+Seller assistant,seller settings,could,yes,no,Documentation and safe task-aware assistance not implemented
+Newsletter opt in,buyer retention,could,yes,no,Requires consent record unsubscribe and delivery provider
 Staff roles and audit,seller settings,must,yes,partial,Roles exist; detailed audit and last owner guard pending
 Warehouse and courier settings,seller settings,should,yes,partial,Single origin config exists; settings UI absent
 Shopee wallet and seller balance,seller finance,could,yes,skip,Shopee financial account cannot be reproduced

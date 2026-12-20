@@ -2,6 +2,8 @@
 
 Dokumen ini menerjemahkan [pemetaan fitur](recon.md) menjadi urutan implementasi. Keputusan pemilik: **satu toko ZARQA**. “Replika Shopee” berarti cakupan pekerjaan dan mutu alur yang relevan, bukan marketplace multipenjual atau penggunaan aset dan layanan milik Shopee.
 
+Tambahan referensi pemilik: [10 screenshot beranda EIGER dan 18 screenshot Shopee Seller](screenshot-map.md). Pembeli menggabungkan kurasi dan kejelasan konten EIGER dengan alur transaksi Shopee yang cocok bagi ZARQA; seller memakai padanan mandiri. Target keduanya web responsif.
+
 ## Stack dan batas kepemilikan
 
 | Bagian | Pilihan | Alasan |

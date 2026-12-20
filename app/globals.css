@@ -7,6 +7,7 @@
   --gold: #cbb17b;
   --accent: #155448;
   --accent-soft: #e9f0e9;
+  --highlight: #d8c59d;
 }
 
 @theme inline {
@@ -19,6 +20,7 @@
   --color-foreground: var(--foreground);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-highlight: var(--highlight);
   --font-sans: "Segoe UI", Arial, sans-serif;
   --font-mono: Consolas, "Courier New", monospace;
 }

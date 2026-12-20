@@ -2,16 +2,18 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Search } from 'lucide-react';
+import { Search, ShoppingBag } from 'lucide-react';
 import { NotificationBell } from '@/components/customer/NotificationBell';
+import { useCart } from '@/lib/data/cart';
 
 export function TopSearchBar() {
   const pathname = usePathname();
+  const { itemCount } = useCart();
   // /search renders its own dedicated search header instead.
   if (pathname.startsWith('/search')) return null;
 
   return (
-    <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-neutral-200 bg-neutral-900 px-4 py-3">
+    <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-neutral-200 bg-neutral-900 px-4 py-3 sm:px-8">
       <Link href="/" className="shrink-0 text-lg font-extrabold tracking-tight text-white">
         ZARQA
       </Link>
@@ -21,6 +23,15 @@ export function TopSearchBar() {
       >
         <Search size={16} />
         Cari produk...
+      </Link>
+      <nav aria-label="Navigasi pembeli desktop" className="hidden items-center gap-4 text-sm text-white md:flex">
+        <Link href="/kategori" className="hover:underline">Kategori</Link>
+        <Link href="/orders" className="hover:underline">Pesanan</Link>
+        <Link href="/profile" className="hover:underline">Akun</Link>
+      </nav>
+      <Link href="/cart" aria-label={`Keranjang, ${itemCount} produk`} className="relative text-white focus-visible:outline-2 focus-visible:outline-white">
+        <ShoppingBag size={21} aria-hidden="true" />
+        {itemCount > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-highlight px-1 text-[10px] font-bold text-neutral-900">{itemCount > 99 ? '99+' : itemCount}</span>}
       </Link>
       <NotificationBell />
     </header>

@@ -2,7 +2,7 @@
 
 Tanggal: 18 Desember 2026. Platform: web pembeli dan web Seller Center. Cakupan: **satu toko ZARQA**, bukan marketplace banyak penjual. Tujuan: meniru kelengkapan pekerjaan dan kemudahan alur, dengan merek, konten, warna, data, serta aturan bisnis ZARQA sendiri.
 
-Metode: `replica-recon` dari [replica-skill](https://github.com/Jakeschincariol/replica-skill) commit `77c9436fb3d18c3d58169efb8caf4fe906b0dc51`. Pemetaan ini memakai dokumentasi publik dan kode ZARQA. Belum ada observasi akun Seller Centre asli; rincian keadaan layar yang belum terlihat diberi label **perlu observasi**, bukan dianggap terverifikasi.
+Metode: `replica-recon` dari [replica-skill](https://github.com/Jakeschincariol/replica-skill) commit `77c9436fb3d18c3d58169efb8caf4fe906b0dc51`. Pemetaan awal memakai dokumentasi publik dan kode ZARQA. Pemilik kemudian memberikan 10 screenshot beranda pembeli EIGER dan 18 screenshot Shopee Seller toko ZARQA. [Peta screenshot](screenshot-map.md) mencatat apa yang terlihat; interaksi di balik tombol tetap **perlu observasi**, bukan dianggap terverifikasi.
 
 ## Sumber
 
