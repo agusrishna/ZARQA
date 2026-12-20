@@ -38,3 +38,19 @@ test('history CSV lists one row per changed SKU and defuses formulas', async () 
   assert.match(rows[1], /"A",10,8,-2$/);
   assert.match(rows[3], /"Kerudung","wh-1","","",,,0$/);
 });
+
+test('suggests never-counted, stale, nearly-out and best-selling products first', async () => {
+  const { countSuggestions } = await import('../lib/seller/stockCount');
+  const now = 1_766_300_000;
+  const day = 86400;
+  const v = (stock: number, reserved = 0) => ({ stock, reserved });
+  const list = countSuggestions([
+    { id: 'fresh', name: 'Fresh', soldCount: 0, lastCountSeconds: now - 2 * day, variants: [v(10)] },
+    { id: 'never', name: 'Never', soldCount: 0, variants: [v(10)] },
+    { id: 'stale', name: 'Stale', soldCount: 0, lastCountSeconds: now - 45 * day, variants: [v(10)] },
+    { id: 'low', name: 'Low', soldCount: 0, lastCountSeconds: now - 2 * day, variants: [v(4, 2)] },
+    { id: 'empty', name: 'Empty', soldCount: 50, variants: [v(0)] },
+  ], now);
+  assert.deepEqual(list.map((p) => p.id), ['never', 'stale', 'low']);
+  assert.deepEqual(list[1].reasons, ['Terakhir dihitung 45 hari lalu']);
+});
