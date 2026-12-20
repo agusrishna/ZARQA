@@ -93,3 +93,25 @@ def test_purge_deletes_only_old_zarqa_notices():
     assert purge_old_notices(now=now, batch_size=1, max_batches=5) >= 2
     assert sorted(d.id for d in inbox.get()) == ['other-app', 'recent']
     assert elsewhere.get().exists
+
+
+@pytest.mark.skipif(os.getenv('FIRESTORE_EMULATOR_HOST') != '127.0.0.1:8080'
+                    or os.getenv('GCLOUD_PROJECT') != 'demo-zarqa', reason='requires demo-zarqa Firestore emulator')
+def test_muted_kinds_are_skipped():
+    from services.buyer_notifications import deliver_order_notices, muted_kinds
+    from shared.firestore_client import db
+
+    uid = f'mute-{uuid.uuid4().hex[:8]}'
+    order_id = f'MUTE-{uuid.uuid4().hex[:8]}'
+    prefs = db.collection('users').document(uid).collection('preferences').document('notifications')
+    assert muted_kinds(db, uid) == set()
+    prefs.set({'muted': ['payment', 'nonsense']})
+    assert muted_kinds(db, uid) == {'payment'}
+
+    before = {'userId': uid, 'payment': {'status': 'pending'}, 'shipping': {'status': 'pending'}}
+    paid = {**before, 'payment': {'status': 'paid'}}
+    assert deliver_order_notices(order_id, before, paid) == 0
+    shipped = {**paid, 'shipping': {'status': 'picked_up'}}
+    assert deliver_order_notices(order_id, paid, shipped) == 1
+    ids = [d.id for d in db.collection('users').document(uid).collection('notifications').get()]
+    assert ids == [f'{order_id}-ship0-picked_up']

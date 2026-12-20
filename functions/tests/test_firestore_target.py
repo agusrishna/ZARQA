@@ -94,7 +94,7 @@ def test_firestore_triggers_bind_database_id_and_role_mutation_is_guarded():
                 if isinstance(stmt, ast.FunctionDef) and stmt.name == 'set_user_role':
                     role_fn_guarded = True
 
-    assert set(triggers) == {'on_order_paid_aggregate', 'on_order_notify_buyer', 'on_review_created'}
+    assert set(triggers) == {'on_order_paid_aggregate', 'on_order_notify_buyer', 'on_order_message_created', 'on_review_created'}
     assert role_fn_guarded, 'set_user_role must not be exposed when is_staging is True'
 
 
@@ -161,7 +161,7 @@ def test_staging_discovery_binds_named_database_and_dedicated_runtime_identity()
     assert 'set_user_role' not in endpoints
     assert {e['serviceAccount'] for e in endpoints.values()} == {STAGING_RUNTIME_SERVICE_ACCOUNT}
     events = {name: e['database'] for name, e in endpoints.items() if e['event']}
-    assert events == {'on_order_paid_aggregate': 'zarqa-staging', 'on_order_notify_buyer': 'zarqa-staging',
+    assert events == {'on_order_paid_aggregate': 'zarqa-staging', 'on_order_notify_buyer': 'zarqa-staging', 'on_order_message_created': 'zarqa-staging',
                       'on_review_created': 'zarqa-staging'}
 
 
@@ -170,7 +170,7 @@ def test_default_discovery_keeps_default_database_and_runtime_identity():
     assert 'set_user_role' in endpoints
     assert all(not e['serviceAccount'] for e in endpoints.values())
     events = {name: e['database'] for name, e in endpoints.items() if e['event']}
-    assert events == {'on_order_paid_aggregate': '(default)', 'on_order_notify_buyer': '(default)',
+    assert events == {'on_order_paid_aggregate': '(default)', 'on_order_notify_buyer': '(default)', 'on_order_message_created': '(default)',
                       'on_review_created': '(default)'}
 
 

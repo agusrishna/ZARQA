@@ -11,6 +11,8 @@ import { ReviewFormSheet } from '@/components/customer/ReviewFormSheet';
 import { OrderReturnPanel } from '@/components/customer/OrderReturnPanel';
 import { OrderTimeline } from '@/components/customer/OrderTimeline';
 import { ShippingStatus } from '@/components/customer/ShippingStatus';
+import { OrderChat } from '@/components/OrderChat';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import type { Order, OrderItem } from '@/lib/types/order';
 import { formatRupiah } from '@/lib/format';
@@ -28,6 +30,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const { id } = use(params);
   const router = useRouter();
   const cart = useCart();
+  const { user } = useAuth();
   const [orderState, setOrderState] = useState<{ id: string; order: Order | null; error: string }>();
   const [completing, setCompleting] = useState(false);
   const [completeError, setCompleteError] = useState(false);
@@ -173,6 +176,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
           {reordering ? 'Menambahkan...' : 'Beli Lagi'}
         </Button>
       )}
+
+      {user && user.uid === order.userId && <OrderChat orderId={order.id} viewer="buyer" uid={user.uid} />}
 
       {reviewTarget && (
         <ReviewFormSheet
