@@ -128,13 +128,15 @@ PROVIDER_ENV = ('MIDTRANS_SERVER_KEY', 'MIDTRANS_IS_PRODUCTION', 'BITESHIP_API_K
 
 def clean_env(project):
     env = os.environ.copy()
-    for key in ('GOOGLE_APPLICATION_CREDENTIALS', 'ZARQA_APP_ENVIRONMENT', 'ZARQA_FIRESTORE_DATABASE', *PROVIDER_ENV):
+    for key in ('GOOGLE_APPLICATION_CREDENTIALS', 'ZARQA_APP_ENVIRONMENT', 'ZARQA_FIRESTORE_DATABASE',
+                'BITESHIP_ORIGIN_DISTRICT_ID', *PROVIDER_ENV):
         env.pop(key, None)
     env.update({
         'GCLOUD_PROJECT': project,
         'FIREBASE_CONFIG': json.dumps({'projectId': project}),
         'FIRESTORE_EMULATOR_HOST': '127.0.0.1:8080',
         'METADATA_SERVER_DETECTION': 'none',
+        'PYTHON_DOTENV_DISABLED': '1',
     })
     return env
 

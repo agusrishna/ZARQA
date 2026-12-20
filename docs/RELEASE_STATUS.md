@@ -25,6 +25,8 @@ Dokumen ini mendampingi [grandplan](GRANDPLAN.md). Status di sini membedakan imp
 
 ## Gate sebelum deploy transaksi dan web
 
+Klaim staf ZARQA sekarang bernama `zarqa_role`. Penetapan role mempertahankan custom claims lain pada akun Firebase bersama, dan Rules hanya membaca `zarqa_role`. Sebelum deploy produksi, migrasikan akun owner ZARQA yang sudah ada ke klaim ini dengan UID yang diverifikasi terhadap profil ZARQA; lalu minta owner memperbarui ID token dan pastikan akses seller bekerja. Jangan menghapus atau mengubah klaim `role` global yang mungkin dipakai aplikasi lain. Deploy tidak boleh dilanjutkan jika owner ZARQA belum memiliki `zarqa_role=owner`.
+
 1. Pastikan tes CI pada commit yang sama lulus dan konfigurasi indeks serta rules staging lolos `scripts/staging-preflight.cjs --ci`.
 2. Database dan bucket staging sudah dibuat. Verifikasi lagi ID, lokasi, rules, dan izin deploy khusus resource tersebut sebelum menjalankan workflow.
 3. Isolasi Functions staging tersedia: `firebase.staging-functions.json`, trigger `database=database_id`, `set_user_role` disembunyikan, dan service account runtime khusus `zarqa-staging-functions` saat `is_staging=True`. Workflow manual `deploy-staging-functions.yml` menulis `functions/.env.staging` hanya di runner, deploy dengan alias `staging`, lalu memverifikasi env, service account, label codebase, dan database trigger setiap fungsi yang terdeploy. Sebelum menjalankannya, pemilik project perlu membuat service account runtime dan menyetujui IAM di [runbook](STAGING_RUNBOOK.md#gate-sebelum-staging-transaksi), lalu uji tidak ada penulisan ke database default.

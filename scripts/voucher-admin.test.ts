@@ -25,7 +25,7 @@ test('voucher admin pages are bounded and duplicate codes preserve existing vouc
       for (let i = 0; i < 27; i++) batch.set(doc(db, 'vouchers', `CODE${i}`), sample(`CODE${i}`, i));
       await batch.commit();
     });
-    const owner = env.authenticatedContext('owner-uid', { role: 'owner' }).firestore() as unknown as Firestore;
+    const owner = env.authenticatedContext('owner-uid', { zarqa_role: 'owner' }).firestore() as unknown as Firestore;
     const first = await loadVoucherPage(owner);
     assert.equal(first.vouchers.length, 25);
     assert.equal(first.hasNext, true);

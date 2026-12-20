@@ -1,4 +1,5 @@
 from firebase_functions import https_fn
+from shared.role_claim import ROLE_CLAIM
 
 
 def require_role(req: https_fn.CallableRequest, allowed_roles: set[str]) -> str:
@@ -11,7 +12,7 @@ def require_role(req: https_fn.CallableRequest, allowed_roles: set[str]) -> str:
             code=https_fn.FunctionsErrorCode.UNAUTHENTICATED,
             message='Login is required.',
         )
-    role = req.auth.token.get('role')
+    role = req.auth.token.get(ROLE_CLAIM)
     if role not in allowed_roles:
         raise https_fn.HttpsError(
             code=https_fn.FunctionsErrorCode.PERMISSION_DENIED,

@@ -16,7 +16,7 @@ export async function proxy(req: NextRequest) {
 
   try {
     const decoded = await adminAuth.verifySessionCookie(sessionCookie, true);
-    const role = decoded.role as string | undefined;
+    const role = decoded.zarqa_role as string | undefined;
 
     if (!role || !STAFF_ROLES.has(role)) {
       return NextResponse.redirect(new URL('/', req.url));

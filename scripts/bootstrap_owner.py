@@ -16,6 +16,10 @@ import sys
 
 import firebase_admin
 from firebase_admin import auth, firestore
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'functions'))
+from shared.role_claim import with_zarqa_role
 
 if len(sys.argv) != 2:
     print('Usage: python scripts/bootstrap_owner.py <email>')
@@ -32,7 +36,7 @@ if existing_owners:
     sys.exit(1)
 
 user = auth.get_user_by_email(email)
-auth.set_custom_user_claims(user.uid, {'role': 'owner'})
+auth.set_custom_user_claims(user.uid, with_zarqa_role(user.custom_claims, 'owner'))
 db.collection('users').document(user.uid).set({
     'uid': user.uid,
     'email': email,
