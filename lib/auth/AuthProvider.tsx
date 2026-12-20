@@ -23,7 +23,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       const tokenResult = await user.getIdTokenResult();
-      const role = (tokenResult.claims.role as UserRole | undefined) ?? null;
+      const role = (tokenResult.claims.zarqa_role as UserRole | undefined) ?? null;
 
       // Keep the server-verified session cookie (used by middleware/layouts)
       // in sync with the client's current ID token.

@@ -57,7 +57,7 @@ async function seedUsers() {
       const created = await auth.createUser({ email: u.email, password: u.password, displayName: u.displayName });
       uid = created.uid;
     }
-    await auth.setCustomUserClaims(uid, { role: u.role });
+    await auth.setCustomUserClaims(uid, { zarqa_role: u.role });
     await db.collection('users').doc(uid).set({
       uid,
       email: u.email,

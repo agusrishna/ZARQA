@@ -79,6 +79,9 @@ python scripts/bootstrap_owner.py owner@yourdomain.com
 
 It refuses to run if an owner already exists — every promotion after the
 first goes through the `/seller/users` page instead.
+The script sets `zarqa_role=owner` while preserving other Firebase custom
+claims. Existing ZARQA owners need the claim migrated before the namespaced
+role rules are deployed; see [release gate](docs/RELEASE_STATUS.md#gate-sebelum-deploy-transaksi-dan-web).
 
 ## Deploying
 
