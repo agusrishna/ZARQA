@@ -7,6 +7,8 @@ leaves an in-app notice for the buyer.
 from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
 
+from services.buyer_notifications import muted_kinds
+
 PREVIEW_CHARS = 140
 # Matches the marker buyer notice cleanup looks for.
 NOTICE_SOURCE = 'zarqa_order'
@@ -70,7 +72,7 @@ def record_message(order_id, message_id, message):
 
     notice = reply_notice(order_id, message_id, message)
     created = False
-    if notice:
+    if notice and 'chat' not in muted_kinds(db, user_id):
         notice_id, fields = notice
         try:
             (db.collection('users').document(user_id).collection('notifications').document(notice_id)

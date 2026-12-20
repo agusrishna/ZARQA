@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, doc, limit, onSnapshot, orderBy, query, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Timestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 
 export const NOTIFICATION_PAGE_SIZE = 30;
@@ -63,4 +63,36 @@ export async function markNotificationsRead(uid: string, ids: string[]) {
 
 export function unreadBadge(count: number) {
   return count >= UNREAD_BADGE_LIMIT ? '9+' : String(count);
+}
+
+export const NOTICE_KIND_OPTIONS: Array<{ kind: BuyerNotification['kind']; label: string; hint: string }> = [
+  { kind: 'payment', label: 'Pembayaran', hint: 'Pembayaran diterima atau dibatalkan' },
+  { kind: 'shipping', label: 'Pengiriman', hint: 'Paket dijemput, dalam perjalanan, dan tiba' },
+  { kind: 'return', label: 'Retur', hint: 'Keputusan pengajuan retur' },
+  { kind: 'chat', label: 'Pesan', hint: 'Balasan tim ZARQA untuk pertanyaan Anda' },
+];
+
+function preferencesDoc(uid: string) {
+  return doc(db, 'users', uid, 'preferences', 'notifications');
+}
+
+// Kinds the buyer turned off; undefined while loading.
+export function useMutedNoticeKinds(uid: string | undefined) {
+  const [state, setState] = useState<{ uid?: string; muted?: string[]; error?: string }>({});
+  useEffect(() => {
+    if (!uid) return;
+    return onSnapshot(
+      preferencesDoc(uid),
+      (snapshot) => {
+        const muted = snapshot.get('muted');
+        setState({ uid, muted: Array.isArray(muted) ? muted.filter((kind) => typeof kind === 'string') : [] });
+      },
+      () => setState({ uid, error: 'Pengaturan notifikasi belum dapat dimuat.' }),
+    );
+  }, [uid]);
+  return state.uid === uid ? state : {};
+}
+
+export function saveMutedNoticeKinds(uid: string, muted: string[]) {
+  return setDoc(preferencesDoc(uid), { muted, updatedAt: serverTimestamp() });
 }

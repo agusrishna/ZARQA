@@ -64,3 +64,18 @@ def test_record_message_ignores_unknown_order():
     from services.order_chat import record_message
 
     assert record_message(f'NOPE-{uuid.uuid4().hex[:8]}', 'm1', {'sender': 'buyer', 'text': 'x'}) == (False, False)
+
+
+@pytest.mark.skipif(os.getenv('FIRESTORE_EMULATOR_HOST') != '127.0.0.1:8080'
+                    or os.getenv('GCLOUD_PROJECT') != 'demo-zarqa', reason='requires demo-zarqa Firestore emulator')
+def test_muted_chat_updates_inbox_without_notice():
+    from services.order_chat import record_message
+    from shared.firestore_client import db
+
+    order_id = f'CHAT-{uuid.uuid4().hex[:8]}'
+    uid = f'buyer-{uuid.uuid4().hex[:8]}'
+    db.collection('orders').document(order_id).set({'userId': uid})
+    db.collection('users').document(uid).collection('preferences').document('notifications').set({'muted': ['chat']})
+    reply = {'sender': 'staff', 'text': 'Siap', 'createdAt': datetime.datetime.now(datetime.timezone.utc)}
+    assert record_message(order_id, 'm1', reply) == (True, False)
+    assert db.collection('users').document(uid).collection('notifications').get() == []
