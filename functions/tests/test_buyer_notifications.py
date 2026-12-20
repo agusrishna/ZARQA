@@ -90,9 +90,15 @@ def test_purge_deletes_only_old_zarqa_notices():
     elsewhere = db.collection('teams').document(uid).collection('notifications').document('x')
     elsewhere.set({'source': NOTICE_SOURCE, 'createdAt': old})
 
-    assert purge_old_notices(now=now, batch_size=1, max_batches=5) >= 2
-    assert sorted(d.id for d in inbox.get()) == ['other-app', 'recent']
-    assert elsewhere.get().exists
+    try:
+        assert purge_old_notices(now=now, batch_size=1, max_batches=5) >= 2
+        assert sorted(d.id for d in inbox.get()) == ['other-app', 'recent']
+        assert elsewhere.get().exists
+    finally:
+        # Left behind, these old notices would use up later runs' purge batches.
+        elsewhere.delete()
+        for doc in inbox.get():
+            doc.reference.delete()
 
 
 @pytest.mark.skipif(os.getenv('FIRESTORE_EMULATOR_HOST') != '127.0.0.1:8080'
