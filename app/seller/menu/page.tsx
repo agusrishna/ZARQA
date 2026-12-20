@@ -11,6 +11,7 @@ export default function SellerMenuPage() {
     ...(hasRole('customer_support', 'operations') ? [['Pelanggan', '/seller/customers']] : []),
     ...(hasRole('marketing') ? [['Voucher toko', '/seller/vouchers']] : []),
     ...(isOwner ? [['Paket hemat', '/seller/bundles']] : []),
+    ...(isOwner ? [['Atribusi promosi', 'C:/Program Files/Git/seller/attribution']] : []),
     ...(hasRole('operations', 'marketing', 'finance') ? [['Performa penjualan', '/seller/performance']] : []),
     ...(hasRole('catalog_manager', 'marketing') ? [['Tampilan beranda', '/seller/storefront']] : []),
     ...(hasRole('finance') ? [['Keuangan', '/seller/finance'], ['Rekonsiliasi pembayaran', '/seller/payments']] : []),

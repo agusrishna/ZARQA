@@ -7,6 +7,7 @@ from google.cloud import firestore
 
 from shared.firestore_client import db
 from shared.transactions import transact
+from services.attribution import attribution_increments
 
 
 def _date_id(order_data: dict) -> str:
@@ -36,6 +37,12 @@ def _aggregate(transaction, order_id):
         'gmv': firestore.Increment(total),
         'orders_count': firestore.Increment(1),
         'items_sold': firestore.Increment(items_qty),
+        'updatedAt': firestore.SERVER_TIMESTAMP,
+    }, merge=True)
+
+    transaction.set(db.collection('zarqa_attribution_daily').document(date_id), {
+        'date': date_id,
+        **attribution_increments(order_data, total, firestore.Increment),
         'updatedAt': firestore.SERVER_TIMESTAMP,
     }, merge=True)
 

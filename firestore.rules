@@ -418,6 +418,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Paid orders per channel, utm campaign and voucher; written by Functions.
+    match /zarqa_attribution_daily/{date} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
     // Visit and funnel counters from the track_visit callable. Session
     // markers stay server-only; they expire through a TTL policy.
     match /zarqa_traffic_daily/{date} {
