@@ -7,6 +7,16 @@ export interface ProductVariant {
   weight_grams?: number;
 }
 
+// Set by the owner; times are Firestore Timestamps or epoch ms after mapping.
+export interface FlashSale {
+  id: string;
+  price: number;
+  startsAt: number | { toMillis(): number };
+  endsAt: number | { toMillis(): number };
+  quota: number;
+  sold: number;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -17,6 +27,7 @@ export interface Product {
   category: string;
   price: number;
   compareAtPrice?: number;
+  flashSale?: FlashSale;
   weight_grams: number;
   variants: ProductVariant[];
   images: string[];

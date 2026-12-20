@@ -10,6 +10,7 @@ from services.shipment_sync import (
 )
 from shared.firestore_client import db
 from shared.transactions import transact
+from services.shipping_settings import load_shipping_settings
 
 
 def _claim(transaction, ref):
@@ -37,7 +38,8 @@ def _claim(transaction, ref):
         return None, 'not_ready'
 
     try:
-        payload = biteship.prepare_pickup(ref.id, order)
+        settings = load_shipping_settings(db=db)
+        payload = biteship.prepare_pickup(ref.id, order, *([settings] if settings else []))
     except biteship.BiteshipError:
         return None, 'invalid_pickup_data'
 

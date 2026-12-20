@@ -3,6 +3,7 @@ import time
 import logging
 import os
 import re
+import secrets
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from firebase_functions import firestore_fn, https_fn, options, scheduler_fn
@@ -10,7 +11,7 @@ from firebase_admin import auth as admin_auth
 from google.cloud import firestore
 
 from shared.auth_guard import require_role
-from shared.role_claim import assign_zarqa_role
+from shared.role_claim import assign_zarqa_roles, validate_roles, ROLES_CLAIM
 from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
 from adapters import biteship, midtrans
@@ -31,7 +32,11 @@ from services.webhook_ledger import apply_webhook, PaymentMismatch
 from services.payment_recovery import settle_expired_order
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.order_chat import record_message
+from services.audit_log import purge_old_audit, record_action, record_write
+from services.stock_history import purge_old_stock_history, record_stock_changes
+from services.customer_summary import apply_customer_events
 from services.staff_notifications import deliver_staff_order_notices, purge_old_staff_notices
+from services.shipping_settings import load_shipping_settings
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
@@ -70,7 +75,8 @@ def calculate_shipping(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
 
     try:
-        couriers = biteship.get_rates(destination_district_id, packages)
+        settings = load_shipping_settings(db=db)
+        couriers = biteship.get_rates(destination_district_id, packages, *([settings] if settings else []))
     except biteship.BiteshipError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(exc)) from exc
     return {'couriers': couriers}
@@ -248,6 +254,46 @@ def on_order_notify_buyer(event: firestore_fn.Event) -> None:
     deliver_order_notices(event.params['orderId'], before, after)
 
 
+@firestore_fn.on_document_written_with_auth_context(document='products/{productId}', database=database_id)
+def on_product_audit(event: firestore_fn.AuthEvent) -> None:
+    record_write(event, 'product', event.params['productId'])
+
+@firestore_fn.on_document_written_with_auth_context(document='products/{productId}/costs/{costId}', database=database_id)
+def on_product_cost_audit(event: firestore_fn.AuthEvent) -> None:
+    record_write(event, 'product_cost', event.params['productId'])
+
+@firestore_fn.on_document_written_with_auth_context(document='vouchers/{code}', database=database_id)
+def on_voucher_audit(event: firestore_fn.AuthEvent) -> None:
+    record_write(event, 'voucher', event.params['code'])
+
+@firestore_fn.on_document_written_with_auth_context(document='zarqa_storefront/home', database=database_id)
+def on_storefront_audit(event: firestore_fn.AuthEvent) -> None:
+    record_write(event, 'storefront', 'home')
+
+@firestore_fn.on_document_written_with_auth_context(document='zarqa_storefront/home/campaigns/{campaignId}', database=database_id)
+def on_campaign_audit(event: firestore_fn.AuthEvent) -> None:
+    record_write(event, 'campaign', event.params['campaignId'])
+
+def staff_actor(event) -> str | None:
+    """The signed-in user behind a client write; None for Functions and other services."""
+    auth_type, auth_id = getattr(event, 'auth_type', None), getattr(event, 'auth_id', None)
+    return auth_id if auth_id and auth_type not in ('service_account', 'system', 'api_key', 'unauthenticated') else None
+
+
+@firestore_fn.on_document_written_with_auth_context(document='products/{productId}', database=database_id)
+def on_product_stock_history(event: firestore_fn.AuthEvent) -> None:
+    before = (event.data.before.to_dict() if event.data and event.data.before else None) or {}
+    after = (event.data.after.to_dict() if event.data and event.data.after else None) or {}
+    record_stock_changes(event.params['productId'], before, after, event.id, staff_actor(event))
+
+
+@firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
+def on_order_customer_summary(event: firestore_fn.Event) -> None:
+    before = (event.data.before.to_dict() if event.data.before else None) or {}
+    after = (event.data.after.to_dict() if event.data.after else None) or {}
+    apply_customer_events(event.params['orderId'], before, after)
+
+
 @firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
 def on_order_notify_staff(event: firestore_fn.Event) -> None:
     before = (event.data.before.to_dict() if event.data.before else None) or {}
@@ -337,7 +383,7 @@ def submit_return_request(req: https_fn.CallableRequest) -> dict:
 
 @https_fn.on_call()
 def review_return_request(req: https_fn.CallableRequest) -> dict:
-    reviewer = require_role(req, {'owner'})
+    reviewer = require_role(req, {'returns_manager'})
     data = req.data if isinstance(req.data, dict) else {}
     order_id, note = _return_details(data, 'decisionNote')
     decision = data.get('decision')
@@ -345,9 +391,11 @@ def review_return_request(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Keputusan retur tidak valid.')
     try:
-        return {'status': review_return(order_id, reviewer, decision, note)}
+        status = review_return(order_id, reviewer, decision, note)
     except ReturnError as error:
         raise _return_failure(error) from None
+    record_action(reviewer, f'return_{decision}', 'order', order_id, f'Retur {order_id}', {'keputusan': decision, 'catatan': note})
+    return {'status': status}
 
 
 @https_fn.on_call()
@@ -361,7 +409,7 @@ def advance_return_request(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Langkah retur tidak valid.')
 
-    actor = req.auth.uid if action == 'ship' else require_role(req, {'owner', 'warehouse_manager'})
+    actor = req.auth.uid if action == 'ship' else require_role(req, {'returns_manager', 'warehouse_manager', 'warehouse_staff'})
     order_id = _return_order_id(data)
     details = {}
     if action == 'ship':
@@ -381,14 +429,17 @@ def advance_return_request(req: https_fn.CallableRequest) -> dict:
         details = {'result': result, 'note': note}
 
     try:
-        return {'status': advance_return(order_id, actor, action, details)}
+        status = advance_return(order_id, actor, action, details)
     except ReturnError as error:
         raise _return_failure(error) from None
+    if action != 'ship':
+        record_action(actor, f'return_{action}', 'order', order_id, f'Retur {order_id}', details)
+    return {'status': status}
 
 
 @https_fn.on_call()
 def resolve_return_request(req: https_fn.CallableRequest) -> dict:
-    actor = require_role(req, {'owner'})
+    actor = require_role(req, {'returns_manager'})
     data = req.data if isinstance(req.data, dict) else {}
     action = data.get('action')
     order_id = _return_order_id(data)
@@ -412,14 +463,16 @@ def resolve_return_request(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Tindak lanjut retur tidak valid.')
     try:
-        return {'status': resolve_return(order_id, actor, action, details)}
+        status = resolve_return(order_id, actor, action, details)
     except ReturnError as error:
         raise _return_failure(error) from None
+    record_action(actor, f'refund_{action}', 'order', order_id, f'Retur {order_id}', details)
+    return {'status': status}
 
 
 @https_fn.on_call()
 def record_return_inventory(req: https_fn.CallableRequest) -> dict:
-    actor = require_role(req, {'owner'})
+    actor = require_role(req, {'returns_manager', 'warehouse_manager'})
     data = req.data if isinstance(req.data, dict) else {}
     order_id, note = _return_details(data, 'note')
     action = data.get('action')
@@ -485,7 +538,7 @@ def biteship_webhook(req: https_fn.Request) -> https_fn.Response:
 
 @https_fn.on_call(timeout_sec=25)
 def biteship_shipping_label(req: https_fn.CallableRequest) -> dict:
-    require_role(req, {'owner', 'warehouse_manager'})
+    require_role(req, {'operations', 'warehouse_manager', 'warehouse_staff'})
     data = req.data if isinstance(req.data, dict) else {}
     order_id = data.get('orderId')
     paper = data.get('paperSize', '10x15cm')
@@ -536,7 +589,7 @@ def biteship_shipping_label(req: https_fn.CallableRequest) -> dict:
 
 @https_fn.on_call(timeout_sec=25)
 def biteship_bulk_labels(req: https_fn.CallableRequest) -> dict:
-    require_role(req, {'owner', 'warehouse_manager'})
+    require_role(req, {'operations', 'warehouse_manager', 'warehouse_staff'})
     data = req.data if isinstance(req.data, dict) else {}
     action = data.get('action')
     demo = biteship.IS_MOCK and os.getenv('FUNCTIONS_EMULATOR') == 'true'
@@ -594,7 +647,7 @@ def biteship_bulk_labels(req: https_fn.CallableRequest) -> dict:
 
 @https_fn.on_call(timeout_sec=25)
 def biteship_reconcile_shipment(req: https_fn.CallableRequest) -> dict:
-    require_role(req, {'owner', 'warehouse_manager'})
+    require_role(req, {'operations', 'warehouse_manager', 'warehouse_staff'})
     order_id = req.data.get('orderId') if isinstance(req.data, dict) else None
     if not isinstance(order_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', order_id):
         raise https_fn.HttpsError(
@@ -621,22 +674,24 @@ def biteship_reconcile_shipment(req: https_fn.CallableRequest) -> dict:
 
 @https_fn.on_call()
 def resolve_shipment_followup(req: https_fn.CallableRequest) -> dict:
-    actor = require_role(req, {'owner'})
+    actor = require_role(req, {'operations', 'returns_manager'})
     data = req.data if isinstance(req.data, dict) else {}
     order_id, note = _return_details(data, 'note')
     try:
-        return {'result': resolve_returned_shipment(order_id, actor, data.get('action'), note)}
+        result = resolve_returned_shipment(order_id, actor, data.get('action'), note)
     except FollowupError as error:
         code = {
             'not_found': https_fn.FunctionsErrorCode.NOT_FOUND,
             'invalid': https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
         }.get(error.code, https_fn.FunctionsErrorCode.FAILED_PRECONDITION)
         raise https_fn.HttpsError(code=code, message=str(error)) from None
+    record_action(actor, 'shipment_followup', 'order', order_id, f'Pengiriman {order_id}', {'tindakan': data.get('action'), 'catatan': note})
+    return {'result': result}
 
 
 @https_fn.on_call()
 def resolve_payment_reconciliation(req: https_fn.CallableRequest) -> dict:
-    actor = require_role(req, {'owner'})
+    actor = require_role(req, {'finance'})
     data = req.data if isinstance(req.data, dict) else {}
     record_id = data.get('recordId')
     note = data.get('note')
@@ -647,7 +702,7 @@ def resolve_payment_reconciliation(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Keterangan sampai 1000 karakter wajib diisi.')
     try:
-        return {'result': resolve_payment_review(record_id, actor, data.get('action'), note.strip())}
+        result = resolve_payment_review(record_id, actor, data.get('action'), note.strip())
     except ReviewError as error:
         code = {
             'not_found': https_fn.FunctionsErrorCode.NOT_FOUND,
@@ -658,11 +713,13 @@ def resolve_payment_reconciliation(req: https_fn.CallableRequest) -> dict:
         logging.exception('Payment review failed for %s', record_id)
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
                                   message='Stok pesanan tidak konsisten. Periksa pesanan secara manual.') from None
+    record_action(actor, 'payment_review', 'payment', record_id, f'Rekonsiliasi {record_id}', {'tindakan': data.get('action'), 'catatan': note.strip()})
+    return {'result': result}
 
 
 @https_fn.on_call(timeout_sec=540)
 def biteship_request_pickup(req: https_fn.CallableRequest) -> dict:
-    require_role(req, {'owner', 'warehouse_manager'})
+    require_role(req, {'operations', 'warehouse_manager', 'warehouse_staff'})
 
     order_ids = req.data.get('orderIds') if isinstance(req.data, dict) else None
     if (
@@ -697,30 +754,95 @@ def biteship_request_pickup(req: https_fn.CallableRequest) -> dict:
     return {'results': results, 'issues': issues}
 
 
-VALID_ROLES = {'customer', 'warehouse_manager', 'owner'}
-
-
 if not is_staging:
+    @https_fn.on_call()
+    def create_staff_account(req: https_fn.CallableRequest) -> dict:
+        """Owner creates a ZARQA-only staff identity and hands off its setup link."""
+        owner_uid = require_role(req, {'owner'})
+        email = req.data.get('email')
+        name = req.data.get('displayName')
+        try:
+            roles = validate_roles(req.data.get('roles'))
+        except (ValueError, TypeError) as exc:
+            raise https_fn.HttpsError(
+                code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT, message=str(exc),
+            ) from exc
+        if not roles or not isinstance(email, str) or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email.strip()) \
+                or not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+            raise https_fn.HttpsError(
+                code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                message='Valid email, name, and at least one staff role are required.',
+            )
+        email = email.strip().lower()
+        created_uid = None
+        profile_ref = None
+        try:
+            # Never reuse an Auth account that may belong to another app in
+            # this shared Firebase project.
+            user = admin_auth.create_user(
+                email=email, display_name=name.strip(), password=secrets.token_urlsafe(48),
+            )
+            created_uid = user.uid
+            profile_ref = db.collection('users').document(created_uid)
+            profile_ref.create({
+                'uid': created_uid, 'email': email, 'displayName': name.strip(),
+                'phone': '', 'addresses': [], 'roles': roles, 'role': roles[0],
+                'createdBy': owner_uid, 'createdAt': firestore.SERVER_TIMESTAMP,
+                'updatedAt': firestore.SERVER_TIMESTAMP,
+            })
+            admin_auth.set_custom_user_claims(created_uid, {ROLES_CLAIM: roles})
+            setup_link = admin_auth.generate_password_reset_link(email)
+            record_action(owner_uid, 'staff_created', 'user', created_uid,
+                          'Akun staf dibuat', {'email': email, 'roles': ', '.join(roles)})
+            return {'ok': True, 'uid': created_uid, 'setupLink': setup_link}
+        except Exception as exc:
+            if created_uid:
+                if profile_ref:
+                    try:
+                        profile_ref.delete()
+                    except Exception:
+                        logging.exception('Failed to roll back ZARQA staff profile')
+                try:
+                    admin_auth.delete_user(created_uid)
+                except Exception:
+                    logging.exception('Failed to roll back ZARQA staff Auth account')
+            if isinstance(exc, admin_auth.EmailAlreadyExistsError):
+                raise https_fn.HttpsError(
+                    code=https_fn.FunctionsErrorCode.ALREADY_EXISTS,
+                    message='Email already belongs to an account in this Firebase project.',
+                ) from exc
+            raise https_fn.HttpsError(
+                code=https_fn.FunctionsErrorCode.INTERNAL,
+                message='Could not create staff account.',
+            ) from exc
+
     @https_fn.on_call()
     def set_user_role(req: https_fn.CallableRequest) -> dict:
         require_role(req, {'owner'})
 
         target_uid = req.data.get('uid')
-        new_role = req.data.get('role')
+        new_roles = req.data.get('roles')
+        if new_roles is None and isinstance(req.data.get('role'), str):
+            new_roles = [] if req.data['role'] == 'customer' else [req.data['role']]
         if not isinstance(target_uid, str) or not target_uid.strip() or \
-                not isinstance(new_role, str) or new_role not in VALID_ROLES:
+                not isinstance(new_roles, list):
             raise https_fn.HttpsError(
                 code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
-                message=f'role must be one of {sorted(VALID_ROLES)}',
+                message='uid and roles are required.',
             )
 
         try:
-            assign_zarqa_role(admin_auth, db, target_uid, new_role, firestore.SERVER_TIMESTAMP)
+            roles = validate_roles(new_roles)
+            if target_uid == req.auth.uid and 'owner' not in roles:
+                raise ValueError('Owner cannot remove their own owner access.')
+            assign_zarqa_roles(admin_auth, db, target_uid, roles, firestore.SERVER_TIMESTAMP)
         except ValueError as exc:
             raise https_fn.HttpsError(
                 code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
                 message=str(exc),
             ) from exc
+        record_action(req.auth.uid, 'role_changed', 'user', target_uid,
+                      'Akses staf diubah', {'roles': ', '.join(roles) if roles else 'none'})
         return {'ok': True}
 
 
@@ -762,6 +884,12 @@ def purge_old_buyer_notices(event: scheduler_fn.ScheduledEvent) -> None:
     deleted = purge_old_notices()
     if deleted:
         logging.info('Deleted %s buyer notices past retention', deleted)
+    audit_deleted = purge_old_audit()
+    if audit_deleted:
+        logging.info('Deleted %s audit entries past retention', audit_deleted)
+    history_deleted = purge_old_stock_history()
+    if history_deleted:
+        logging.info('Deleted %s stock history entries past retention', history_deleted)
     staff_deleted = purge_old_staff_notices()
     if staff_deleted:
         logging.info('Deleted %s staff notices past retention', staff_deleted)

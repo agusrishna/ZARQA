@@ -26,7 +26,7 @@ function NoticeBell({ uid }: { uid?: string }) {
 
 export default function SellerLayout({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useAuth();
-  const { isStaff, isOwner, loading } = useRole();
+  const { isStaff, isOwner, hasRole, loading } = useRole();
   const pathname = usePathname();
 
   if (authLoading || loading) {
@@ -51,30 +51,32 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
         <div className="order-last lg:order-none"><NoticeBell uid={user?.uid} /></div>
         <nav aria-label="Navigasi seller desktop" className="hidden flex-wrap items-center gap-3 text-sm text-neutral-600 lg:flex">
           <Link href="/seller/dashboard">Dashboard</Link>
-          <Link href="/seller/orders">Pesanan</Link>
-          <Link href="/seller/returns">Retur</Link>
-          <Link href="/seller/messages">Pesan</Link>
-          <Link href="/seller/products">Produk</Link>
-          <Link href="/seller/vouchers">Voucher</Link>
-          <Link href="/seller/marketing">Pemasaran</Link>
-          {isOwner && <Link href="/seller/payments">Pembayaran</Link>}
-          {isOwner && <Link href="/seller/finance">Keuangan</Link>}
-          <Link href="/seller/performance">Performa</Link>
-          {isOwner && <Link href="/seller/storefront">Beranda toko</Link>}
+          {hasRole('operations', 'warehouse_manager', 'warehouse_staff', 'customer_support', 'returns_manager', 'finance') && <Link href="/seller/orders">Pesanan</Link>}
+          {hasRole('returns_manager', 'operations', 'warehouse_manager', 'warehouse_staff') && <Link href="/seller/returns">Retur</Link>}
+          {hasRole('customer_support', 'operations') && <Link href="/seller/messages">Pesan</Link>}
+          {hasRole('customer_support', 'operations') && <Link href="/seller/customers">Pelanggan</Link>}
+          {hasRole('catalog_manager', 'warehouse_manager') && <Link href="/seller/products">Produk</Link>}
+          {hasRole('marketing') && <Link href="/seller/vouchers">Voucher</Link>}
+          {hasRole('marketing') && <Link href="/seller/marketing">Pemasaran</Link>}
+          {hasRole('finance') && <Link href="/seller/payments">Pembayaran</Link>}
+          {hasRole('finance') && <Link href="/seller/finance">Keuangan</Link>}
+          {hasRole('operations', 'marketing', 'finance') && <Link href="/seller/performance">Performa</Link>}
+          {hasRole('catalog_manager', 'marketing') && <Link href="/seller/storefront">Beranda toko</Link>}
           {isOwner && <Link href="/seller/users">Pengguna</Link>}
+          {isOwner && <Link href="/seller/audit">Audit</Link>}
         </nav>
       </header>
       <main className="flex-1 p-4 pb-24 lg:pb-4">{children}</main>
-      <nav aria-label="Navigasi seller ponsel dan tablet" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav aria-label="Navigasi seller ponsel dan tablet" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         {[
           { href: '/seller/dashboard', label: 'Beranda', icon: House },
-          { href: '/seller/orders', label: 'Pesanan', icon: Package },
-          { href: '/seller/messages', label: 'Pesan', icon: MessageCircle },
-          { href: '/seller/marketing', label: 'Promosi', icon: Megaphone },
+          ...(hasRole('operations', 'warehouse_manager', 'warehouse_staff', 'customer_support', 'returns_manager', 'finance') ? [{ href: '/seller/orders', label: 'Pesanan', icon: Package }] : []),
+          ...(hasRole('customer_support', 'operations') ? [{ href: '/seller/messages', label: 'Pesan', icon: MessageCircle }] : []),
+          ...(hasRole('marketing') ? [{ href: '/seller/marketing', label: 'Promosi', icon: Megaphone }] : []),
           { href: '/seller/menu', label: 'Menu', icon: UserRound },
         ].map(({ href, label, icon: Icon }) => {
-          const active = pathname === href || (href === '/seller/menu' && ['/seller/products', '/seller/returns', '/seller/finance', '/seller/payments', '/seller/users', '/seller/storefront', '/seller/performance'].some((prefix) => pathname.startsWith(prefix)));
-          return <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] ${active ? 'text-accent' : 'text-neutral-700'}`}>
+          const active = pathname === href || (href === '/seller/menu' && ['/seller/products', '/seller/returns', '/seller/finance', '/seller/payments', '/seller/users', '/seller/storefront', '/seller/performance', '/seller/audit', '/seller/settings', '/seller/bundles', '/seller/customers'].some((prefix) => pathname.startsWith(prefix)));
+          return <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] ${active ? 'text-accent' : 'text-neutral-700'}`}>
             <Icon size={19} aria-hidden="true" />{label}
           </Link>;
         })}

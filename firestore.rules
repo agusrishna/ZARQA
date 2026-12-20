@@ -13,22 +13,54 @@ service cloud.firestore {
         : request.auth.token.get('zarqa_role', null);
     }
 
+    function roles() {
+      return database == 'zarqa-staging'
+        ? request.auth.token.get('zarqa_staging_roles', [])
+        : request.auth.token.get('zarqa_roles', []);
+    }
+
+    function hasRole(name) {
+      return isSignedIn() && (name in roles() || (roles().size() == 0 && role() == name));
+    }
+
     function isOwner() {
-      return isSignedIn() && role() == 'owner';
+      return hasRole('owner');
     }
 
     // Free-text size guide on a product; the store page shows how to measure when it is absent.
+    // Scheduled flash price. Only the owner may change it; the same sale
+    // (same id) keeps the quota Functions used, a new sale starts at zero.
+    function validFlashSale() {
+      let next = request.resource.data.get('flashSale', null);
+      let prev = resource == null ? null : resource.data.get('flashSale', null);
+      return next == null || (
+        next.price is int && request.resource.data.price is int && next.price < request.resource.data.price
+        && (next == prev || (isOwner()
+          && next.keys().hasOnly(['id', 'price', 'startsAt', 'endsAt', 'quota', 'sold'])
+          && next.keys().hasAll(['id', 'price', 'startsAt', 'endsAt', 'quota', 'sold'])
+          && next.id is string && next.id.size() >= 8 && next.id.size() <= 40
+          && next.price > 0
+          && next.startsAt is timestamp && next.endsAt is timestamp
+          && next.endsAt > next.startsAt && next.endsAt <= next.startsAt + duration.value(7, 'd')
+          && next.quota is int && next.quota >= 1 && next.quota <= 10000
+          && next.sold is int
+          && ((prev != null && next.id == prev.id && next.sold == prev.sold && next.quota >= prev.sold)
+              || (next.sold == 0 && (prev == null || next.id != prev.id))))));
+    }
+
     function validSizeGuide() {
       return !('sizeGuide' in request.resource.data)
         || (request.resource.data.sizeGuide is string && request.resource.data.sizeGuide.size() <= 2000);
     }
 
     function isWarehouse() {
-      return isSignedIn() && role() == 'warehouse_manager';
+      return hasRole('warehouse_manager');
     }
 
     function isStaff() {
-      return isOwner() || isWarehouse();
+      return isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff')
+        || hasRole('customer_support') || hasRole('catalog_manager') || hasRole('marketing')
+        || hasRole('finance') || hasRole('returns_manager');
     }
 
     // A single ZARQA-owned merchandising document. This does not overlap
@@ -76,7 +108,7 @@ service cloud.firestore {
 
     match /zarqa_storefront/home {
       allow read: if true;
-      allow create, update: if isOwner()
+      allow create, update: if (isOwner() || hasRole('catalog_manager') || hasRole('marketing'))
         && request.resource.data.keys().hasAll(['heroTitle', 'heroBody', 'heroCta', 'heroHref', 'updatedAt'])
         && request.resource.data.keys().hasOnly(['heroTitle', 'heroBody', 'heroCta', 'heroHref', 'updatedAt'])
         && request.resource.data.heroTitle is string
@@ -124,13 +156,13 @@ service cloud.firestore {
     // it can never be set/changed by a direct client write, only by the
     // set_user_role Cloud Function (Admin SDK, bypasses these rules).
     match /users/{uid} {
-      allow read: if isSignedIn() && (request.auth.uid == uid || isStaff());
+      allow read: if isSignedIn() && (request.auth.uid == uid || isOwner());
 
       allow create: if isSignedIn() && request.auth.uid == uid
-                    && !('role' in request.resource.data);
+                    && !request.resource.data.keys().hasAny(['role', 'roles']);
 
       allow update: if isSignedIn() && request.auth.uid == uid
-                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'roles'])
                     && request.resource.data.diff(resource.data).affectedKeys()
                          .hasOnly(['displayName', 'phone', 'addresses', 'updatedAt']);
 
@@ -179,12 +211,20 @@ service cloud.firestore {
     // never on this document, so it can be public-read without leaking HPP.
     match /products/{productId} {
       allow read: if true;
-      allow update, create: if isStaff() && validSizeGuide();
+      allow update, create: if (isOwner() || hasRole('catalog_manager') || isWarehouse())
+        && validSizeGuide() && validFlashSale();
       allow delete: if isOwner();
+
+      // Stock changes per SKU, written by Cloud Functions.
+      match /stock_history/{entryId} {
+        allow read: if isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff') || hasRole('catalog_manager');
+        allow write: if false;
+      }
 
       // base_hpp — owner-only, never exposed to warehouse_manager or customers.
       match /costs/{costId} {
-        allow read, write: if isOwner();
+        allow read: if isOwner() || hasRole('finance') || hasRole('marketing');
+        allow write: if isOwner();
       }
 
       // Reviews — public read, create only by the reviewer's own completed
@@ -214,12 +254,15 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if false;
       allow read: if isSignedIn() &&
-                     (resource.data.userId == request.auth.uid || isStaff());
+                     (resource.data.userId == request.auth.uid || isOwner() || hasRole('operations')
+                       || isWarehouse() || hasRole('warehouse_staff') || hasRole('customer_support')
+                       || hasRole('returns_manager') || hasRole('finance'));
 
       // net_profit / hpp snapshots — owner-only, kept out of the top-level
       // order doc so warehouse_manager reads of `orders/{id}` can't see them.
       match /internal/{docId} {
-        allow read, write: if isOwner();
+        allow read: if isOwner() || hasRole('finance');
+        allow write: if isOwner();
       }
 
       // Order messages between the buyer and staff. Append-only: a message
@@ -228,7 +271,7 @@ service cloud.firestore {
         function orderBuyer() {
           return get(/databases/$(database)/documents/orders/$(orderId)).data.userId;
         }
-        allow read: if isSignedIn() && (isStaff() || orderBuyer() == request.auth.uid);
+        allow read: if isSignedIn() && (isOwner() || hasRole('customer_support') || hasRole('operations') || orderBuyer() == request.auth.uid);
         allow create: if isSignedIn()
                       && request.resource.data.keys().hasOnly(['sender', 'authorId', 'text', 'createdAt'])
                       && request.resource.data.authorId == request.auth.uid
@@ -236,7 +279,7 @@ service cloud.firestore {
                       && request.resource.data.text.trim().size() > 0
                       && request.resource.data.text.size() <= 1000
                       && request.resource.data.createdAt == request.time
-                      && ((request.resource.data.sender == 'staff' && isStaff())
+                      && ((request.resource.data.sender == 'staff' && (isOwner() || hasRole('customer_support') || hasRole('operations')))
                           || (request.resource.data.sender == 'buyer' && orderBuyer() == request.auth.uid
                               // The buyer's hourly counter moves in the same write.
                               && getAfter(/databases/$(database)/documents/orders/$(orderId)/chat_limits/buyer).data.lastMessageId == messageId));
@@ -271,9 +314,64 @@ service cloud.firestore {
       }
     }
 
+    // Audit log of staff actions, written by Cloud Functions. Owner only.
+    match /zarqa_audit/{entryId} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
+    // Warehouse origin and enabled couriers. Functions read it for rates and
+    // pickups; until it exists they use the server configuration.
+    match /zarqa_settings/shipping {
+      allow read: if isStaff();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['originName', 'originPhone', 'originAddress', 'originAreaId', 'originAreaLabel', 'couriers', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['originName', 'originPhone', 'originAddress', 'originAreaId', 'couriers', 'updatedAt'])
+        && request.resource.data.originName is string && request.resource.data.originName.size() > 0 && request.resource.data.originName.size() <= 80
+        && request.resource.data.originPhone is string && request.resource.data.originPhone.size() >= 7 && request.resource.data.originPhone.size() <= 20
+        && request.resource.data.originAddress is string && request.resource.data.originAddress.size() > 0 && request.resource.data.originAddress.size() <= 300
+        && request.resource.data.originAreaId is string && request.resource.data.originAreaId.size() > 0 && request.resource.data.originAreaId.size() <= 80
+        && (!('originAreaLabel' in request.resource.data) || (request.resource.data.originAreaLabel is string && request.resource.data.originAreaLabel.size() <= 160))
+        && request.resource.data.couriers is list && request.resource.data.couriers.size() >= 1 && request.resource.data.couriers.size() <= 10
+        && request.resource.data.couriers.hasOnly(['jne', 'jnt', 'sicepat', 'anteraja', 'pos', 'tiki', 'ninja', 'lion', 'idexpress', 'sap'])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Products with few units left, kept by Cloud Functions.
+    match /zarqa_stock_alerts/{productId} {
+      allow read: if isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff') || hasRole('catalog_manager');
+      allow write: if false;
+    }
+
+    // Bundle savings. Public so the store and checkout can show them; the
+    // checkout callable applies them. Only the owner manages bundles.
+    match /zarqa_bundles/{bundleId} {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['title', 'productIds', 'discountPerSet', 'isActive', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['title', 'productIds', 'discountPerSet', 'isActive', 'updatedAt'])
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 60
+        && request.resource.data.productIds is list && request.resource.data.productIds.size() >= 2 && request.resource.data.productIds.size() <= 4
+        && request.resource.data.productIds.toSet().size() == request.resource.data.productIds.size()
+        && request.resource.data.discountPerSet is int && request.resource.data.discountPerSet > 0
+        && request.resource.data.isActive is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner();
+    }
+
+    // Customer contact and spending data is limited to staff who handle buyers.
+    match /zarqa_customers/{uid} {
+      allow read: if isOwner() || hasRole('customer_support') || hasRole('operations');
+      allow write: if false;
+      match /applied/{markerId} {
+        allow read, write: if false;
+      }
+    }
+
     // Staff inbox summary per order conversation, written by Cloud Functions.
     match /order_chats/{orderId} {
-      allow read: if isStaff();
+      allow read: if isOwner() || hasRole('customer_support') || hasRole('operations');
       allow write: if false;
     }
 
@@ -288,13 +386,13 @@ service cloud.firestore {
     // checkout_payment, never trusted from the client.
     match /vouchers/{code} {
       allow read: if true;
-      allow create: if isStaff()
+      allow create: if (isOwner() || hasRole('marketing'))
         && request.resource.data.code == code
         && request.resource.data.get('reservedCount', 0) == 0
         && request.resource.data.get('redeemedCount', 0) == 0
         && (request.resource.data.get('usageLimit', null) == null
             || (request.resource.data.usageLimit is int && request.resource.data.usageLimit > 0));
-      allow update: if isStaff()
+      allow update: if (isOwner() || hasRole('marketing'))
         && request.resource.data.code == code
         && request.resource.data.get('reservedCount', 0) == resource.data.get('reservedCount', 0)
         && request.resource.data.get('redeemedCount', 0) == resource.data.get('redeemedCount', 0)
@@ -310,21 +408,21 @@ service cloud.firestore {
 
     // Distributed aggregation targets — written only by Cloud Functions.
     match /daily_stats/{date} {
-      allow read: if isStaff();
+      allow read: if isOwner() || hasRole('operations') || hasRole('marketing') || hasRole('finance');
       allow write: if false;
     }
 
     match /daily_stats_financials/{date} {
-      allow read: if isOwner();
+      allow read: if isOwner() || hasRole('finance');
       allow write: if false;
     }
 
     match /return_requests/{orderId} {
-      allow read: if isStaff();
+      allow read: if isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff') || hasRole('returns_manager');
       allow write: if false;
 
       match /internal/{document} {
-        allow read: if isOwner();
+        allow read: if isOwner() || hasRole('returns_manager');
         allow write: if false;
       }
     }
@@ -337,7 +435,7 @@ service cloud.firestore {
     // Payments that need a person: written only by Cloud Functions, and
     // financial, so only the owner may read them.
     match /payment_reconciliation/{recordId} {
-      allow read: if isOwner();
+      allow read: if isOwner() || hasRole('finance');
       allow write: if false;
     }
 
