@@ -18,6 +18,7 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { availableStock } from '@/lib/types/product';
 import { formatRupiah } from '@/lib/format';
+import { effectivePrice } from '@/lib/product/flashSale';
 
 const MAX_CHECKOUT_LINES = 100;
 
@@ -65,6 +66,8 @@ function CheckoutPageInner() {
   const tooManyItems = selection.length > MAX_CHECKOUT_LINES;
   const catalog = useCheckoutProducts(tooManyItems ? [] : selection.map(item => item.productId).filter(validProductId));
   const [submitting, setSubmitting] = useState(false);
+  // Flash prices are read at this time; the server confirms the total.
+  const [nowMs] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
 
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
@@ -80,7 +83,7 @@ function CheckoutPageInner() {
     const product = catalog.products.get(item.productId);
     const variant = product?.variants?.find(option => option.sku === item.sku);
     const stock = variant ? availableStock(variant) : 0;
-    const price = product?.price ?? 0;
+    const price = product ? effectivePrice(product, nowMs) : 0;
     const weight = variant?.weight_grams ?? product?.weight_grams ?? 0;
     let issue = '';
     if (!product?.isActive || !variant) issue = 'Produk atau varian tidak tersedia.';

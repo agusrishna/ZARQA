@@ -12,7 +12,7 @@ export default function SellerMenuPage() {
     ...(hasRole('operations', 'marketing', 'finance') ? [['Performa penjualan', '/seller/performance']] : []),
     ...(hasRole('catalog_manager', 'marketing') ? [['Tampilan beranda', '/seller/storefront']] : []),
     ...(hasRole('finance') ? [['Keuangan', '/seller/finance'], ['Rekonsiliasi pembayaran', '/seller/payments']] : []),
-    ...(isOwner ? [['Akses staf', '/seller/users']] : []),
+    ...(isOwner ? [['Akses staf', '/seller/users'], ['Log audit', '/seller/audit']] : []),
   ];
   return <section className="mx-auto max-w-2xl space-y-4"><h1 className="font-serif text-3xl text-neutral-900">Menu seller</h1><p className="text-sm text-neutral-700">Buka pekerjaan dan pengaturan sesuai akses Anda.</p><nav aria-label="Alat seller" className="overflow-hidden rounded-xl border border-neutral-200 bg-white">{links.map(([label, href]) => <Link key={href} href={href} className="flex min-h-14 items-center justify-between border-b border-neutral-200 px-4 text-sm font-medium text-neutral-900 last:border-b-0 hover:bg-neutral-50"><span>{label}</span><span aria-hidden="true">›</span></Link>)}</nav></section>;
 }

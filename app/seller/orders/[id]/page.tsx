@@ -91,7 +91,10 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
         <p>{order.shipping.address.detail}, {order.shipping.address.district}, {order.shipping.address.city}, {order.shipping.address.province} {order.shipping.address.postalCode}</p>
       </div>
 
-      {canChat && user && <OrderChat orderId={order.id} viewer="staff" uid={user.uid} />}
+      {canChat && user && (
+        <OrderChat orderId={order.id} viewer="staff" uid={user.uid}
+          reply={{ status: order.status, waybill: order.shipping.waybill_number, courier: order.shipping.courier }} />
+      )}
     </div>
   );
 }

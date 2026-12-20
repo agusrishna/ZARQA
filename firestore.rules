@@ -28,6 +28,26 @@ service cloud.firestore {
     }
 
     // Free-text size guide on a product; the store page shows how to measure when it is absent.
+    // Scheduled flash price. Only the owner may change it; the same sale
+    // (same id) keeps the quota Functions used, a new sale starts at zero.
+    function validFlashSale() {
+      let next = request.resource.data.get('flashSale', null);
+      let prev = resource == null ? null : resource.data.get('flashSale', null);
+      return next == null || (
+        next.price is int && request.resource.data.price is int && next.price < request.resource.data.price
+        && (next == prev || (isOwner()
+          && next.keys().hasOnly(['id', 'price', 'startsAt', 'endsAt', 'quota', 'sold'])
+          && next.keys().hasAll(['id', 'price', 'startsAt', 'endsAt', 'quota', 'sold'])
+          && next.id is string && next.id.size() >= 8 && next.id.size() <= 40
+          && next.price > 0
+          && next.startsAt is timestamp && next.endsAt is timestamp
+          && next.endsAt > next.startsAt && next.endsAt <= next.startsAt + duration.value(7, 'd')
+          && next.quota is int && next.quota >= 1 && next.quota <= 10000
+          && next.sold is int
+          && ((prev != null && next.id == prev.id && next.sold == prev.sold && next.quota >= prev.sold)
+              || (next.sold == 0 && (prev == null || next.id != prev.id))))));
+    }
+
     function validSizeGuide() {
       return !('sizeGuide' in request.resource.data)
         || (request.resource.data.sizeGuide is string && request.resource.data.sizeGuide.size() <= 2000);
@@ -45,6 +65,47 @@ service cloud.firestore {
 
     // A single ZARQA-owned merchandising document. This does not overlap
     // with generic collections used by other apps in the shared project.
+    // Staff notices, written only by Cloud Functions (paid orders, buyer
+    // questions, return requests, shipping problems).
+    match /zarqa_staff_notices/{noticeId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    // Staff reply templates. Staff write the text; sending a reply that used a
+    // template teaches it one more use: the buyer's words and the order status.
+    match /zarqa_reply_templates/{templateId} {
+      function validTemplateText() {
+        return request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 40
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000;
+      }
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && request.resource.data.keys().hasAll(['title', 'text', 'uses', 'words', 'statuses', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['title', 'text', 'uses', 'words', 'statuses', 'updatedAt'])
+        && validTemplateText()
+        && request.resource.data.uses == 0
+        && request.resource.data.words == {}
+        && request.resource.data.statuses == {}
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isStaff() && (
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'text', 'updatedAt'])
+          && validTemplateText()
+          && request.resource.data.updatedAt == request.time)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uses', 'words', 'statuses'])
+          && request.resource.data.uses == resource.data.uses + 1
+          && request.resource.data.words is map
+          && request.resource.data.words.size() <= 300
+          && request.resource.data.statuses is map
+          && request.resource.data.statuses.size() <= 6)
+      );
+      allow delete: if isStaff();
+    }
+
     match /zarqa_storefront/home {
       allow read: if true;
       allow create, update: if (isOwner() || hasRole('catalog_manager') || hasRole('marketing'))
@@ -62,6 +123,33 @@ service cloud.firestore {
         && request.resource.data.heroHref in ['/kategori', '/search']
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
+    }
+
+    // Scheduled home campaigns. The live one replaces the hero text between
+    // startsAt and endsAt; links stay on this store's category and search pages.
+    match /zarqa_storefront/home/campaigns/{campaignId} {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasAll(['title', 'body', 'cta', 'href', 'startsAt', 'endsAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['title', 'body', 'cta', 'href', 'startsAt', 'endsAt', 'updatedAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 80
+        && request.resource.data.body is string
+        && request.resource.data.body.size() > 0
+        && request.resource.data.body.size() <= 180
+        && request.resource.data.cta is string
+        && request.resource.data.cta.size() > 0
+        && request.resource.data.cta.size() <= 36
+        && request.resource.data.href is string
+        && request.resource.data.href.matches('^/(kategori(/[a-z0-9-]{1,60})?|search([?]q=[a-z0-9+%-]{1,60})?)$')
+        && request.resource.data.startsAt is timestamp
+        && request.resource.data.endsAt is timestamp
+        && request.resource.data.endsAt > request.resource.data.startsAt
+        && request.resource.data.endsAt > request.time
+        && request.resource.data.endsAt <= request.resource.data.startsAt + duration.value(90, 'd')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner();
     }
 
     // Profile documents. `role` mirrors the JWT custom claim for display only —
@@ -88,6 +176,16 @@ service cloud.firestore {
 
       // Which notice kinds the buyer has turned off. Functions read it
       // before writing a notice.
+      // When this staff member last opened the staff notices; unread counts
+      // are notices created after it.
+      match /preferences/staff_inbox {
+        allow read: if isStaff() && request.auth.uid == uid;
+        allow create, update: if isStaff() && request.auth.uid == uid
+                              && request.resource.data.keys().hasOnly(['seenAt'])
+                              && request.resource.data.seenAt == request.time;
+        allow delete: if false;
+      }
+
       match /preferences/notifications {
         allow read: if isSignedIn() && request.auth.uid == uid;
         allow create, update: if isSignedIn() && request.auth.uid == uid
@@ -113,7 +211,8 @@ service cloud.firestore {
     // never on this document, so it can be public-read without leaking HPP.
     match /products/{productId} {
       allow read: if true;
-      allow update, create: if (isOwner() || hasRole('catalog_manager') || isWarehouse()) && validSizeGuide();
+      allow update, create: if (isOwner() || hasRole('catalog_manager') || isWarehouse())
+        && validSizeGuide() && validFlashSale();
       allow delete: if isOwner();
 
       // base_hpp — owner-only, never exposed to warehouse_manager or customers.
@@ -175,9 +274,44 @@ service cloud.firestore {
                       && request.resource.data.text.size() <= 1000
                       && request.resource.data.createdAt == request.time
                       && ((request.resource.data.sender == 'staff' && (isOwner() || hasRole('customer_support') || hasRole('operations')))
-                          || (request.resource.data.sender == 'buyer' && orderBuyer() == request.auth.uid));
+                          || (request.resource.data.sender == 'buyer' && orderBuyer() == request.auth.uid
+                              // The buyer's hourly counter moves in the same write.
+                              && getAfter(/databases/$(database)/documents/orders/$(orderId)/chat_limits/buyer).data.lastMessageId == messageId));
         allow update, delete: if false;
       }
+
+      // Buyer message counter: at most 10 messages per order in a window of
+      // one hour. Written together with each buyer message.
+      match /chat_limits/buyer {
+        function isOrderBuyer() {
+          return isSignedIn() && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid;
+        }
+        function wroteMessage() {
+          return request.resource.data.keys().hasAll(['windowStart', 'count', 'lastMessageId'])
+            && request.resource.data.keys().hasOnly(['windowStart', 'count', 'lastMessageId'])
+            && request.resource.data.lastMessageId is string
+            && existsAfter(/databases/$(database)/documents/orders/$(orderId)/messages/$(request.resource.data.lastMessageId));
+        }
+        function startsWindow() {
+          return request.resource.data.windowStart == request.time && request.resource.data.count == 1;
+        }
+        allow read: if isStaff() || isOrderBuyer();
+        allow create: if isOrderBuyer() && wroteMessage() && startsWindow();
+        allow update: if isOrderBuyer() && wroteMessage()
+          && request.resource.data.lastMessageId != resource.data.lastMessageId
+          && ((resource.data.windowStart > request.time - duration.value(1, 'h')
+                && request.resource.data.windowStart == resource.data.windowStart
+                && request.resource.data.count == resource.data.count + 1
+                && request.resource.data.count <= 10)
+              || (resource.data.windowStart <= request.time - duration.value(1, 'h') && startsWindow()));
+        allow delete: if false;
+      }
+    }
+
+    // Audit log of staff actions, written by Cloud Functions. Owner only.
+    match /zarqa_audit/{entryId} {
+      allow read: if isOwner();
+      allow write: if false;
     }
 
     // Staff inbox summary per order conversation, written by Cloud Functions.

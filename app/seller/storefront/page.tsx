@@ -6,6 +6,7 @@ import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import { useRole } from '@/lib/auth/useRole';
 import { DEFAULT_STOREFRONT_HOME, parseStorefrontHome, type StorefrontHome } from '@/lib/storefront/home';
+import { HomeCampaigns } from '@/components/seller/HomeCampaigns';
 
 const homeRef = doc(db, 'zarqa_storefront', 'home');
 
@@ -95,6 +96,7 @@ export default function SellerStorefrontPage() {
           {saving ? 'Menyimpan...' : 'Simpan beranda'}
         </button>
       </form>
+      <HomeCampaigns />
       <Link href="/" className="inline-block text-sm text-accent underline">Lihat beranda pembeli</Link>
     </section>
   );
