@@ -11,6 +11,7 @@ from adapters import biteship
 from services.checkout_timing import CheckoutTiming
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
+from services.purchase_limit import PurchaseLimitError, check_purchase_limits
 from services.shipping_settings import load_shipping_settings
 from services.bundles import active_bundles, bundle_savings
 from shared.transactions import transact
@@ -138,28 +139,6 @@ def normalize(items):
     return [{'productId': p, 'sku': s, 'quantity': q} for (p, s), q in sorted(grouped.items())]
 
 
-MAX_PER_ORDER_LIMIT = 99
-
-
-def purchase_limit(product):
-    """Owner cap on units of one product per order, or None when unset or invalid."""
-    value = product.get('maxPerOrder')
-    return value if type(value) is int and 1 <= value <= MAX_PER_ORDER_LIMIT else None
-
-
-def check_purchase_limits(items, products):
-    """Raises CheckoutError when the units of a product, all variants together, pass its cap."""
-    totals = {}
-    for item in items:
-        totals[item['productId']] = totals.get(item['productId'], 0) + item['quantity']
-    for pid, units in totals.items():
-        product = products.get(pid) or {}
-        cap = purchase_limit(product)
-        if cap is not None and units > cap:
-            name = str(product.get('name') or 'produk ini')[:60]
-            raise CheckoutError(f'Maksimal {cap} barang per pesanan untuk {name}. Kurangi jumlahnya.')
-
-
 def weight_of(product, variant):
     weight = variant.get('weight_grams', product.get('weight_grams'))
     if type(weight) is not int or weight <= 0:
@@ -239,8 +218,11 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     flash_claims: dict = {}
     now_utc = datetime.datetime.now(datetime.timezone.utc)
 
-    check_purchase_limits(items_input, {pid: (by_path[ref.path].to_dict() if ref.path in by_path else {})
-                                        for pid, ref in products.items()})
+    try:
+        check_purchase_limits(items_input, {pid: (by_path[ref.path].to_dict() if ref.path in by_path else {})
+                                            for pid, ref in products.items()})
+    except PurchaseLimitError as exc:
+        raise CheckoutError(str(exc)) from exc
     for item in items_input:
         pid = item['productId']
         product_ref = products[pid]
