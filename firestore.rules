@@ -314,6 +314,26 @@ service cloud.firestore {
       }
     }
 
+    // Owner articles. Anyone can read a published article once its time has
+    // come; drafts and scheduled ones stay with the owner.
+    match /zarqa_articles/{slug} {
+      allow read: if isOwner()
+        || (resource.data.status == 'published' && resource.data.publishAt <= request.time);
+      allow create, update: if isOwner()
+        && slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$') && slug.size() <= 80
+        && request.resource.data.keys().hasOnly(['title', 'excerpt', 'body', 'coverImage', 'productIds', 'status', 'publishAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['title', 'excerpt', 'body', 'coverImage', 'productIds', 'status', 'publishAt', 'updatedAt'])
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 120
+        && request.resource.data.excerpt is string && request.resource.data.excerpt.size() <= 240
+        && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 20000
+        && request.resource.data.coverImage is string && (request.resource.data.coverImage == '' || request.resource.data.coverImage.matches('^https://(firebasestorage[.]googleapis[.]com|storage[.]googleapis[.]com|picsum[.]photos)/[^ ]+$'))
+        && request.resource.data.productIds is list && request.resource.data.productIds.size() <= 6
+        && request.resource.data.status in ['draft', 'published']
+        && request.resource.data.publishAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner();
+    }
+
     // Audit log of staff actions, written by Cloud Functions. Owner only.
     match /zarqa_audit/{entryId} {
       allow read: if isOwner();
