@@ -10,6 +10,14 @@ Pembaruan tahap di bawah mencatat pekerjaan dan pengujian sebelumnya, termasuk p
 
 ## Prinsip engineering ZARQA
 
+### Akses staf yang diatur owner
+
+Satu akun staf dapat memegang beberapa role ZARQA: operasional, kepala gudang (`warehouse_manager`), staf gudang (`warehouse_staff`), admin chat (`customer_support`), admin katalog (`catalog_manager`), marketing, keuangan, dan admin retur (`returns_manager`). Owner memiliki seluruh izin dan tidak perlu digabung dengan role lain. Owner membuat akun staf dengan nama, email, dan role; sistem mengembalikan tautan setel kata sandi sekali pakai untuk diserahkan secara pribadi. Email yang sudah menjadi akun Firebase aplikasi lain tidak diambil alih; jika sudah menjadi akun ZARQA, owner dapat menemukannya melalui pencarian email lalu memberi role.
+
+Izin ditentukan dari custom claims `zarqa_roles` yang hanya berlaku pada ZARQA. Klaim tunggal `zarqa_role` masih dibaca untuk akun lama sampai migrasi selesai. Klaim staging terpisah (`zarqa_staging_roles`/`zarqa_staging_role`). Perubahan akses ditulis hanya oleh callable owner, lalu dicerminkan di profil untuk tampilan; Firestore dan Storage Rules serta callable Python memeriksa klaim token, bukan isi formulir atau profil. Pencabutan hak pada sesi yang sudah aktif masih mengikuti masa berlaku ID token Firebase; sebelum rilis operasional, tambahkan mekanisme pemutusan sesi cepat dan audit perubahan role. Pembuatan akun serta perubahan role belum diaktifkan di Functions staging yang terisolasi.
+
+**Urutan berikutnya:** validasi alur akun staf dari undangan sampai login dengan emulator, selesaikan pemutusan sesi dan audit akses, lalu kembali ke alur transaksi pembeli dan seller yang paling kritis dalam gate rilis. Jangan aktifkan transaksi staging atau produksi hanya karena skema role telah selesai.
+
 - Utamakan kenyamanan pembeli. Jaga alur belanja tetap responsif di ponsel, tampilkan harga dan status yang jelas, serta pertahankan isian pengguna ketika data diperbarui.
 - Rancang untuk pertumbuhan. Batasi jumlah dokumen yang dibaca, gunakan indeks dan pagination pada daftar, serta lindungi perubahan stok, pembayaran, dan pesanan dari pengulangan yang menghasilkan transaksi ganda.
 - Ukur efisiensi sebelum mengubah arsitektur. Pantau jumlah pembacaan per halaman, latensi checkout, dan tingkat gagal. Uji alur pembeli dari awal sampai selesai dengan emulator. Gunakan API asli secukupnya untuk validasi yang membutuhkan respons penyedia.

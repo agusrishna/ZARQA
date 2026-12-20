@@ -17,7 +17,9 @@ function formatRupiah(amount: number): string {
 export default function SellerOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [result, setResult] = useState<{ id: string; order: Order | null; error: string }>();
-  const { isOwner, isStaff } = useRole();
+  const { hasRole } = useRole();
+  const canFollowup = hasRole('operations', 'returns_manager');
+  const canChat = hasRole('operations', 'customer_support');
   const { user } = useAuth();
 
   useEffect(() => {
@@ -68,7 +70,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
         )}
       </div>
 
-      {isOwner && <ShipmentFollowup order={order} />}
+      {canFollowup && <ShipmentFollowup order={order} />}
 
       <div className="space-y-2 rounded-lg border border-neutral-200 bg-white p-3">
         {order.items.map((item) => (
@@ -89,7 +91,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
         <p>{order.shipping.address.detail}, {order.shipping.address.district}, {order.shipping.address.city}, {order.shipping.address.province} {order.shipping.address.postalCode}</p>
       </div>
 
-      {isStaff && user && <OrderChat orderId={order.id} viewer="staff" uid={user.uid} />}
+      {canChat && user && <OrderChat orderId={order.id} viewer="staff" uid={user.uid} />}
     </div>
   );
 }

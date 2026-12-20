@@ -10,7 +10,8 @@ import { DEFAULT_STOREFRONT_HOME, parseStorefrontHome, type StorefrontHome } fro
 const homeRef = doc(db, 'zarqa_storefront', 'home');
 
 export default function SellerStorefrontPage() {
-  const { isOwner, loading: roleLoading } = useRole();
+  const { hasRole, loading: roleLoading } = useRole();
+  const isOwner = hasRole('catalog_manager', 'marketing');
   const [form, setForm] = useState<StorefrontHome>(DEFAULT_STOREFRONT_HOME);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);

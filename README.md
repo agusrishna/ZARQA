@@ -90,6 +90,17 @@ The script sets `zarqa_role=owner` while preserving other Firebase custom
 claims. Existing ZARQA owners need the claim migrated before the namespaced
 role rules are deployed; see [release gate](docs/RELEASE_STATUS.md#gate-sebelum-deploy-transaksi-dan-web).
 
+After bootstrap, the owner can create staff accounts and assign multiple roles
+in `/seller/users`. Available roles are operations, warehouse manager,
+warehouse staff, customer support, catalog manager, marketing, finance, and
+returns manager. The owner role includes every permission. A new staff account
+gets a one-time password setup link; hand it to the intended person privately.
+An email already registered in the shared Firebase Auth project is never
+reused automatically. Search an existing ZARQA profile by email to change its
+roles. Legacy `zarqa_role` claims remain accepted until accounts are migrated.
+Changed roles may take effect only after the staff member signs in again;
+active Firebase ID tokens can remain valid until expiry.
+
 ## Deploying
 
 GitHub Actions runs the release checks on pull requests and pushes to the main

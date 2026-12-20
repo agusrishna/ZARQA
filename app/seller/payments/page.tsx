@@ -34,7 +34,8 @@ function formatTime(row: Row) {
 }
 
 export default function PaymentReconciliationQueue() {
-  const { isOwner, loading } = useRole();
+  const { hasRole, loading } = useRole();
+  const isOwner = hasRole('finance');
   const [rows, setRows] = useState<Row[]>();
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
