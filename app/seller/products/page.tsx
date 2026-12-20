@@ -6,6 +6,8 @@ import { collection, getDocs, limit, orderBy, query, startAfter, type QueryDocum
 import { db } from '@/lib/firebase/client';
 import type { Product } from '@/lib/types/product';
 import { availableStock } from '@/lib/types/product';
+import { useRole } from '@/lib/auth/useRole';
+import { ProductCsvPanel } from '@/components/seller/ProductCsvPanel';
 
 function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
@@ -23,6 +25,7 @@ export default function SellerProductsPage() {
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const pageStart = pageStarts[pageIndex];
+  const { isOwner } = useRole();
 
   useEffect(() => {
     let active = true;
@@ -65,6 +68,7 @@ export default function SellerProductsPage() {
           + Tambah Produk
         </Link>
       </div>
+      {isOwner && <ProductCsvPanel onImported={() => { setLoading(true); setError(''); setRefresh((n) => n + 1); }} />}
       <p className="text-sm text-neutral-600">Halaman {pageIndex + 1} · maksimal {PAGE_SIZE} produk per halaman</p>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {loading && <p role="status" className="text-sm text-neutral-600">Memuat produk…</p>}
