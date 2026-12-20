@@ -314,6 +314,24 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Warehouse origin and enabled couriers. Functions read it for rates and
+    // pickups; until it exists they use the server configuration.
+    match /zarqa_settings/shipping {
+      allow read: if isStaff();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['originName', 'originPhone', 'originAddress', 'originAreaId', 'originAreaLabel', 'couriers', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['originName', 'originPhone', 'originAddress', 'originAreaId', 'couriers', 'updatedAt'])
+        && request.resource.data.originName is string && request.resource.data.originName.size() > 0 && request.resource.data.originName.size() <= 80
+        && request.resource.data.originPhone is string && request.resource.data.originPhone.size() >= 7 && request.resource.data.originPhone.size() <= 20
+        && request.resource.data.originAddress is string && request.resource.data.originAddress.size() > 0 && request.resource.data.originAddress.size() <= 300
+        && request.resource.data.originAreaId is string && request.resource.data.originAreaId.size() > 0 && request.resource.data.originAreaId.size() <= 80
+        && (!('originAreaLabel' in request.resource.data) || (request.resource.data.originAreaLabel is string && request.resource.data.originAreaLabel.size() <= 160))
+        && request.resource.data.couriers is list && request.resource.data.couriers.size() >= 1 && request.resource.data.couriers.size() <= 10
+        && request.resource.data.couriers.hasOnly(['jne', 'jnt', 'sicepat', 'anteraja', 'pos', 'tiki', 'ninja', 'lion', 'idexpress', 'sap'])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     // Staff inbox summary per order conversation, written by Cloud Functions.
     match /order_chats/{orderId} {
       allow read: if isOwner() || hasRole('customer_support') || hasRole('operations');

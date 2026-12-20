@@ -93,6 +93,15 @@ async function main() {
   check('other app owner CANNOT read the audit log', await assertFails(getDoc(doc(otherAppOwner, 'zarqa_audit/a1'))).then(() => true, () => false));
   check('owner CANNOT write the audit log', await assertFails(setDoc(doc(owner, 'zarqa_audit/a2'), { action: 'fake' })).then(() => true, () => false));
   check('owner CANNOT delete audit entries', await assertFails(deleteDoc(doc(owner, 'zarqa_audit/a1'))).then(() => true, () => false));
+  const shippingSettings = { originName: 'Gudang ZARQA', originPhone: '08123456789', originAddress: 'Jl. Mawar 1', originAreaId: 'IDNP6', originAreaLabel: 'Bogor', couriers: ['jne', 'sicepat'], updatedAt: serverTimestamp() };
+  check('owner CAN save shipping settings', await assertSucceeds(setDoc(doc(owner, 'zarqa_settings/shipping'), shippingSettings)).then(() => true, () => false));
+  check('warehouse_manager CAN read shipping settings', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_settings/shipping'))).then(() => true, () => false));
+  check('customer CANNOT read shipping settings', await assertFails(getDoc(doc(customer, 'zarqa_settings/shipping'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT change shipping settings', await assertFails(setDoc(doc(warehouse, 'zarqa_settings/shipping'), shippingSettings)).then(() => true, () => false));
+  check('owner CANNOT enable an unknown courier', await assertFails(setDoc(doc(owner, 'zarqa_settings/shipping'), { ...shippingSettings, couriers: ['ups'] })).then(() => true, () => false));
+  check('owner CANNOT disable every courier', await assertFails(setDoc(doc(owner, 'zarqa_settings/shipping'), { ...shippingSettings, couriers: [] })).then(() => true, () => false));
+  check('owner CANNOT add extra settings fields', await assertFails(setDoc(doc(owner, 'zarqa_settings/shipping'), { ...shippingSettings, apiKey: 'x' })).then(() => true, () => false));
+  check('owner CANNOT delete shipping settings', await assertFails(deleteDoc(doc(owner, 'zarqa_settings/shipping'))).then(() => true, () => false));
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 

@@ -38,21 +38,26 @@ def _headers() -> dict:
     return {'Authorization': BITESHIP_API_KEY, 'Content-Type': 'application/json'}
 
 
-def get_rates(destination_district_id: str, items: list[dict]) -> list[dict]:
+def get_rates(destination_district_id: str, items: list[dict], settings: dict | None = None) -> list[dict]:
+    """settings: the owner's shipping settings (origin area, couriers), if any."""
+    couriers = (settings or {}).get('couriers')
     if IS_MOCK:
-        return MOCK_COURIERS
+        return [c for c in MOCK_COURIERS if c['courier_code'] in couriers] if couriers else MOCK_COURIERS
     if str(destination_district_id).startswith('LOCAL-'):
         raise BiteshipError('Alamat simulasi hanya dapat digunakan dengan ongkir simulasi.')
-    if not BITESHIP_ORIGIN_DISTRICT_ID:
+    origin_area = (settings or {}).get('originAreaId') or BITESHIP_ORIGIN_DISTRICT_ID
+    if not origin_area:
         raise BiteshipError('Area gudang belum dikonfigurasi untuk ongkir.')
+    if origin_area.startswith('LOCAL-'):
+        raise BiteshipError('Area gudang masih memakai area simulasi.')
 
     resp = requests.post(
         f'{BASE_URL}/rates/couriers',
         headers=_headers(),
         json={
-            'origin_area_id': BITESHIP_ORIGIN_DISTRICT_ID,
+            'origin_area_id': origin_area,
             'destination_area_id': destination_district_id,
-            'couriers': 'jne,jnt,sicepat',
+            'couriers': ','.join(couriers) if couriers else 'jne,jnt,sicepat',
             'items': items,
         },
         timeout=10,
@@ -135,7 +140,7 @@ def _required_text(value, label):
     return value.strip()
 
 
-def prepare_pickup(order_id: str, order: dict) -> dict:
+def prepare_pickup(order_id: str, order: dict, settings: dict | None = None) -> dict:
     if order.get('payment', {}).get('status') != 'paid':
         raise BiteshipError('Pesanan belum dibayar.')
     shipping = order.get('shipping') or {}
@@ -156,8 +161,11 @@ def prepare_pickup(order_id: str, order: dict) -> dict:
         'origin_address': ('BITESHIP_ORIGIN_ADDRESS', 'Alamat demo'),
         'origin_area_id': ('BITESHIP_ORIGIN_DISTRICT_ID', 'DEMO-AREA'),
     }
+    # The owner's saved settings win over the environment.
+    saved = {'origin_contact_name': 'originName', 'origin_contact_phone': 'originPhone',
+             'origin_address': 'originAddress', 'origin_area_id': 'originAreaId'}
     origin = {
-        field: _required_text(example if IS_MOCK else os.getenv(env), env)
+        field: _required_text((settings or {}).get(saved[field]) or (example if IS_MOCK else os.getenv(env)), env)
         for field, (env, example) in origin_fields.items()
     }
     if not IS_MOCK and origin['origin_area_id'].startswith('LOCAL-'):
