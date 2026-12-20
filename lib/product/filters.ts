@@ -97,14 +97,16 @@ export function toggleValue(values: string[], value: string) {
   return values.includes(value) ? values.filter((v) => v !== value) : [...values, value];
 }
 
-export function catalogHref(path: string, f: CatalogFilters, sort: SearchSort, page = 1) {
+// The search page passes its query; relevance is then the default sort, as in search.
+export function catalogHref(path: string, f: CatalogFilters, sort: SearchSort, page = 1, query = '') {
   const params = new URLSearchParams();
+  if (query.trim()) params.set('q', query.trim());
   if (f.sizes.length) params.set('size', f.sizes.join(','));
   if (f.colors.length) params.set('color', f.colors.join(','));
   if (f.min !== null) params.set('min', String(f.min));
   if (f.max !== null) params.set('max', String(f.max));
   if (f.inStock) params.set('stok', '1');
-  if (sort !== parseSearchSort(null, false)) params.set('sort', sort);
+  if (sort !== parseSearchSort(null, Boolean(query.trim()))) params.set('sort', sort);
   if (page > 1) params.set('page', String(page));
   const search = params.toString();
   return search ? `${path}?${search}` : path;
