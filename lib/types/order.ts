@@ -1,3 +1,4 @@
+import type { FirestoreTime } from '@/lib/firestoreTime';
 import type { ReturnSummary } from './returns';
 
 export type PaymentStatus = 'pending' | 'paid' | 'expired' | 'failed' | 'refunded';
@@ -69,7 +70,8 @@ export interface Order {
     transaction_id?: string;
     snap_token?: string;
     status: PaymentStatus;
-    paid_at?: number;
+    // Server timestamp; read it with toEpochSeconds.
+    paid_at?: FirestoreTime;
   };
   status: OrderStatus;
   return_request?: ReturnSummary;
