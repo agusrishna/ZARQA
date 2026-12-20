@@ -339,6 +339,17 @@ service cloud.firestore {
     }
 
     // Products with few units left, kept by Cloud Functions.
+    // Low-stock threshold, 0–50 units. Functions apply it to every product.
+    match /zarqa_settings/stock {
+      allow read: if isStaff();
+      allow create, update: if (isOwner() || isWarehouse())
+        && request.resource.data.keys().hasOnly(['lowStock', 'updatedAt'])
+        && request.resource.data.lowStock is int
+        && request.resource.data.lowStock >= 0 && request.resource.data.lowStock <= 50
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /zarqa_stock_alerts/{productId} {
       allow read: if isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff') || hasRole('catalog_manager');
       allow write: if false;

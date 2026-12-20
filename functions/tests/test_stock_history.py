@@ -60,3 +60,83 @@ def test_history_is_idempotent_and_alert_follows_stock():
     future = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=181)
     purge_old_stock_history(now=future)
     assert not db.collection('products').document(pid).collection('stock_history').document('ev1-A').get().exists
+
+
+def test_threshold_is_clamped_to_a_sane_range():
+    from services.stock_history import LOW_STOCK, clean_threshold
+    assert clean_threshold(0) == 0 and clean_threshold(10) == 10 and clean_threshold(50) == 50
+    for bad in (None, -1, 51, 2.5, '5', True):
+        assert clean_threshold(bad) == LOW_STOCK
+
+
+def test_sold_units_count_only_sales():
+    from services.stock_history import sold_units
+    entries = [
+        {'sku': 'A', 'reason': 'sold', 'stockBefore': 5, 'stockAfter': 3},
+        {'sku': 'A', 'reason': 'sold', 'stockBefore': 3, 'stockAfter': 2},
+        {'sku': 'B', 'reason': 'restocked', 'stockBefore': 0, 'stockAfter': 9},
+        {'sku': 'B', 'reason': 'sold', 'stockBefore': 2, 'stockAfter': 4},
+        {'sku': 7, 'reason': 'sold', 'stockBefore': 2, 'stockAfter': 1},
+    ]
+    assert sold_units(entries) == {'A': 3}
+
+
+def test_only_bestsellers_that_just_ran_low_notify_staff():
+    from services.stock_history import BESTSELLER_UNITS, bestseller_notices, newly_low
+    before = [{'sku': 'A', 'size': 'M', 'color': 'Hitam', 'available': 2}]
+    after = before + [{'sku': 'B', 'size': 'L', 'color': 'Navy', 'available': 1},
+                      {'sku': 'C', 'size': 'S', 'color': '', 'available': 0}]
+    fresh = newly_low(before, after)
+    assert [v['sku'] for v in fresh] == ['B', 'C']
+    notices = bestseller_notices('p9', 'Gamis', 'ev7', fresh, {'B': BESTSELLER_UNITS, 'C': BESTSELLER_UNITS - 1})
+    assert [n[0] for n in notices] == ['stock-p9-B-ev7']
+    fields = notices[0][1]
+    assert fields['kind'] == 'stock' and fields['link'] == '/seller/products/p9/edit'
+    assert 'Gamis Navy L tersisa 1 unit' in fields['body']
+
+
+@pytest.mark.skipif(os.getenv('FIRESTORE_EMULATOR_HOST') != '127.0.0.1:8080'
+                    or os.getenv('GCLOUD_PROJECT') != 'demo-zarqa', reason='requires demo-zarqa Firestore emulator')
+def test_threshold_sales_and_bestseller_notice():
+    import datetime
+    from google.cloud import firestore
+    from services import stock_history
+    from services.stock_history import ALERTS, record_stock_changes, refresh_low_stock
+    from shared.firestore_client import db
+    assert db.project == 'demo-zarqa'
+    settings = db.collection('zarqa_settings').document('stock')
+    pid = f'stock-{uuid.uuid4().hex[:8]}'
+    ref = db.collection('products').document(pid)
+    try:
+        settings.set({'lowStock': 5, 'updatedAt': firestore.SERVER_TIMESTAMP})
+        stock_history._threshold_cache.update(value=None, at=0.0)
+        recent = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)
+        old = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=40)
+        history = ref.collection('stock_history')
+        history.document('s1-A').set({'sku': 'A', 'reason': 'sold', 'stockBefore': 12, 'stockAfter': 9, 'createdAt': recent})
+        history.document('s0-A').set({'sku': 'A', 'reason': 'sold', 'stockBefore': 30, 'stockAfter': 12, 'createdAt': old})
+        before, after = product(('A', 9, 0), ('B', 9, 0)), product(('A', 5, 0), ('B', 9, 0))
+        ref.set(after)
+        # 5 left is low under the owner's threshold of 5, not under the default 3.
+        assert record_stock_changes(pid, before, after, 'ev1')[1] is True
+        alert = db.collection(ALERTS).document(pid).get().to_dict()
+        assert alert['variants'][0]['sku'] == 'A' and alert['sales30'] == {'A': 3} and alert['sold30'] == 3
+        notice = db.collection('zarqa_staff_notices').document(f'stock-{pid}-A-ev1').get().to_dict()
+        assert notice['kind'] == 'stock' and notice['productId'] == pid
+        # A later sale keeps the counted sales without recounting.
+        later = product(('A', 4, 0), ('B', 9, 0))
+        ref.set(later)
+        record_stock_changes(pid, after, later, 'ev2')
+        assert db.collection(ALERTS).document(pid).get().to_dict()['sales30'] == {'A': 3}
+        # Lowering the threshold below what is left clears the alert on refresh.
+        settings.set({'lowStock': 2, 'updatedAt': firestore.SERVER_TIMESTAMP})
+        refresh_low_stock(db)
+        assert not db.collection(ALERTS).document(pid).get().exists
+    finally:
+        settings.delete()
+        stock_history._threshold_cache.update(value=None, at=0.0)
+        db.collection('zarqa_staff_notices').document(f'stock-{pid}-A-ev1').delete()
+        db.collection(ALERTS).document(pid).delete()
+        for doc in ref.collection('stock_history').list_documents():
+            doc.delete()
+        ref.delete()

@@ -135,6 +135,9 @@ async function main() {
   check('staff CANNOT write stock history', await assertFails(setDoc(doc(owner, 'products/p1/stock_history/fake'), { sku: 'S' })).then(() => true, () => false));
   check('warehouse_manager CAN read stock alerts', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
   check('customer CANNOT read stock alerts', await assertFails(getDoc(doc(customer, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
+  check('warehouse_manager CAN set the low-stock threshold', await assertSucceeds(setDoc(doc(warehouse, 'zarqa_settings/stock'), { lowStock: 5, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('owner CANNOT set a low-stock threshold above 50', await assertFails(setDoc(doc(owner, 'zarqa_settings/stock'), { lowStock: 51, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT read the low-stock threshold', await assertFails(getDoc(doc(customer, 'zarqa_settings/stock'))).then(() => true, () => false));
   check('staff CANNOT write stock alerts', await assertFails(setDoc(doc(owner, 'zarqa_stock_alerts/p1'), { lowest: 0 })).then(() => true, () => false));
   const bundle = { title: 'Gamis + kerudung', productIds: ['p1', 'p2'], discountPerSet: 20000, isActive: true, updatedAt: serverTimestamp() };
   check('owner CAN create a bundle', await assertSucceeds(setDoc(doc(owner, 'zarqa_bundles/b1'), bundle)).then(() => true, () => false));

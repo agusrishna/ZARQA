@@ -96,7 +96,7 @@ def test_firestore_triggers_bind_database_id_and_role_mutation_is_guarded():
                 if isinstance(stmt, ast.FunctionDef) and stmt.name == 'set_user_role':
                     role_fn_guarded = True
 
-    assert set(triggers) == {'on_order_paid_aggregate', 'on_order_notify_buyer', 'on_order_customer_summary', 'on_product_audit', 'on_product_cost_audit', 'on_voucher_audit', 'on_storefront_audit', 'on_campaign_audit', 'on_product_stock_history', 'on_order_message_created', 'on_review_created', 'on_order_notify_staff'}
+    assert set(triggers) == {'on_order_paid_aggregate', 'on_order_notify_buyer', 'on_stock_settings', 'on_order_customer_summary', 'on_product_audit', 'on_product_cost_audit', 'on_voucher_audit', 'on_storefront_audit', 'on_campaign_audit', 'on_product_stock_history', 'on_order_message_created', 'on_review_created', 'on_order_notify_staff'}
     assert role_fn_guarded, 'set_user_role must not be exposed when is_staging is True'
 
 
@@ -164,7 +164,7 @@ def test_staging_discovery_binds_named_database_and_dedicated_runtime_identity()
     assert 'set_user_role' not in endpoints
     assert {e['serviceAccount'] for e in endpoints.values()} == {STAGING_RUNTIME_SERVICE_ACCOUNT}
     events = {name: e['database'] for name, e in endpoints.items() if e['event']}
-    assert events == {'on_order_paid_aggregate': 'zarqa-staging', 'on_order_notify_buyer': 'zarqa-staging', 'on_order_customer_summary': 'zarqa-staging', 'on_product_audit': 'zarqa-staging', 'on_product_cost_audit': 'zarqa-staging', 'on_voucher_audit': 'zarqa-staging', 'on_storefront_audit': 'zarqa-staging', 'on_campaign_audit': 'zarqa-staging', 'on_product_stock_history': 'zarqa-staging', 'on_order_message_created': 'zarqa-staging', 'on_order_notify_staff': 'zarqa-staging',
+    assert events == {'on_order_paid_aggregate': 'zarqa-staging', 'on_order_notify_buyer': 'zarqa-staging', 'on_stock_settings': 'zarqa-staging', 'on_order_customer_summary': 'zarqa-staging', 'on_product_audit': 'zarqa-staging', 'on_product_cost_audit': 'zarqa-staging', 'on_voucher_audit': 'zarqa-staging', 'on_storefront_audit': 'zarqa-staging', 'on_campaign_audit': 'zarqa-staging', 'on_product_stock_history': 'zarqa-staging', 'on_order_message_created': 'zarqa-staging', 'on_order_notify_staff': 'zarqa-staging',
                       'on_review_created': 'zarqa-staging'}
 
 
@@ -173,7 +173,7 @@ def test_default_discovery_keeps_default_database_and_runtime_identity():
     assert 'set_user_role' in endpoints
     assert all(not e['serviceAccount'] for e in endpoints.values())
     events = {name: e['database'] for name, e in endpoints.items() if e['event']}
-    assert events == {'on_order_paid_aggregate': '(default)', 'on_order_notify_buyer': '(default)', 'on_order_customer_summary': '(default)', 'on_product_audit': '(default)', 'on_product_cost_audit': '(default)', 'on_voucher_audit': '(default)', 'on_storefront_audit': '(default)', 'on_campaign_audit': '(default)', 'on_product_stock_history': '(default)', 'on_order_message_created': '(default)', 'on_order_notify_staff': '(default)',
+    assert events == {'on_order_paid_aggregate': '(default)', 'on_order_notify_buyer': '(default)', 'on_stock_settings': '(default)', 'on_order_customer_summary': '(default)', 'on_product_audit': '(default)', 'on_product_cost_audit': '(default)', 'on_voucher_audit': '(default)', 'on_storefront_audit': '(default)', 'on_campaign_audit': '(default)', 'on_product_stock_history': '(default)', 'on_order_message_created': '(default)', 'on_order_notify_staff': '(default)',
                       'on_review_created': '(default)'}
 
 
