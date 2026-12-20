@@ -16,6 +16,7 @@ import { useAuth } from '@/lib/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import type { Order, OrderItem } from '@/lib/types/order';
 import { formatRupiah } from '@/lib/format';
+import { OrderAmounts } from '@/components/OrderAmounts';
 
 const STATUS_LABEL: Record<Order['status'], string> = {
   awaiting_payment: 'Menunggu Pembayaran',
@@ -127,20 +128,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
             </div>
           </div>
         ))}
-        <div className="flex justify-between border-t border-neutral-200 pt-2 text-sm text-neutral-600">
-          <span>Ongkir</span>
-          <span>{formatRupiah(order.financials.shipping_fee)}</span>
-        </div>
-        {!!order.financials.discount && (
-          <div className="flex justify-between text-sm text-accent">
-            <span>Diskon Voucher</span>
-            <span>-{formatRupiah(order.financials.discount)}</span>
-          </div>
-        )}
-        <div className="flex justify-between font-semibold text-neutral-900">
-          <span>Total</span>
-          <span>{formatRupiah(order.financials.total)}</span>
-        </div>
+        <OrderAmounts financials={order.financials} />
       </div>
 
       <div className="rounded-lg border border-neutral-200 p-3 text-sm text-neutral-600">

@@ -15,6 +15,9 @@ from shared.auth_guard import require_role
 from shared.role_claim import assign_zarqa_roles, validate_roles, ROLES_CLAIM
 from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
+from services.broadcasts import send_broadcast
+from services.product_alerts import deliver_product_alerts
+from services.loyalty import earn_for_order, expire_inactive
 from services.cart_reminders import send_cart_reminders
 from services.attribution import record_order_attribution
 from services.visit_analytics import AnalyticsError, record_events
@@ -28,6 +31,7 @@ from services.return_inventory import record_inventory
 from services.returns_service import ReturnError, advance_return, request_return, resolve_return, review_return
 from services.pickup_service import request_order_pickup
 from services.shipment_followup import FollowupError, resolve_returned_shipment
+from services.parcel_return import ParcelError, record_parcel_stock
 from services.bulk_labels import check_labels, provider_label_id, start_labels
 from services.shipment_sync import (
     ConcurrentShipmentUpdate, reconcile_shipment, recover_due_shipments, sync_shipping_notice,
@@ -37,7 +41,8 @@ from services.payment_recovery import settle_expired_order
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.order_chat import record_message
 from services.audit_log import purge_old_audit, record_action, record_write
-from services.stock_history import purge_old_stock_history, record_stock_changes
+from services.stock_history import purge_old_stock_history, record_stock_changes, refresh_low_stock
+from services.stock_count import StockCountError, record_stock_count
 from services.customer_summary import apply_customer_events
 from services.staff_notifications import deliver_staff_order_notices, purge_old_staff_notices
 from services.shipping_settings import load_shipping_settings
@@ -151,7 +156,8 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
     try:
         result = run_checkout(
             req.auth.uid, items, shipping, courier, req.data.get('destination_district_id'), voucher_code,
-            req.data.get('requestId'), req.data.get('expectedTotal'), timing=timing
+            req.data.get('requestId'), req.data.get('expectedTotal'), timing=timing,
+            points=req.data.get('points') or None,
         )
     except InsufficientStockError as exc:
         raise https_fn.HttpsError(
@@ -271,10 +277,24 @@ def on_order_message_created(event: firestore_fn.Event) -> None:
 
 
 @firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
+def on_order_loyalty(event: firestore_fn.Event) -> None:
+    before = (event.data.before.to_dict() if event.data.before else None) or {}
+    after = (event.data.after.to_dict() if event.data.after else None) or {}
+    earn_for_order(db, event.params['orderId'], before, after)
+
+
+@firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
 def on_order_notify_buyer(event: firestore_fn.Event) -> None:
     before = (event.data.before.to_dict() if event.data.before else None) or {}
     after = (event.data.after.to_dict() if event.data.after else None) or {}
     deliver_order_notices(event.params['orderId'], before, after)
+
+
+@firestore_fn.on_document_updated(document='products/{productId}', database=database_id)
+def on_product_buyer_alerts(event: firestore_fn.Event) -> None:
+    before = (event.data.before.to_dict() if event.data.before else None) or {}
+    after = (event.data.after.to_dict() if event.data.after else None) or {}
+    deliver_product_alerts(db, event.params['productId'], before, after)
 
 
 @firestore_fn.on_document_written_with_auth_context(document='products/{productId}', database=database_id)
@@ -315,6 +335,12 @@ def on_product_stock_history(event: firestore_fn.AuthEvent) -> None:
     record_stock_changes(event.params['productId'], before, after, event.id, staff_actor(event))
 
 
+@firestore_fn.on_document_written(document='zarqa_settings/stock', database=database_id)
+def on_stock_settings(event: firestore_fn.Event) -> None:
+    # A new threshold applies to every product now, not at its next stock change.
+    refresh_low_stock(db)
+
+
 @firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
 def on_order_customer_summary(event: firestore_fn.Event) -> None:
     before = (event.data.before.to_dict() if event.data.before else None) or {}
@@ -329,12 +355,36 @@ def on_order_notify_staff(event: firestore_fn.Event) -> None:
     deliver_staff_order_notices(event.params['orderId'], before, after)
 
 
+@firestore_fn.on_document_created(document='zarqa_broadcasts/{broadcastId}', database=database_id, timeout_sec=540)
+def on_broadcast_created(event: firestore_fn.Event) -> None:
+    sent = send_broadcast(db, event.params['broadcastId'])
+    logging.info('Broadcast %s reached %s buyers', event.params['broadcastId'], sent)
+
+
 @firestore_fn.on_document_created(document='products/{productId}/reviews/{reviewId}', database=database_id)
 def on_review_created(event: firestore_fn.Event) -> None:
     review = event.data.to_dict() if event.data else None
     if not review:
         return
     apply_review_created(event.params['productId'], review['rating'])
+
+
+@https_fn.on_call()
+def record_product_stock_count(req: https_fn.CallableRequest) -> dict:
+    actor = require_role(req, {'warehouse_manager'})
+    product_id, count_id = req.data.get('productId'), req.data.get('countId')
+    if not isinstance(product_id, str) or not product_id or not isinstance(count_id, str) \
+            or not 8 <= len(count_id) <= 64 or not count_id.replace('-', '').isalnum():
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                  message='productId and countId are required.')
+    try:
+        result = record_stock_count(db, product_id, req.data.get('counts'), actor, req.data.get('note'), count_id)
+    except StockCountError as exc:
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION, message=str(exc)) from exc
+    record_action(actor, 'stock_count', 'product', product_id, 'Stock opname dicatat',
+                  {'skus': len(result['lines']),
+                   'difference': sum(line['difference'] for line in result['lines'])})
+    return result
 
 
 @https_fn.on_call()
@@ -718,6 +768,35 @@ def resolve_shipment_followup(req: https_fn.CallableRequest) -> dict:
 
 
 @https_fn.on_call()
+def record_returned_parcel_stock(req: https_fn.CallableRequest) -> dict:
+    actor = require_role(req, {'returns_manager', 'warehouse_manager'})
+    data = req.data if isinstance(req.data, dict) else {}
+    order_id, note = _return_details(data, 'note')
+    action, selection = data.get('action'), data.get('items')
+    if (
+        action not in ('restock', 'no_restock') or not isinstance(selection, list)
+        or len(selection) > 100 or (action == 'restock') != bool(selection)
+        or any(not isinstance(item, dict) or type(item.get('index')) is not int
+               or type(item.get('quantity')) is not int or item['quantity'] <= 0
+               for item in selection)
+        or len({item['index'] for item in selection}) != len(selection)
+    ):
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                  message='Pilih keputusan stok dan jumlah barang yang sesuai.')
+    canonical = sorted(({'index': item['index'], 'quantity': item['quantity']} for item in selection),
+                       key=lambda item: item['index'])
+    try:
+        status = record_parcel_stock(order_id, actor, action, canonical, note)
+    except ParcelError as error:
+        code = {'not_found': https_fn.FunctionsErrorCode.NOT_FOUND,
+                'invalid': https_fn.FunctionsErrorCode.INVALID_ARGUMENT}.get(error.code, https_fn.FunctionsErrorCode.FAILED_PRECONDITION)
+        raise https_fn.HttpsError(code=code, message=str(error)) from None
+    record_action(actor, 'parcel_stock', 'order', order_id, f'Paket kembali {order_id}',
+                  {'keputusan': status, 'barang': sum(item['quantity'] for item in canonical), 'catatan': note})
+    return {'status': status}
+
+
+@https_fn.on_call()
 def resolve_payment_reconciliation(req: https_fn.CallableRequest) -> dict:
     actor = require_role(req, {'finance'})
     data = req.data if isinstance(req.data, dict) else {}
@@ -922,9 +1001,14 @@ def purge_old_buyer_notices(event: scheduler_fn.ScheduledEvent) -> None:
     audit_deleted = purge_old_audit()
     if audit_deleted:
         logging.info('Deleted %s audit entries past retention', audit_deleted)
+    kept = refresh_low_stock(db)
+    logging.info('Refreshed %s low-stock alerts', kept)
     history_deleted = purge_old_stock_history()
     if history_deleted:
         logging.info('Deleted %s stock history entries past retention', history_deleted)
     staff_deleted = purge_old_staff_notices()
     if staff_deleted:
         logging.info('Deleted %s staff notices past retention', staff_deleted)
+    expired = expire_inactive(db)
+    if expired:
+        logging.info('Cleared %s inactive loyalty balances', expired)

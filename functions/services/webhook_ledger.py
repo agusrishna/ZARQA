@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 
 from google.cloud import firestore
 from shared.firestore_client import db
+from services.loyalty import stage_refund
 from shared.transactions import transact
 from services.flash_sale import released_sold
 from services.stock_service import find_variant, with_permanent_deduction, with_reserved_delta
@@ -89,6 +90,8 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
         if paid:
             voucher_patch['redeemedCount'] = firestore.Increment(1)
         transaction.update(voucher_ref, voucher_patch)
+    if not paid:
+        stage_refund(db, transaction, order)
     patch = {'updatedAt': now, 'status': 'paid' if paid else 'cancelled',
              'payment.status': 'paid' if paid else ('expired' if status == 'expire' else 'failed')}
     if not scheduled:

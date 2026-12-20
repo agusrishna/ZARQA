@@ -7,11 +7,13 @@ export default function SellerMenuPage() {
   const { isOwner, hasRole } = useRole();
   const links = [
     ...(hasRole('catalog_manager', 'warehouse_manager') ? [['Produk dan stok', '/seller/products']] : []),
+    ...(hasRole('operations', 'warehouse_manager', 'warehouse_staff', 'catalog_manager') ? [['Stok menipis', '/seller/stock']] : []),
     ...(hasRole('returns_manager', 'operations', 'warehouse_manager', 'warehouse_staff') ? [['Retur dan pembatalan', '/seller/returns']] : []),
     ...(hasRole('customer_support', 'operations') ? [['Pelanggan', '/seller/customers']] : []),
     ...(hasRole('marketing') ? [['Voucher toko', '/seller/vouchers']] : []),
     ...(isOwner ? [['Paket hemat', '/seller/bundles']] : []),
     ...(isOwner ? [['Artikel', '/seller/articles']] : []),
+    ...(isOwner ? [['Siaran ke pembeli', '/seller/broadcasts']] : []),
     ...(isOwner ? [['Atribusi promosi', '/seller/attribution']] : []),
     ...(hasRole('operations', 'marketing', 'finance') ? [['Performa penjualan', '/seller/performance']] : []),
     ...(hasRole('catalog_manager', 'marketing') ? [['Tampilan beranda', '/seller/storefront']] : []),
