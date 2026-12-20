@@ -501,3 +501,117 @@ def test_bundle_lowers_voucher_minimum_and_discount_base(shop):
     finally:
         bundle.delete()
         voucher.delete()
+
+
+def test_points_redeem_refund_and_earn(shop):
+    from services import loyalty
+    ref, buy, _ = shop
+    uid = 'u'
+    settings = loyalty.settings_ref(db)
+    account = loyalty.account_ref(db, uid)
+    settings.set({'enabled': True})
+    account.set({'balance': 60000})
+    try:
+        with pytest.raises(checkout.CheckoutError, match='Poin'):
+            buy(points=150000)
+        result = buy(points=50000)
+        assert result['total'] == 200000 + 15000 - 50000
+        assert {'id': 'Poin', 'name': 'Poin', 'quantity': 1, 'price': -50000} in checkout.snap_items(result)
+        oid = result['order_id']
+        assert account.get().to_dict()['balance'] == 10000
+        db.collection('orders').document(oid).update({'reservation_expires_at': 1})
+        ledger.expire_order(oid)
+        ledger.expire_order(oid)
+        assert account.get().to_dict()['balance'] == 60000
+        order = {'userId': uid, 'status': 'completed', 'financials': {'total': 165000, 'shipping_fee': 15000}}
+        assert loyalty.earn_for_order(db, 'EARN-TEST', {'status': 'delivered'}, order) == 150
+        assert loyalty.earn_for_order(db, 'EARN-TEST', {'status': 'delivered'}, order) == 0
+        assert account.get().to_dict()['balance'] == 60150
+    finally:
+        settings.delete()
+        for d in account.collection('ledger').stream():
+            d.reference.delete()
+        account.delete()
+
+
+def test_points_cannot_take_goods_below_cost(shop):
+    from services import loyalty
+    ref, buy, _ = shop
+    settings = loyalty.settings_ref(db)
+    account = loyalty.account_ref(db, 'u')
+    ref.collection('costs').document('current').set({'base_hpp': 90000})
+    settings.set({'enabled': True})
+    account.set({'balance': 60000})
+    try:
+        with pytest.raises(checkout.CheckoutError, match='Kurangi poin'):
+            buy('S', points=20000)
+        assert account.get().to_dict()['balance'] == 60000
+        assert buy('S', points=10000)['total'] == 100000 - 10000 + 15000
+    finally:
+        settings.delete()
+        for d in account.collection('ledger').stream():
+            d.reference.delete()
+        account.delete()
+
+
+def test_purchase_limit_counts_every_variant_of_a_product(shop):
+    ref, buy, _ = shop
+    ref.update({'maxPerOrder': 1, 'variants': [{'sku': sku, 'size': sku, 'color': 'blue', 'stock': 5, 'reserved': 0} for sku in 'SM']})
+    with pytest.raises(checkout.CheckoutError, match='Maksimal 1 barang per pesanan untuk Baju'):
+        buy('SM')
+    assert stock(ref) == [(5, 0), (5, 0)]
+    assert buy('S')['total'] == 100000 + 15000
+    ref.update({'maxPerOrder': 'banyak'})
+    assert buy('SM')['total'] == 2 * 100000 + 15000
+
+
+def test_buyer_limit_counts_earlier_orders_until_cancelled(shop):
+    ref, buy, _ = shop
+    ref.update({'maxPerBuyer': 2, 'variants': [{'sku': sku, 'size': sku, 'color': 'blue', 'stock': 5, 'reserved': 0} for sku in 'SM']})
+    first = buy('S')
+    with pytest.raises(checkout.CheckoutError, match='Anda masih bisa membeli 1'):
+        buy('SM')
+    second = buy('M')
+    with pytest.raises(checkout.CheckoutError, match='sudah mencapai batas 2 barang per pembeli untuk Baju'):
+        buy('S')
+    assert stock(ref) == [(5, 1), (5, 1)]
+    # A cancelled order frees its units for the buyer.
+    db.collection('orders').document(first['order_id']).update({'status': 'cancelled'})
+    assert buy('S')['order_id'] not in (first['order_id'], second['order_id'])
+
+
+def test_flash_sale_units_do_not_count_toward_bundles(shop):
+    import datetime
+    ref, _, _ = shop
+    now = datetime.datetime.now(datetime.timezone.utc)
+    ref.update({'flashSale': {'id': 'fs-bundle', 'price': 80000, 'startsAt': now - datetime.timedelta(hours=1),
+                              'endsAt': now + datetime.timedelta(hours=1), 'quota': 5, 'sold': 0}})
+    other = db.collection('products').document()
+    other.set({'isActive': True, 'name': 'Kerudung', 'price': 50000, 'weight_grams': 200,
+               'variants': [{'sku': 'K', 'size': 'All', 'color': 'Hitam', 'stock': 5, 'reserved': 0}]})
+    bundle = db.collection('zarqa_bundles').document()
+    bundle.set({'isActive': True, 'title': 'Paket', 'productIds': [ref.id, other.id], 'discountPerSet': 20000})
+    try:
+        items = [{'productId': ref.id, 'quantity': 1, 'sku': 'S'}, {'productId': other.id, 'quantity': 1, 'sku': 'K'}]
+        result = checkout.run_checkout('u', items, shipping, rate, 'A')
+        assert result['bundle_discount'] == 0
+        assert result['total'] == 80000 + 50000 + 15000
+    finally:
+        bundle.delete()
+
+
+def test_voucher_cannot_take_goods_below_cost(shop):
+    ref, buy, _ = shop
+    ref.collection('costs').document('current').set({'base_hpp': 90000})
+    code = uuid.uuid4().hex.upper()
+    voucher = db.collection('vouchers').document(code)
+    voucher.set({'isActive': True, 'discountType': 'percentage', 'discountValue': 20, 'expiresAt': 4102444800000})
+    try:
+        with pytest.raises(checkout.CheckoutError, match='Hapus voucher'):
+            buy('S', voucher_code=code)
+        assert stock(ref) == [(1, 0), (1, 0)]
+        voucher.update({'discountValue': 10})  # 100000 - 10000 still covers the 90000 cost
+        assert buy('S', voucher_code=code)['total'] == 90000 + 15000
+    finally:
+        voucher.delete()
+        ref.collection('costs').document('current').delete()

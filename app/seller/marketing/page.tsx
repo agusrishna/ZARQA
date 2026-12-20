@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { BarChart3, LayoutTemplate, Package, TicketPercent } from 'lucide-react';
+import { BarChart3, Coins, LayoutTemplate, Package, TicketPercent } from 'lucide-react';
 import { useRole } from '@/lib/auth/useRole';
 
 export default function SellerMarketingPage() {
@@ -11,6 +11,7 @@ export default function SellerMarketingPage() {
     { href: '/seller/vouchers', title: 'Voucher toko', detail: 'Atur potongan dan kuota yang berlaku saat checkout.', icon: TicketPercent },
     ...(hasRole('catalog_manager', 'warehouse_manager') ? [{ href: '/seller/products', title: 'Pilihan produk', detail: 'Perbarui foto, harga, stok, dan rincian produk.', icon: Package }] : []),
     ...(isOwner ? [{ href: '/seller/storefront', title: 'Beranda toko', detail: 'Tentukan pesan utama yang dilihat pembeli.', icon: LayoutTemplate }] : []),
+    ...(storeOwner ? [{ href: '/seller/settings/loyalty', title: 'Poin loyalitas', detail: 'Atur cara pembeli mendapat dan memakai poin.', icon: Coins }] : []),
     ...(storeOwner ? [{ href: '/seller/attribution', title: 'Atribusi promosi', detail: 'Lihat kanal, kampanye, dan voucher yang menghasilkan pesanan lunas.', icon: BarChart3 }] : []),
   ];
   return <section className="mx-auto max-w-5xl space-y-5">
