@@ -1,6 +1,6 @@
 # Status rilis ZARQA
 
-Dokumen ini mendampingi [grandplan](GRANDPLAN.md). Status di sini membedakan implementasi lokal, gate CI, staging, dan produksi. Firebase project bersama adalah `zarqa-erp-system`; aplikasi lain di project itu tidak menjadi target rilis ZARQA.
+Dokumen ini mendampingi [Grandplan 1 · Foundation](GRANDPLAN.md). Status di sini membedakan implementasi lokal, gate CI, staging, dan produksi. Firebase project bersama adalah `zarqa-erp-system`; aplikasi lain di project itu tidak menjadi target rilis ZARQA.
 
 | Tahap | Implementasi lokal | Gate yang belum lulus |
 |---|---|---|
