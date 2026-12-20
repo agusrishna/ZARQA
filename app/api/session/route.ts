@@ -1,13 +1,22 @@
 import { NextResponse } from 'next/server';
 import { adminAuth } from '@/lib/firebase/admin';
+import { InvalidSessionRequest, isSameOriginMutation, readSessionIdToken } from '@/lib/auth/sessionRequest';
 
 const SESSION_COOKIE_NAME = '__session';
 const EXPIRES_IN_MS = 5 * 24 * 60 * 60 * 1000; // 5 days
 
 export async function POST(req: Request) {
-  const { idToken } = await req.json();
-  if (!idToken) {
-    return NextResponse.json({ error: 'idToken is required' }, { status: 400 });
+  if (!isSameOriginMutation(req)) {
+    return NextResponse.json({ error: 'Origin is not allowed' }, { status: 403 });
+  }
+  let idToken: string;
+  try {
+    idToken = await readSessionIdToken(req);
+  } catch (error) {
+    if (error instanceof InvalidSessionRequest) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }
 
   try {
@@ -30,7 +39,10 @@ export async function POST(req: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
+  if (!isSameOriginMutation(req)) {
+    return NextResponse.json({ error: 'Origin is not allowed' }, { status: 403 });
+  }
   const response = NextResponse.json({ ok: true });
   response.cookies.delete(SESSION_COOKIE_NAME);
   return response;
