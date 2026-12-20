@@ -1,3 +1,4 @@
+import datetime
 import time
 import uuid
 import hashlib
@@ -11,6 +12,7 @@ from services.checkout_timing import CheckoutTiming
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
 from shared.transactions import transact
+from services.flash_sale import flash_price
 from services.stock_service import InsufficientStockError, find_variant, with_reserved_delta
 
 
@@ -207,6 +209,8 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     hpp_total = 0
     packages = []
     staged_variant_updates: dict = {}
+    flash_claims: dict = {}
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
 
     for item in items_input:
         pid = item['productId']
@@ -231,9 +235,12 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
 
         # Server is the only source of truth for price — any client-sent
         # price is ignored entirely, preventing checkout price manipulation.
-        price = data.get('price')
+        # A live flash sale lowers the price while its quota lasts.
+        price, flash_id = flash_price(data, qty, flash_claims.get(product_ref, 0), now_utc)
         if type(price) is not int or price <= 0:
             raise CheckoutError('Harga produk tidak valid')
+        if flash_id:
+            flash_claims[product_ref] = flash_claims.get(product_ref, 0) + qty
         hpp = cost_snap.to_dict().get('base_hpp', 0) if cost_snap else 0
 
         subtotal += price * qty
@@ -247,6 +254,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
             'color': variant['color'],
             'quantity': qty,
             'price_at_purchase': price,
+            **({'flash_sale_id': flash_id, 'regular_price': data['price']} if flash_id else {}),
             'weight_grams': shipping_item['weight'],
             'image': (data.get('images') or [''])[0],
         })
@@ -277,7 +285,10 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
 
     # --- WRITE PHASE ---
     for product_ref, new_variants in staged_variant_updates.items():
-        transaction.update(product_ref, {'variants': new_variants})
+        patch = {'variants': new_variants}
+        if flash_claims.get(product_ref):
+            patch['flashSale.sold'] = firestore.Increment(flash_claims[product_ref])
+        transaction.update(product_ref, patch)
     if voucher_code:
         transaction.update(db.collection('vouchers').document(voucher_code.upper()), {
             'reservedCount': firestore.Increment(1),
