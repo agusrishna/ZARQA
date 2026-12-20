@@ -9,7 +9,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 
 const PROJECT_ID = 'zarqa-rules-test';
 
@@ -75,6 +75,19 @@ async function main() {
 
   check('customer CANNOT set their own role via profile write', await assertFails(setDoc(doc(customer, 'users/customer-uid'), { role: 'owner' })).then(() => true, () => false));
   check('customer CAN create their own profile without role', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid'), { displayName: 'Budi' })).then(() => true, () => false));
+
+  const voucher = doc(owner, 'vouchers/QUOTA');
+  check('owner can create a voucher with empty counters', await assertSucceeds(setDoc(voucher, {
+    code: 'QUOTA', isActive: true, usageLimit: 2, reservedCount: 0, redeemedCount: 0,
+  })).then(() => true, () => false));
+  check('staff cannot forge voucher redemption', await assertFails(updateDoc(voucher, { redeemedCount: 1 })).then(() => true, () => false));
+  check('owner can deactivate a voucher', await assertSucceeds(updateDoc(voucher, { isActive: false })).then(() => true, () => false));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc('vouchers/USED').set({ code: 'USED', reservedCount: 0, redeemedCount: 1 });
+    await ctx.firestore().doc('vouchers/RESERVED').set({ code: 'RESERVED', reservedCount: 1, redeemedCount: 0 });
+  });
+  check('owner cannot delete a used voucher', await assertFails(deleteDoc(doc(owner, 'vouchers/USED'))).then(() => true, () => false));
+  check('owner cannot delete a reserved voucher', await assertFails(deleteDoc(doc(owner, 'vouchers/RESERVED'))).then(() => true, () => false));
 
   await testEnv.cleanup();
 

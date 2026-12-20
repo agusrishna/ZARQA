@@ -83,6 +83,72 @@ def test_expired_voucher_cannot_reserve_stock(shop, monkeypatch):
     assert stock(ref) == [(1, 0), (1, 0)]
 
 
+def test_voucher_quota_released_on_expiry_and_consumed_on_payment(shop):
+    ref, buy, _ = shop
+    ref.update({'variants': [
+        {'sku': sku, 'size': sku, 'color': 'blue', 'stock': 3, 'reserved': 0}
+        for sku in 'SM'
+    ]})
+    code = uuid.uuid4().hex.upper()
+    voucher_ref = db.collection('vouchers').document(code)
+    voucher_ref.set({'isActive': True, 'discountType': 'percentage',
+                     'discountValue': 10, 'expiresAt': 4102444800000,
+                     'usageLimit': 1, 'reservedCount': 0, 'redeemedCount': 0})
+
+    first = buy('S', voucher_code=code)
+    assert voucher_ref.get().get('reservedCount') == 1
+    with pytest.raises(checkout.CheckoutError, match='Kuota voucher habis'):
+        buy('S', voucher_code=code)
+    ledger.apply_webhook(first['order_id'], first['order_id'], 'expire', first['total'])
+    assert voucher_ref.get().get('reservedCount') == 0
+
+    second = buy('S', voucher_code=code)
+    ledger.apply_webhook(second['order_id'], second['order_id'], 'settlement', second['total'])
+    ledger.apply_webhook(second['order_id'], second['order_id'], 'settlement', second['total'])
+    final = voucher_ref.get().to_dict()
+    assert (final['reservedCount'], final['redeemedCount']) == (0, 1)
+    with pytest.raises(checkout.CheckoutError, match='Kuota voucher habis'):
+        buy('S', voucher_code=code)
+
+
+def test_voucher_quota_allows_one_concurrent_checkout(shop):
+    ref, buy, _ = shop
+    ref.update({'variants': [
+        {'sku': sku, 'size': sku, 'color': 'blue', 'stock': 3, 'reserved': 0}
+        for sku in 'SM'
+    ]})
+    code = uuid.uuid4().hex.upper()
+    voucher_ref = db.collection('vouchers').document(code)
+    voucher_ref.set({'isActive': True, 'discountType': 'fixed',
+                     'discountValue': 1000, 'expiresAt': 4102444800000,
+                     'usageLimit': 1, 'reservedCount': 0, 'redeemedCount': 0})
+
+    def attempt(_):
+        try:
+            return buy('S', voucher_code=code)
+        except checkout.CheckoutError:
+            return None
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(attempt, range(2)))
+    assert sum(result is not None for result in results) == 1
+    assert voucher_ref.get().get('reservedCount') == 1
+    assert stock(ref)[0] == (3, 1)
+
+
+@pytest.mark.parametrize('quota', [0, -1, True, 1.5])
+def test_invalid_voucher_quota_cannot_reserve_stock(shop, quota):
+    ref, buy, _ = shop
+    code = uuid.uuid4().hex.upper()
+    db.collection('vouchers').document(code).set({
+        'isActive': True, 'discountType': 'fixed', 'discountValue': 1000,
+        'expiresAt': 4102444800000, 'usageLimit': quota,
+    })
+    with pytest.raises(checkout.CheckoutError, match='Kuota voucher tidak valid'):
+        buy(voucher_code=code)
+    assert stock(ref) == [(1, 0), (1, 0)]
+
+
 def test_duplicate(shop):
     ref,buy,_=shop
     with pytest.raises(InsufficientStockError):

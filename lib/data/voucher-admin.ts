@@ -23,6 +23,6 @@ export async function createVoucher(db: Firestore, voucher: Voucher): Promise<vo
   const voucherRef = doc(db, 'vouchers', voucher.code);
   await runTransaction(db, async (transaction) => {
     if ((await transaction.get(voucherRef)).exists()) throw new VoucherCodeExistsError();
-    transaction.set(voucherRef, voucher);
+    transaction.set(voucherRef, { ...voucher, reservedCount: 0, redeemedCount: 0 });
   });
 }
