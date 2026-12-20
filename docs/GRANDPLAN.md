@@ -1,4 +1,6 @@
-# ZARQA Fashion • Rencana induk produk dan arsitektur
+# ZARQA Fashion • Grandplan 1 · Foundation
+
+**Grandplan 1 · Foundation** membangun fondasi satu toko ZARQA: transaksi yang aman, pengalaman belanja lengkap, operasional gudang dan staf, sampai siap diuji di staging. Grandplan ini selesai ketika gate tahap 0–5 di [status rilis](RELEASE_STATUS.md) lulus. Grandplan berikutnya ditulis sebagai dokumen baru, dan dokumen ini tetap menjadi catatan fondasinya.
 
 ## Arah arsitektur saat ini
 
@@ -86,6 +88,10 @@ Hasil pickup massal disimpan di UI per pesanan: tercatat, perlu ditinjau, status
 
 **Batas beli per pembeli.** Selain batas per pesanan, produk bisa diberi `maxPerBuyer` (1–99): jumlah maksimal yang boleh dimiliki satu akun dari semua pesanannya yang tidak dibatalkan. Checkout menghitungnya di dalam transaksi lewat query pesanan pembeli per produk (maksimal 200 pesanan), sehingga pesanan yang dibatalkan atau kedaluwarsa langsung membebaskan kuotanya tanpa penghitung terpisah. Query ini memerlukan indeks `orders (userId, productIds array-contains)`; indeks itu harus terbit di staging sebelum fitur dipakai.
 **Pengingat keranjang.** Jadwal `remind_idle_carts` berjalan tiap jam dan mencari `carts/{uid}` berisi barang yang terakhir berubah 24 sampai 72 jam lalu (maksimal 300 per putaran). Pemilik yang punya profil ZARQA mendapat satu notifikasi `cart` per versi keranjang (id `cart-{updatedAt}`), dengan tautan ke keranjang. Jenis ini bisa dimatikan di pengaturan notifikasi. Tidak ada email atau WhatsApp.
+
+**Semua tes emulator di CI.** Langkah emulator CI sebelumnya hanya menjalankan `test_transactions.py -k voucher` dan `test_payment_review.py`, sehingga tes emulator audit, notifikasi, ringkasan pelanggan, chat, riwayat stok, tindak lanjut pengiriman, dan sebagian besar transaksi checkout tidak pernah berjalan. Sekarang seluruh `functions/tests` dijalankan di bawah emulator dengan `FIRESTORE_EMULATOR_HOST` eksplisit dan daftar tes yang dilewati (`-rs`). Tes purge notifikasi membersihkan dokumennya sendiri agar tidak menghabiskan batch purge pada run berikutnya.
+
+**Aturan tumpuk promo.** Unit yang dibeli dengan harga flash sale tidak dihitung untuk paket hemat, dan checkout memberi tahu pembeli bila hal itu terjadi. Voucher tetap berlaku di atas sisa total barang. Checkout menolak voucher yang membuat total barang jatuh di bawah HPP; produk tanpa HPP tidak diperiksa. Harga flash dan potongan paket ditetapkan staf yang melihat HPP, jadi keduanya tidak ditolak.
 
 **Pekerjaan terbuka.** Ilustrasi lokal untuk sepuluh produk contoh perlu diganti dengan foto resmi saat tersedia. Panduan menampilkan cara mengukur jika kolom sizeGuide belum diisi. Panduan ukuran kini bisa diisi staf di Seller Center. Pelacakan serta validasi produksi masih terbuka.
 

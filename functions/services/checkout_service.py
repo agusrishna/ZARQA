@@ -15,7 +15,7 @@ from shared.firestore_client import db
 from services.purchase_limit import (BUYER_ORDERS_SCANNED, PurchaseLimitError, buyer_limit, check_buyer_limits,
                                      check_purchase_limits, units_bought)
 from services.shipping_settings import load_shipping_settings
-from services.bundles import active_bundles, bundle_savings
+from services.bundles import active_bundles, below_cost_with_voucher, bundle_quantities, bundle_savings
 from shared.transactions import transact
 from services.flash_sale import flash_price
 from services.stock_service import InsufficientStockError, find_variant, with_reserved_delta
@@ -294,15 +294,15 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     # Voucher lookup also happens in the read phase (Firestore transactions
     # require all reads before any write) — discount is server-computed,
     # never taken from the client.
-    quantities = {}
-    for line in order_items:
-        quantities[line['productId']] = quantities.get(line['productId'], 0) + line['quantity']
-    bundle_discount, bundles_applied = bundle_savings(active_bundles(db, transaction), quantities)
+    # Flash sale units do not also count toward bundles.
+    bundle_discount, bundles_applied = bundle_savings(active_bundles(db, transaction), bundle_quantities(order_items))
     bundle_discount = min(bundle_discount, subtotal)
     # Bundle savings lower the voucher-eligible goods total, including its
     # minimum spend. Both decisions are made inside the same transaction.
     voucher_base = subtotal - bundle_discount
     _, discount = _resolve_voucher(transaction, voucher_code, voucher_base)
+    if below_cost_with_voucher(subtotal, bundle_discount, discount, hpp_total):
+        raise CheckoutError('Voucher ini tidak dapat dipakai untuk barang di keranjang. Hapus voucher untuk melanjutkan.')
 
     # Shipping fee is validated server-side against live Biteship rates —
     # the client-provided price is never used directly.
