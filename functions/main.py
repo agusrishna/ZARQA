@@ -16,6 +16,7 @@ from shared.role_claim import assign_zarqa_roles, validate_roles, ROLES_CLAIM
 from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
 from services.cart_reminders import send_cart_reminders
+from services.attribution import record_order_attribution
 from services.visit_analytics import AnalyticsError, record_events
 from adapters import biteship, midtrans
 from services.checkout_timing import CheckoutTiming
@@ -170,6 +171,10 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
         )
 
     order_id = result['order_id']
+    try:
+        record_order_attribution(db, order_id, req.data.get('attribution'), int(time.time() * 1000))
+    except Exception:  # noqa: BLE001 - attribution must never block payment
+        logging.exception('Could not record attribution for %s', order_id)
     if result.get('snap_token'):
         return response(order_id, result['snap_token'])
     with timing.measure('payment_payload'):
