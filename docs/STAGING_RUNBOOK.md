@@ -30,6 +30,8 @@ Pemilik project menyetujui izin Firebase Rules tingkat project setelah auto-revi
 
 Workflow Rules pada 19 Desember 2026 berhasil di attempt kedua. Attempt pertama berhenti sebelum release karena izin baca project belum ada; attempt kedua merilis `cloud.firestore/zarqa-staging` dan `firebase.storage/zarqa-erp-system-staging`. Postcheck CI membaca kedua release tersebut. Periksa [run CI](https://github.com/agusrishna/ZARQA/actions/runs/50518595349) sebelum mengulang atau rollback.
 
+Rules terbaru dari PR #72 diterbitkan ulang pada 20 Desember 2026 lewat [workflow staging](https://github.com/agusrishna/ZARQA/actions/runs/50647681484) setelah CI `main` untuk SHA yang sama lulus. Postcheck release Firestore dan Storage staging lulus; workflow tidak menarget aplikasi lain.
+
 ## Gate sebelum staging transaksi
 
 Isolasi kode Functions staging sudah disiapkan di `firebase.staging-functions.json` (`codebase: "zarqa-staging"`, `prefix: "zarqa-staging"`, mengabaikan `.env.local`), `functions/main.py` (trigger Firestore memakai `database=database_id` dan `set_user_role` tidak diekspos saat `is_staging=True`), serta frontend `lib/functions/name.ts` dan `apphosting.staging.yaml` (`NEXT_PUBLIC_FUNCTIONS_PREFIX=zarqa-staging`). Guard `next.config.ts` juga sudah disesuaikan untuk model satu project (`zarqa-erp-system`).
