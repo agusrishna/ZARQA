@@ -39,6 +39,8 @@ async function main() {
     await db.doc('products/p1').set({ name: 'Test Product', price: 100000, isActive: true });
     await db.doc('products/p1/costs/current').set({ base_hpp: 40000 });
     await db.doc('orders/o1').set({ userId: 'customer-uid', financials: { total: 100000 } });
+    await db.doc('zarqa_customers/customer-uid').set({ uid: 'customer-uid', name: 'Budi', phone: '0812', totalSpent: 100000 });
+    await db.doc('zarqa_customers/customer-uid/applied/o1-paid').set({ createdAt: new Date() });
     await db.doc('orders/o1/internal/financials').set({ net_profit: 60000 });
     await db.doc('orders/o1/messages/m1').set({ sender: 'buyer', authorId: 'customer-uid', text: 'Halo', createdAt: new Date() });
     await db.doc('order_chats/o1').set({ orderId: 'o1', lastSender: 'buyer' });
@@ -56,6 +58,15 @@ async function main() {
   const supportOnly = testEnv.authenticatedContext('support-only', { zarqa_roles: ['customer_support'] }).firestore();
   const warehouseStaff = testEnv.authenticatedContext('warehouse-staff', { zarqa_roles: ['warehouse_staff'] }).firestore();
   const marketingOnly = testEnv.authenticatedContext('marketing-only', { zarqa_roles: ['marketing'] }).firestore();
+
+  const profile = 'zarqa_customers/customer-uid';
+  check('owner CAN read customer profile', await assertSucceeds(getDoc(doc(owner, profile))).then(() => true, () => false));
+  check('support CAN read customer profile', await assertSucceeds(getDoc(doc(supportOnly, profile))).then(() => true, () => false));
+  check('marketing CANNOT read customer profile', await assertFails(getDoc(doc(marketingOnly, profile))).then(() => true, () => false));
+  check('warehouse CANNOT read customer profile', await assertFails(getDoc(doc(warehouse, profile))).then(() => true, () => false));
+  check('buyer CANNOT read customer profile', await assertFails(getDoc(doc(customer, profile))).then(() => true, () => false));
+  check('staff CANNOT read applied markers', await assertFails(getDoc(doc(owner, `${profile}/applied/o1-paid`))).then(() => true, () => false));
+  check('staff CANNOT write customer profile', await assertFails(setDoc(doc(owner, profile), { name: 'x' })).then(() => true, () => false));
 
   check('anon can read public product', await assertSucceeds(getDoc(doc(anon, 'products/p1'))).then(() => true, () => false));
   check('anon CANNOT read product costs', await assertFails(getDoc(doc(anon, 'products/p1/costs/current'))).then(() => true, () => false));
@@ -115,6 +126,15 @@ async function main() {
   check('warehouse_manager CAN read stock alerts', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
   check('customer CANNOT read stock alerts', await assertFails(getDoc(doc(customer, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
   check('staff CANNOT write stock alerts', await assertFails(setDoc(doc(owner, 'zarqa_stock_alerts/p1'), { lowest: 0 })).then(() => true, () => false));
+  const bundle = { title: 'Gamis + kerudung', productIds: ['p1', 'p2'], discountPerSet: 20000, isActive: true, updatedAt: serverTimestamp() };
+  check('owner CAN create a bundle', await assertSucceeds(setDoc(doc(owner, 'zarqa_bundles/b1'), bundle)).then(() => true, () => false));
+  check('public CAN read bundles', await assertSucceeds(getDoc(doc(anon, 'zarqa_bundles/b1'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT change bundles', await assertFails(setDoc(doc(warehouse, 'zarqa_bundles/b1'), bundle)).then(() => true, () => false));
+  check('owner CANNOT bundle one product', await assertFails(setDoc(doc(owner, 'zarqa_bundles/b2'), { ...bundle, productIds: ['p1'] })).then(() => true, () => false));
+  check('owner CANNOT repeat a product in a bundle', await assertFails(setDoc(doc(owner, 'zarqa_bundles/b2'), { ...bundle, productIds: ['p1', 'p1'] })).then(() => true, () => false));
+  check('owner CANNOT set a zero saving', await assertFails(setDoc(doc(owner, 'zarqa_bundles/b2'), { ...bundle, discountPerSet: 0 })).then(() => true, () => false));
+  check('customer CANNOT delete a bundle', await assertFails(deleteDoc(doc(customer, 'zarqa_bundles/b1'))).then(() => true, () => false));
+  check('owner CAN delete a bundle', await assertSucceeds(deleteDoc(doc(owner, 'zarqa_bundles/b1'))).then(() => true, () => false));
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 
@@ -225,6 +245,8 @@ async function main() {
   check('other customer CANNOT mark a notification read', await assertFails(updateDoc(doc(otherCustomer, notice), { read: true })).then(() => true, () => false));
   check('customer CAN mark own notification read', await assertSucceeds(updateDoc(doc(customer, notice), { read: true })).then(() => true, () => false));
   check('customer CANNOT delete a notification', await assertFails(deleteDoc(doc(customer, notice))).then(() => true, () => false));
+
+  check('other app owner CANNOT read customer summaries', await assertFails(getDoc(doc(otherAppOwner, profile))).then(() => true, () => false));
 
   const message = (sender: string, authorId: string, text = 'Ukuran M masih ada?') => ({ sender, authorId, text, createdAt: serverTimestamp() });
   check('buyer CAN read own order messages', await assertSucceeds(getDoc(doc(customer, 'orders/o1/messages/m1'))).then(() => true, () => false));

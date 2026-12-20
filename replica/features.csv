@@ -30,10 +30,10 @@ Product media management,seller catalog,must,yes,partial,Storage integration nee
 Bulk product import export,seller catalog,should,yes,yes,Owner exports products as CSV (one row per variant) and imports with a per-product preview and per-row results; stock is checked against reserved units and concurrent sales
 Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; per-SKU stock history with actor and a low-stock dashboard card exist; multi-warehouse and stock counts remain open
 Store vouchers,seller promotion,must,yes,partial,Bounded admin pages atomic payment-aware quota and an owner margin guard warn about products a voucher could sell below HPP; promotion stacking rules remain open
-Bundles and flash sales,seller promotion,should,yes,partial,Owner schedules a per-product flash price with a WIB window and unit quota that checkout claims and released orders return; bundles remain open
+Bundles and flash sales,seller promotion,should,yes,partial,Owner bundles of 2-4 products and per-product flash sales exist; stacking policy and margin validation require integration checks
 Internal promotion attribution,seller promotion,should,yes,no,No campaign attribution
 Shopee advertising network,seller promotion,could,yes,skip,Shopee owned ad inventory is unavailable to ZARQA
-Customer detail and segments,seller customers,should,yes,no,No seller CRM view
+Customer detail and segments,seller customers,should,yes,yes,Staff customer list with new loyal and dormant segments and a customer page with totals and recent orders from a Functions summary; tags and messaging campaigns remain open
 Buyer chat inbox,seller customers,should,yes,partial,Asynchronous per-order messages with staff inbox and reply notice; real-time chat stays deferred
 Opt in broadcast,seller customers,could,yes,no,Requires consent and delivery controls
 Revenue fees and refunds ledger,seller finance,must,yes,partial,Owner period summary of paid orders with shipping discount and paid-then-cancelled totals traced to orders; Midtrans fees courier cost return refunds and settlement pending

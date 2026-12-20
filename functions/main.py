@@ -34,6 +34,7 @@ from services.buyer_notifications import deliver_order_notices, purge_old_notice
 from services.order_chat import record_message
 from services.audit_log import purge_old_audit, record_action, record_write
 from services.stock_history import purge_old_stock_history, record_stock_changes
+from services.customer_summary import apply_customer_events
 from services.staff_notifications import deliver_staff_order_notices, purge_old_staff_notices
 from services.shipping_settings import load_shipping_settings
 from services.payment_review import ReviewError, resolve_payment_review
@@ -284,6 +285,13 @@ def on_product_stock_history(event: firestore_fn.AuthEvent) -> None:
     before = (event.data.before.to_dict() if event.data and event.data.before else None) or {}
     after = (event.data.after.to_dict() if event.data and event.data.after else None) or {}
     record_stock_changes(event.params['productId'], before, after, event.id, staff_actor(event))
+
+
+@firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
+def on_order_customer_summary(event: firestore_fn.Event) -> None:
+    before = (event.data.before.to_dict() if event.data.before else None) or {}
+    after = (event.data.after.to_dict() if event.data.after else None) or {}
+    apply_customer_events(event.params['orderId'], before, after)
 
 
 @firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
