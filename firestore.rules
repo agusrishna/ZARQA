@@ -412,6 +412,31 @@ service cloud.firestore {
     // Vouchers — public read (customers browse/apply at checkout), staff
     // manage. Discount amounts are always recomputed server-side in
     // checkout_payment, never trusted from the client.
+    // Loyalty rules: anyone can read them (checkout shows the offer), owner edits.
+    match /zarqa_settings/loyalty {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['enabled', 'earnPer', 'pointValue', 'maxRedeemPercent', 'expiryMonths', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['enabled', 'earnPer', 'pointValue', 'maxRedeemPercent', 'expiryMonths'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.earnPer is int && request.resource.data.earnPer >= 100 && request.resource.data.earnPer <= 1000000
+        && request.resource.data.pointValue is int && request.resource.data.pointValue >= 1 && request.resource.data.pointValue <= 10000
+        && request.resource.data.maxRedeemPercent is int && request.resource.data.maxRedeemPercent >= 1 && request.resource.data.maxRedeemPercent <= 100
+        && request.resource.data.expiryMonths is int && request.resource.data.expiryMonths >= 1 && request.resource.data.expiryMonths <= 60
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Point balances and history: written only by Functions.
+    match /zarqa_loyalty/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isOwner());
+      allow write: if false;
+      match /ledger/{entryId} {
+        allow read: if isSignedIn() && (request.auth.uid == uid || isOwner());
+        allow write: if false;
+      }
+    }
+
     match /vouchers/{code} {
       allow read: if true;
       allow create: if (isOwner() || hasRole('marketing'))

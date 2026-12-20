@@ -21,6 +21,8 @@ import { formatRupiah } from '@/lib/format';
 import { liveFlash } from '@/lib/product/flashSale';
 import { useActiveBundles } from '@/lib/data/bundles';
 import { FLASH_NOT_IN_BUNDLES, bundleQuantitiesOf, bundleSavings, quantitiesOf } from '@/lib/product/bundles';
+import { useLoyaltySettings, usePointBalance } from '@/lib/data/loyalty';
+import { redeemLimit } from '@/lib/loyalty/points';
 
 const MAX_CHECKOUT_LINES = 100;
 
@@ -79,6 +81,7 @@ function CheckoutPageInner() {
   const [addressError, setAddressError] = useState(false);
   const { vouchers } = useActiveVouchers();
   const [voucherCode, setVoucherCode] = useState<string | null>(null);
+  const [usePoints, setUsePoints] = useState(false);
   const [voucherSheetOpen, setVoucherSheetOpen] = useState(false);
 
   const flashClaims = new Map<string, number>();
@@ -145,6 +148,12 @@ function CheckoutPageInner() {
   const selectedVoucher = availableVoucher && voucherBase >= availableVoucher.minSpend ? availableVoucher : null;
   // Same order as the server: bundle savings first, then the voucher up to what is left.
   const discount = selectedVoucher ? calcVoucherDiscount(selectedVoucher, voucherBase) : 0;
+  const loyalty = useLoyaltySettings();
+  const pointBalance = usePointBalance(user?.uid);
+  // Points come last, from what is left of the goods after bundles and the voucher.
+  const usablePoints = loyalty && pointBalance ? redeemLimit(pointBalance, voucherBase - discount, loyalty) : 0;
+  const redeemPoints = usePoints ? usablePoints : 0;
+  const pointsDiscount = loyalty ? redeemPoints * loyalty.pointValue : 0;
 
   async function handleCheckShipping() {
     if (!selectedAddress?.district_id || !user || !canOrder || submitting || quote.status === 'loading') return;
@@ -221,8 +230,9 @@ function CheckoutPageInner() {
           },
         },
         selectedCourier,
-        subtotal + selectedCourier.price - discount - bundleSaving,
-        selectedVoucher?.code
+        subtotal + selectedCourier.price - discount - bundleSaving - pointsDiscount,
+        selectedVoucher?.code,
+        redeemPoints || undefined
       );
       if (mode === 'cart') {
         // The order already exists. A cart write failure should still leave payment available.
@@ -371,11 +381,22 @@ function CheckoutPageInner() {
         )}
       </section>
 
+      {usablePoints > 0 && loyalty && (
+        <label className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 p-3 text-sm">
+          <span>
+            <span className="font-semibold text-neutral-900">Pakai {usablePoints.toLocaleString('id-ID')} poin</span>
+            <span className="block text-xs text-neutral-600">Hemat {formatRupiah(usablePoints * loyalty.pointValue)} · saldo {pointBalance?.toLocaleString('id-ID')} poin</span>
+          </span>
+          <input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} disabled={submitting} />
+        </label>
+      )}
+
       <PriceBreakdown
         subtotal={subtotal}
         shippingFee={selectedCourier?.price ?? null}
         discount={discount}
         bundleDiscount={bundleSaving}
+        pointsDiscount={pointsDiscount}
       />
       {flashSkippedBundle && <p role="status" className="text-xs text-neutral-600">{FLASH_NOT_IN_BUNDLES}</p>}
 

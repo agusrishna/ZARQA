@@ -503,6 +503,57 @@ def test_bundle_lowers_voucher_minimum_and_discount_base(shop):
         voucher.delete()
 
 
+def test_points_redeem_refund_and_earn(shop):
+    from services import loyalty
+    ref, buy, _ = shop
+    uid = 'u'
+    settings = loyalty.settings_ref(db)
+    account = loyalty.account_ref(db, uid)
+    settings.set({'enabled': True})
+    account.set({'balance': 60000})
+    try:
+        with pytest.raises(checkout.CheckoutError, match='Poin'):
+            buy(points=150000)
+        result = buy(points=50000)
+        assert result['total'] == 200000 + 15000 - 50000
+        assert {'id': 'Poin', 'name': 'Poin', 'quantity': 1, 'price': -50000} in checkout.snap_items(result)
+        oid = result['order_id']
+        assert account.get().to_dict()['balance'] == 10000
+        db.collection('orders').document(oid).update({'reservation_expires_at': 1})
+        ledger.expire_order(oid)
+        ledger.expire_order(oid)
+        assert account.get().to_dict()['balance'] == 60000
+        order = {'userId': uid, 'status': 'completed', 'financials': {'total': 165000, 'shipping_fee': 15000}}
+        assert loyalty.earn_for_order(db, 'EARN-TEST', {'status': 'delivered'}, order) == 150
+        assert loyalty.earn_for_order(db, 'EARN-TEST', {'status': 'delivered'}, order) == 0
+        assert account.get().to_dict()['balance'] == 60150
+    finally:
+        settings.delete()
+        for d in account.collection('ledger').stream():
+            d.reference.delete()
+        account.delete()
+
+
+def test_points_cannot_take_goods_below_cost(shop):
+    from services import loyalty
+    ref, buy, _ = shop
+    settings = loyalty.settings_ref(db)
+    account = loyalty.account_ref(db, 'u')
+    ref.collection('costs').document('current').set({'base_hpp': 90000})
+    settings.set({'enabled': True})
+    account.set({'balance': 60000})
+    try:
+        with pytest.raises(checkout.CheckoutError, match='Kurangi poin'):
+            buy('S', points=20000)
+        assert account.get().to_dict()['balance'] == 60000
+        assert buy('S', points=10000)['total'] == 100000 - 10000 + 15000
+    finally:
+        settings.delete()
+        for d in account.collection('ledger').stream():
+            d.reference.delete()
+        account.delete()
+
+
 def test_purchase_limit_counts_every_variant_of_a_product(shop):
     ref, buy, _ = shop
     ref.update({'maxPerOrder': 1, 'variants': [{'sku': sku, 'size': sku, 'color': 'blue', 'stock': 5, 'reserved': 0} for sku in 'SM']})
