@@ -24,6 +24,7 @@ from services.return_inventory import record_inventory
 from services.returns_service import ReturnError, advance_return, request_return, resolve_return, review_return
 from services.pickup_service import request_order_pickup
 from services.shipment_followup import FollowupError, resolve_returned_shipment
+from services.parcel_return import ParcelError, record_parcel_stock
 from services.bulk_labels import check_labels, provider_label_id, start_labels
 from services.shipment_sync import (
     ConcurrentShipmentUpdate, reconcile_shipment, recover_due_shipments, sync_shipping_notice,
@@ -687,6 +688,35 @@ def resolve_shipment_followup(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(code=code, message=str(error)) from None
     record_action(actor, 'shipment_followup', 'order', order_id, f'Pengiriman {order_id}', {'tindakan': data.get('action'), 'catatan': note})
     return {'result': result}
+
+
+@https_fn.on_call()
+def record_returned_parcel_stock(req: https_fn.CallableRequest) -> dict:
+    actor = require_role(req, {'returns_manager', 'warehouse_manager'})
+    data = req.data if isinstance(req.data, dict) else {}
+    order_id, note = _return_details(data, 'note')
+    action, selection = data.get('action'), data.get('items')
+    if (
+        action not in ('restock', 'no_restock') or not isinstance(selection, list)
+        or len(selection) > 100 or (action == 'restock') != bool(selection)
+        or any(not isinstance(item, dict) or type(item.get('index')) is not int
+               or type(item.get('quantity')) is not int or item['quantity'] <= 0
+               for item in selection)
+        or len({item['index'] for item in selection}) != len(selection)
+    ):
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                  message='Pilih keputusan stok dan jumlah barang yang sesuai.')
+    canonical = sorted(({'index': item['index'], 'quantity': item['quantity']} for item in selection),
+                       key=lambda item: item['index'])
+    try:
+        status = record_parcel_stock(order_id, actor, action, canonical, note)
+    except ParcelError as error:
+        code = {'not_found': https_fn.FunctionsErrorCode.NOT_FOUND,
+                'invalid': https_fn.FunctionsErrorCode.INVALID_ARGUMENT}.get(error.code, https_fn.FunctionsErrorCode.FAILED_PRECONDITION)
+        raise https_fn.HttpsError(code=code, message=str(error)) from None
+    record_action(actor, 'parcel_stock', 'order', order_id, f'Paket kembali {order_id}',
+                  {'keputusan': status, 'barang': sum(item['quantity'] for item in canonical), 'catatan': note})
+    return {'status': status}
 
 
 @https_fn.on_call()
