@@ -40,6 +40,40 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Staff reply templates. Staff write the text; sending a reply that used a
+    // template teaches it one more use: the buyer's words and the order status.
+    match /zarqa_reply_templates/{templateId} {
+      function validTemplateText() {
+        return request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 40
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000;
+      }
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && request.resource.data.keys().hasAll(['title', 'text', 'uses', 'words', 'statuses', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['title', 'text', 'uses', 'words', 'statuses', 'updatedAt'])
+        && validTemplateText()
+        && request.resource.data.uses == 0
+        && request.resource.data.words == {}
+        && request.resource.data.statuses == {}
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isStaff() && (
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'text', 'updatedAt'])
+          && validTemplateText()
+          && request.resource.data.updatedAt == request.time)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uses', 'words', 'statuses'])
+          && request.resource.data.uses == resource.data.uses + 1
+          && request.resource.data.words is map
+          && request.resource.data.words.size() <= 300
+          && request.resource.data.statuses is map
+          && request.resource.data.statuses.size() <= 6)
+      );
+      allow delete: if isStaff();
+    }
+
     match /zarqa_storefront/home {
       allow read: if true;
       allow create, update: if isOwner()
