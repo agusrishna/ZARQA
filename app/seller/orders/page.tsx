@@ -2,7 +2,9 @@
 
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { SELLER_ORDER_FILTERS, SELLER_ORDER_PAGE_SIZE, parseSellerOrderFilter, useSellerOrders, type SellerOrderFilter } from '@/lib/data/orders';
+import { SELLER_ORDER_PAGE_SIZE, useSellerOrders } from '@/lib/data/orders';
+import { describeOrderQueue, orderQueueKey, parseOrderQueue, sameOrderQueue, withOrderQueue, type OrderQueueFilter } from '@/lib/seller/orderFilters';
+import { OrderQueueControls } from '@/components/seller/OrderQueueControls';
 import { OrdersTable } from '@/components/seller/OrdersTable';
 import { BulkActionBar } from '@/components/seller/BulkActionBar';
 import { biteshipRequestPickup } from '@/lib/functions/callable';
@@ -10,7 +12,7 @@ import { canPrintLabel, canRequestPickup } from '@/lib/seller/bulkActions';
 import { PickupBatchFeedback } from '@/components/seller/PickupBatchFeedback';
 import type { PickupBatchOutcome } from '@/lib/shipping/pickupBatch';
 
-function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
+function SellerOrdersContent({ filter }: { filter: OrderQueueFilter }) {
   const router = useRouter();
   const { orders, loading, error: loadError, pageIndex, hasNext, nextPage, previousPage, reload } = useSellerOrders(filter);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -25,11 +27,9 @@ function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
   const pickupIds = eligibleOrders.filter((order) => selected.has(order.id) && canRequestPickup(order)).map((order) => order.id);
   const labelIds = eligibleOrders.filter((order) => selected.has(order.id) && canPrintLabel(order)).map((order) => order.id);
 
-  function changeFilter(next: SellerOrderFilter) {
-    if (next === filter) return;
-    const url = new URL(window.location.href);
-    if (next === 'all') url.searchParams.delete('queue');
-    else url.searchParams.set('queue', next);
+  function changeFilter(next: OrderQueueFilter) {
+    if (sameOrderQueue(next, filter)) return;
+    const url = withOrderQueue(new URL(window.location.href), next);
     window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
   }
 
@@ -106,18 +106,8 @@ function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
         <button type="submit" className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white">Buka pesanan</button>
         {lookupError && <p role="alert" className="w-full text-sm text-red-700">{lookupError}</p>}
       </form>
-      <label className="flex flex-wrap items-center gap-2 text-sm text-neutral-700">
-        Antrean
-        <select
-          value={filter}
-          onChange={(event) => changeFilter(event.target.value as SellerOrderFilter)}
-          disabled={processing}
-          className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-neutral-900"
-        >
-          {SELLER_ORDER_FILTERS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </label>
-      <p className="text-sm text-neutral-600">Halaman {pageIndex + 1} · maksimal {SELLER_ORDER_PAGE_SIZE} pesanan per halaman</p>
+      <OrderQueueControls filter={filter} onChange={changeFilter} disabled={processing} />
+      <p className="text-sm text-neutral-600">{describeOrderQueue(filter)} · Halaman {pageIndex + 1} · maksimal {SELLER_ORDER_PAGE_SIZE} pesanan per halaman</p>
       <BulkActionBar count={selected.size} pickupCount={pickupIds.length} labelCount={labelIds.length} onMarkReady={handleMarkReady} onPrintAwb={handlePrintAwb} processing={processing} />
       {error && <p className="text-sm text-red-600">{error}</p>}
       {pickupOutcome && <PickupBatchFeedback outcome={pickupOutcome} />}
@@ -138,8 +128,8 @@ function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
 
 function SellerOrdersFromUrl() {
   const searchParams = useSearchParams();
-  const filter = parseSellerOrderFilter(searchParams.get('queue'));
-  return <SellerOrdersContent key={filter} filter={filter} />;
+  const filter = parseOrderQueue(searchParams);
+  return <SellerOrdersContent key={orderQueueKey(filter)} filter={filter} />;
 }
 
 export default function SellerOrdersPage() {

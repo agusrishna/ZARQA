@@ -4,37 +4,18 @@ import { useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query, startAfter, where, type QueryConstraint, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Order } from '@/lib/types/order';
+import { orderQueueKey, type OrderQueueFilter } from '@/lib/seller/orderFilters';
 
 export const SELLER_ORDER_PAGE_SIZE = 25;
-export const SELLER_ORDER_FILTERS = [
-  { value: 'all', label: 'Semua pesanan' },
-  { value: 'payment_pending', label: 'Menunggu pembayaran' },
-  { value: 'payment_paid', label: 'Pembayaran lunas' },
-  { value: 'shipping_pending', label: 'Pengiriman belum dimulai' },
-  { value: 'shipping_ready', label: 'Menunggu kurir' },
-  { value: 'shipping_in_transit', label: 'Dalam perjalanan' },
-  { value: 'shipping_delivered', label: 'Terkirim' },
-] as const;
-
-export type SellerOrderFilter = (typeof SELLER_ORDER_FILTERS)[number]['value'];
-
-export function parseSellerOrderFilter(value: string | null): SellerOrderFilter {
-  return SELLER_ORDER_FILTERS.find((option) => option.value === value)?.value ?? 'all';
+function filterConstraint(filter: OrderQueueFilter): QueryConstraint[] {
+  const constraints: QueryConstraint[] = [];
+  if (filter.payment !== 'all') constraints.push(where('payment.status', '==', filter.payment));
+  if (filter.shipping !== 'all') constraints.push(where('shipping.status', '==', filter.shipping));
+  return constraints;
 }
 
-function filterConstraint(filter: SellerOrderFilter): QueryConstraint[] {
-  switch (filter) {
-    case 'payment_pending': return [where('payment.status', '==', 'pending')];
-    case 'payment_paid': return [where('payment.status', '==', 'paid')];
-    case 'shipping_pending': return [where('shipping.status', '==', 'pending')];
-    case 'shipping_ready': return [where('shipping.status', '==', 'ready_to_ship')];
-    case 'shipping_in_transit': return [where('shipping.status', '==', 'in_transit')];
-    case 'shipping_delivered': return [where('shipping.status', '==', 'delivered')];
-    default: return [];
-  }
-}
-
-export function useSellerOrders(filter: SellerOrderFilter) {
+export function useSellerOrders(filter: OrderQueueFilter) {
+  const filterKey = orderQueueKey(filter);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -65,7 +46,9 @@ export function useSellerOrders(filter: SellerOrderFilter) {
       setHasNext(false);
       setLoading(false);
     });
-  }, [filter, pageStart, refresh]);
+    // filterKey stands for filter, whose object identity changes every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterKey, pageStart, refresh]);
 
   function goToPage(index: number, start?: QueryDocumentSnapshot) {
     if (start) setPageStarts((previous) => [...previous.slice(0, index), start]);
