@@ -54,7 +54,7 @@ Seven-day sales performance,seller analytics,should,yes,yes,Bounded seven-day tr
 Seller settlement and transaction history,seller finance,should,yes,partial,Order and finance views exist; provider settlement ledger absent
 Seller assistant,seller settings,could,yes,no,Documentation and safe task-aware assistance not implemented
 Newsletter opt in,buyer retention,could,yes,no,Requires consent record unsubscribe and delivery provider
-Staff roles and audit,seller settings,must,yes,partial,Owner assigns multiple roles and audit log records staff writes and actions; rapid role revocation and last owner guard remain release gates
+Staff roles and audit,seller settings,must,yes,partial,Owner assigns multiple roles and audit log records staff writes and actions; removing a role ends the staff member's sessions at once; the last owner guard remains a release gate
 Warehouse and courier settings,seller settings,should,yes,yes,Owner sets warehouse contact address origin area and enabled couriers; rates checkout and pickups use them with the server config as fallback; multiple warehouses remain open
 Shopee wallet and seller balance,seller finance,could,yes,skip,Shopee financial account cannot be reproduced
 Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision
