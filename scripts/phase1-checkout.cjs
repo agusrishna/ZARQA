@@ -405,6 +405,22 @@ async function nextCheckout(browser,db,query,paidId,rustPage){
     await page.getByRole('link',{name:new RegExp(unpaidId)}).waitFor({state:'detached'})
     console.log('Next checkout and live unpaid order filter OK')
 
+    const statusSource=(await db.doc('orders/'+paidId).get()).data()
+    const preparingId='NEXT-PREPARING-DEMO'
+    const shippedId='NEXT-SHIPPED-DEMO'
+    await Promise.all([
+      db.doc('orders/'+preparingId).set({...statusSource,status:'paid',shipping:{...statusSource.shipping,status:'pending'},createdAt:Timestamp.now()}),
+      db.doc('orders/'+shippedId).set({...statusSource,status:'shipped',shipping:{...statusSource.shipping,status:'in_transit'},createdAt:Timestamp.now()}),
+    ])
+    const list=page.getByRole('region',{name:'Daftar pesanan'})
+    await page.goto(nextOrigin+'/orders?tab=preparing')
+    await list.getByRole('link',{name:new RegExp(preparingId)}).waitFor()
+    assert.equal(await list.getByRole('link',{name:new RegExp(shippedId)}).count(),0)
+    await page.goto(nextOrigin+'/orders?tab=shipped')
+    await list.getByRole('link',{name:new RegExp(shippedId)}).waitFor()
+    assert.equal(await list.getByRole('link',{name:new RegExp(preparingId)}).count(),0)
+    console.log('Next buyer preparing and shipped tabs separate order states OK')
+
     await page.goto(nextOrigin+'/orders?tab=completed')
     const completed=page.getByRole('region',{name:'Daftar pesanan'})
     const orderLinks=()=>completed.locator('a[href^="/orders/"]').evaluateAll(links=>links

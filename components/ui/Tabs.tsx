@@ -10,19 +10,23 @@ export function Tabs({
   value,
   onChange,
   className,
+  ariaLabel,
 }: {
   items: TabItem[];
   value: string;
   onChange: (value: string) => void;
   className?: string;
+  ariaLabel?: string;
 }) {
   return (
-    <div className={cn('flex gap-1 overflow-x-auto border-b border-neutral-200', className)}>
+    <div role="group" aria-label={ariaLabel} className={cn('flex gap-1 overflow-x-auto border-b border-neutral-200', className)}>
       {items.map((item) => {
         const active = item.value === value;
         return (
           <button
             key={item.value}
+            type="button"
+            aria-current={active ? 'page' : undefined}
             onClick={() => onChange(item.value)}
             className={cn(
               'shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition',
