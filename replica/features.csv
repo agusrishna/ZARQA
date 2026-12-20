@@ -1,6 +1,6 @@
 feature,area,priority,original,clone,notes
 Browse home and campaigns,buyer discovery,must,yes,partial,Home exists; campaign scheduling remains open
-Browse categories,buyer discovery,must,yes,partial,Category routes exist; full facet coverage remains open
+Browse categories,buyer discovery,must,yes,partial,Category pages filter by size colour price and stock on the same variant with counts five sorts and URL pages; no nested categories or seller-defined attributes beyond size and colour and the whole active catalog is read per visit
 Search and sort products,buyer discovery,must,yes,partial,Ranked multi-word search across name category variants and description with typo tolerance six sorts and URL pages; whole active catalog is read per visit and needs a search index before the catalog grows past a few hundred products
 Filter by size color price and stock,buyer discovery,should,yes,partial,Some filters exist
 Product media and variant selection,buyer product,must,yes,partial,Gallery and SKU selection exist; real media pending
