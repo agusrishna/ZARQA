@@ -7,6 +7,9 @@ import type { Voucher } from '@/lib/types/voucher';
 import { formatRupiah } from '@/lib/format';
 import { useRole } from '@/lib/auth/useRole';
 import { createVoucher, loadVoucherPage, VOUCHER_PAGE_SIZE, VoucherCodeExistsError } from '@/lib/data/voucher-admin';
+import { useProductMargins } from '@/lib/data/productMargins';
+import { voucherRisk } from '@/lib/seller/voucherMargin';
+import { VoucherMarginCheck } from '@/components/seller/VoucherMarginCheck';
 
 const emptyForm = {
   code: '',
@@ -23,9 +26,12 @@ function toggledFields(voucher: Voucher) {
 }
 
 export default function SellerVouchersPage() {
-  const { isOwner } = useRole();
+  const { isOwner, hasRole } = useRole();
+  const canReviewMargin = hasRole('marketing');
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [form, setForm] = useState(emptyForm);
+  const margins = useProductMargins(canReviewMargin);
+  const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -73,6 +79,11 @@ export default function SellerVouchersPage() {
     setRefresh((n) => n + 1);
   }
 
+  // The acknowledgement holds only for the exact terms the owner saw.
+  const terms = { discountType: form.discountType, discountValue: form.discountValue, minSpend: form.minSpend, maxDiscount: form.maxDiscount };
+  const termsKey = JSON.stringify(terms);
+  const risk = margins.products ? voucherRisk(terms, margins.products) : { losses: [], missingCost: [] };
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const code = form.code.trim().toUpperCase();
@@ -83,6 +94,10 @@ export default function SellerVouchersPage() {
       || !Number.isSafeInteger(form.minSpend) || form.minSpend < 0
       || !Number.isSafeInteger(form.maxDiscount) || form.maxDiscount < 0) {
       setError('Periksa kode, nilai diskon, dan tanggal kedaluwarsa voucher.');
+      return;
+    }
+    if (risk.losses.length > 0 && acknowledged !== termsKey) {
+      setError('Voucher ini bisa membuat produk terjual di bawah HPP. Ubah syaratnya atau centang konfirmasi.');
       return;
     }
     if (!Number.isSafeInteger(form.usageLimit) || form.usageLimit < 0) {
@@ -101,6 +116,7 @@ export default function SellerVouchersPage() {
         isActive: true, expiresAt, createdAt: now, updatedAt: now,
       });
       setForm(emptyForm);
+      setAcknowledged(null);
       reloadFirstPage();
     } catch (err) {
       setError(err instanceof VoucherCodeExistsError
@@ -146,6 +162,10 @@ export default function SellerVouchersPage() {
           <input type="number" min="0" step="1" placeholder="Kuota pemakaian (0 = tanpa batas)" className="col-span-2 rounded-md border border-neutral-300 p-2 text-sm" value={form.usageLimit} onChange={(e) => setForm({ ...form, usageLimit: Number(e.target.value) })} />
           <input required type="date" className="col-span-2 rounded-md border border-neutral-300 p-2 text-sm" value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} />
           <p className="col-span-2 text-xs text-neutral-500">Berlaku sampai 23.59 WIB pada tanggal yang dipilih.</p>
+          {canReviewMargin && form.discountValue > 0 && (
+            <VoucherMarginCheck products={margins.products} losses={risk.losses} missingCost={risk.missingCost} error={margins.error}
+              acknowledged={acknowledged === termsKey} onAcknowledge={(value) => setAcknowledged(value ? termsKey : null)} />
+          )}
           <button type="submit" disabled={saving} className="col-span-2 rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
             {saving ? 'Menyimpan...' : 'Simpan Voucher'}
           </button>
@@ -177,7 +197,12 @@ export default function SellerVouchersPage() {
                 <td className="p-3">{formatRupiah(v.minSpend)}</td>
                 <td className="p-3">{v.usageLimit ? `${Math.max(0, v.usageLimit - (v.reservedCount ?? 0) - (v.redeemedCount ?? 0))} tersisa · ${v.redeemedCount ?? 0} terpakai · ${v.reservedCount ?? 0} dipesan` : 'Tanpa batas'}</td>
                 <td className="p-3">{new Date(v.expiresAt).toLocaleDateString('id-ID')}</td>
-                <td className="p-3">{v.isActive ? 'Aktif' : 'Nonaktif'}</td>
+                <td className="p-3">
+                  {v.isActive ? 'Aktif' : 'Nonaktif'}
+                  {margins.products && voucherRisk(v, margins.products).losses.length > 0 && (
+                    <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-900" title="Bisa membuat produk terjual di bawah HPP">Bisa rugi</span>
+                  )}
+                </td>
                 <td className="p-3 space-x-2">
                   <button onClick={() => toggleActive(v)} className="text-xs underline">
                     {v.isActive ? 'Nonaktifkan' : 'Aktifkan'}

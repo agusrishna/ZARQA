@@ -12,24 +12,24 @@ export type QueueCount = number | null | undefined;
 
 // One count aggregation per card: Firestore bills one read per 1,000 index
 // entries counted, and no order documents are downloaded.
-export function useDashboardQueueCounts(enabled: boolean) {
+export function useDashboardQueueCounts(ordersEnabled: boolean, returnsEnabled: boolean) {
   const [counts, setCounts] = useState<Record<string, QueueCount>>({});
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!ordersEnabled && !returnsEnabled) return;
     let active = true;
     const orders = collection(db, 'orders');
     const requests: Array<[string, Promise<number>]> = [
-      ...DASHBOARD_ORDER_QUEUES.map(({ id, filter }) => [
+      ...(ordersEnabled ? DASHBOARD_ORDER_QUEUES.map(({ id, filter }) => [
         id,
         getCountFromServer(query(orders, ...filterConstraint(filter))).then((r) => r.data().count),
-      ] as [string, Promise<number>]),
-      [
+      ] as [string, Promise<number>]) : []),
+      ...(returnsEnabled ? [[
         'returns',
         getCountFromServer(
           query(collection(db, 'return_requests'), where('status', 'in', [...activeReturnStatuses])),
         ).then((r) => r.data().count),
-      ],
+      ] as [string, Promise<number>]] : []),
     ];
     for (const [id, request] of requests) {
       request
@@ -37,7 +37,7 @@ export function useDashboardQueueCounts(enabled: boolean) {
         .catch(() => { if (active) setCounts((current) => ({ ...current, [id]: null })); });
     }
     return () => { active = false; };
-  }, [enabled]);
+  }, [ordersEnabled, returnsEnabled]);
 
   return counts;
 }

@@ -14,6 +14,7 @@ IS_EMULATOR = os.environ.get('FUNCTIONS_EMULATOR', '').lower() == 'true'
 # only and reach the runtime as environment variables of the same name.
 STAGING_PROVIDER_SECRETS = (
     'ZARQA_STAGING_MIDTRANS_SERVER_KEY',
+    'ZARQA_STAGING_MIDTRANS_SIGNATURE_SECRET_KEY',
     'ZARQA_STAGING_BITESHIP_API_KEY',
     'ZARQA_STAGING_BITESHIP_WEBHOOK_SECRET',
 )
@@ -28,6 +29,7 @@ def _provider_value(name: str) -> str | None:
 
 
 MIDTRANS_SERVER_KEY = _provider_value('MIDTRANS_SERVER_KEY')
+MIDTRANS_SIGNATURE_SECRET_KEY = _provider_value('MIDTRANS_SIGNATURE_SECRET_KEY')
 MIDTRANS_IS_PRODUCTION = not IS_EMULATOR and os.environ.get('MIDTRANS_IS_PRODUCTION', 'false').lower() == 'true'
 
 BITESHIP_API_KEY = _provider_value('BITESHIP_API_KEY')
@@ -39,6 +41,8 @@ if IS_STAGING:
         raise RuntimeError('Staging must use the Midtrans sandbox.')
     if MIDTRANS_SERVER_KEY and not MIDTRANS_SERVER_KEY.startswith('SB-Mid-server-'):
         raise RuntimeError('Staging Midtrans key must be a sandbox server key.')
+    if MIDTRANS_SERVER_KEY and not MIDTRANS_SIGNATURE_SECRET_KEY:
+        raise RuntimeError('Staging Midtrans signature secret key is required.')
     if BITESHIP_API_KEY and not BITESHIP_API_KEY.startswith('biteship_test.'):
         raise RuntimeError('Staging Biteship key must be a testing key.')
 

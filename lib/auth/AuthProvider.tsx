@@ -4,28 +4,29 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { onIdTokenChanged, type User } from 'firebase/auth';
 import { auth } from '@/lib/firebase/client';
 import type { UserRole } from '@/lib/types/stats';
-import { roleClaimForEnvironment } from '@/lib/auth/roleClaim';
+import { effectiveRoles } from '@/lib/auth/roleClaim';
 
 interface AuthState {
   user: User | null;
   role: UserRole | null;
+  roles: UserRole[];
   loading: boolean;
 }
 
-const AuthContext = createContext<AuthState>({ user: null, role: null, loading: true });
+const AuthContext = createContext<AuthState>({ user: null, role: null, roles: [], loading: true });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AuthState>({ user: null, role: null, loading: true });
+  const [state, setState] = useState<AuthState>({ user: null, role: null, roles: [], loading: true });
 
   useEffect(() => {
     return onIdTokenChanged(auth, async (user) => {
       if (!user) {
-        setState({ user: null, role: null, loading: false });
+        setState({ user: null, role: null, roles: [], loading: false });
         return;
       }
       const tokenResult = await user.getIdTokenResult();
-      const roleClaim = roleClaimForEnvironment(process.env.NEXT_PUBLIC_ZARQA_ENVIRONMENT);
-      const role = (tokenResult.claims[roleClaim] as UserRole | undefined) ?? null;
+      const roles = effectiveRoles(tokenResult.claims, process.env.NEXT_PUBLIC_ZARQA_ENVIRONMENT);
+      const role = roles[0] ?? null;
 
       // Keep the server-verified session cookie (used by middleware/layouts)
       // in sync with the client's current ID token.
@@ -36,7 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ idToken }),
       }).catch(() => {});
 
-      setState({ user, role, loading: false });
+      setState({ user, role, roles, loading: false });
     });
   }, []);
 

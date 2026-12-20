@@ -12,13 +12,14 @@ function todayId(): string {
 const EMPTY_STATS: DailyStats = { date: todayId(), gmv: 0, orders_count: 0, items_sold: 0, updatedAt: 0 };
 const EMPTY_FINANCIALS: DailyStatsFinancials = { date: todayId(), net_profit: 0, total_hpp: 0, updatedAt: 0 };
 
-export function useTodayStats() {
+export function useTodayStats(enabled = true) {
   return useQuery({
     queryKey: ['daily_stats', todayId()],
     queryFn: async () => {
       const snap = await getDoc(doc(db, 'daily_stats', todayId()));
       return snap.exists() ? (snap.data() as DailyStats) : EMPTY_STATS;
     },
+    enabled,
     refetchInterval: 30_000,
   });
 }
