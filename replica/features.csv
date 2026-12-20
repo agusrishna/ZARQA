@@ -27,6 +27,11 @@ Shipment exception handling,seller logistics,must,yes,partial,Open PR 15 propose
 Return and refund review,seller aftersales,must,yes,partial,Return review exists; money movement manual
 Product CRUD with SKU matrix,seller catalog,must,yes,partial,Product pages and core publish validation exist; media workflow gaps
 Product media management,seller catalog,must,yes,partial,Storage integration needs production verification
+Bulk product import export,seller catalog,should,yes,no,No preview and per row result flow
+Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; stock tools limited
+Store vouchers,seller promotion,must,yes,partial,Bounded admin pages and atomic payment-aware quota exist; margin guard and campaign rules pending
+Bundles and flash sales,seller promotion,should,yes,no,No campaign engine
+Internal promotion attribution,seller promotion,should,yes,yes,Orders keep the last non-direct touch (30 days) and paid orders roll up per channel utm campaign and voucher on an owner report; no multi-touch model
 Bulk product import export,seller catalog,should,yes,yes,Owner exports products as CSV (one row per variant) and imports with a per-product preview and per-row results; stock is checked against reserved units and concurrent sales
 Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; per-SKU stock history with actor and a low-stock dashboard card exist; multi-warehouse and stock counts remain open
 Store vouchers,seller promotion,must,yes,partial,Bounded admin pages atomic payment-aware quota and an owner margin guard warn about products a voucher could sell below HPP; promotion stacking rules remain open
@@ -38,14 +43,14 @@ Buyer chat inbox,seller customers,should,yes,partial,Asynchronous per-order mess
 Opt in broadcast,seller customers,could,yes,no,Requires consent and delivery controls
 Revenue fees and refunds ledger,seller finance,must,yes,partial,Owner period summary of paid orders with shipping discount and paid-then-cancelled totals traced to orders; Midtrans fees courier cost return refunds and settlement pending
 Payment reconciliation queue,seller finance,must,yes,yes,Owner only read queue merged; resolution remains manual and belongs to ledger workflow
-Sales traffic and conversion analytics,seller analytics,should,yes,partial,Daily sales metric exists; traffic funnel absent
+Sales traffic and conversion analytics,seller analytics,should,yes,yes,Anonymous per-session daily funnel (visits product views cart adds checkouts) with traffic sources and most-viewed products beside paid orders on the performance page; no per-campaign attribution
 Owner managed home hero,buyer discovery,should,yes,yes,Single scoped document with owner-only validated editing and server render
 Editorial and brand content,buyer discovery,should,yes,partial,Service-value section and footer exist; blog and managed editorial content absent
 Loyalty points and membership,buyer retention,could,yes,no,Requires owner-defined accrual redemption accounting and terms
 Seller mobile navigation,seller dashboard,must,yes,yes,Responsive five-tab navigation to existing tools
 Seller marketing hub,seller promotion,should,yes,partial,Links to vouchers catalog and storefront; campaigns live and attribution absent
 Seller notification inbox,seller dashboard,should,yes,yes,Shared staff inbox for paid orders buyer questions new returns and shipping problems with a per-staff unread badge; push and email remain open
-Seven-day sales performance,seller analytics,should,yes,partial,Bounded seven-day transaction aggregate and top five sold products exist; visitors conversion and attribution absent
+Seven-day sales performance,seller analytics,should,yes,yes,Bounded seven-day transaction aggregate top five sold products and the visit funnel with conversion and source channels; order-level attribution absent
 Seller settlement and transaction history,seller finance,should,yes,partial,Order and finance views exist; provider settlement ledger absent
 Seller assistant,seller settings,could,yes,no,Documentation and safe task-aware assistance not implemented
 Newsletter opt in,buyer retention,could,yes,no,Requires consent record unsubscribe and delivery provider
