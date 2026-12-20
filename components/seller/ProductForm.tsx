@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { addDoc, collection, deleteField, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, deleteField, doc, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Product, ProductVariant } from '@/lib/types/product';
 import { useRole } from '@/lib/auth/useRole';
 import { SIZE_GUIDE_MAX_LENGTH } from '@/lib/product/sizeGuide';
+import { reconcileVariants } from '@/lib/seller/reconcileVariants';
 
 function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -62,18 +63,33 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
 
       let productId = initial?.id;
       if (initial) {
-        await updateDoc(doc(db, 'products', initial.id), payload);
-      } else {
-        const ref = await addDoc(collection(db, 'products'), payload);
-        productId = ref.id;
-        await updateDoc(ref, { id: ref.id });
-      }
-
-      if (isOwner && productId) {
-        await setDoc(doc(db, 'products', productId, 'costs', 'current'), {
-          base_hpp: Number(baseHpp),
-          updatedAt: serverTimestamp(),
+        const productRef = doc(db, 'products', initial.id);
+        await runTransaction(db, async (transaction) => {
+          const latest = await transaction.get(productRef);
+          if (!latest.exists()) throw new Error('Produk sudah dihapus. Muat ulang daftar produk.');
+          const currentVariants = latest.data().variants;
+          if (!Array.isArray(currentVariants)) throw new Error('Data varian produk tidak valid.');
+          transaction.update(productRef, {
+            ...payload,
+            variants: reconcileVariants(initial.variants, payload.variants, currentVariants as ProductVariant[]),
+          });
+          if (isOwner) {
+            transaction.set(doc(db, 'products', initial.id, 'costs', 'current'), {
+              base_hpp: Number(baseHpp), updatedAt: serverTimestamp(),
+            });
+          }
         });
+      } else {
+        const ref = doc(collection(db, 'products'));
+        productId = ref.id;
+        const batch = writeBatch(db);
+        batch.set(ref, { ...payload, id: ref.id, variants: reconcileVariants([], payload.variants, []) });
+        if (isOwner) {
+          batch.set(doc(db, 'products', productId, 'costs', 'current'), {
+            base_hpp: Number(baseHpp), updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
       }
 
       router.push('/seller/products');
@@ -130,10 +146,10 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
         <p className="text-sm font-semibold text-neutral-900">Varian</p>
         {variants.map((v, i) => (
           <div key={i} className="grid grid-cols-4 gap-2">
-            <input placeholder="SKU" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.sku} onChange={(e) => updateVariant(i, { sku: e.target.value })} />
+            <input placeholder="SKU" readOnly={Boolean(initial && i < initial.variants.length)} className="rounded-md border border-neutral-300 p-2 text-xs read-only:bg-neutral-100" value={v.sku} onChange={(e) => updateVariant(i, { sku: e.target.value })} />
             <input placeholder="Ukuran" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.size} onChange={(e) => updateVariant(i, { size: e.target.value })} />
             <input placeholder="Warna" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.color} onChange={(e) => updateVariant(i, { color: e.target.value })} />
-            <input type="number" placeholder="Stok" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.stock} onChange={(e) => updateVariant(i, { stock: Number(e.target.value) })} />
+            <input type="number" min="0" step="1" placeholder="Stok" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.stock} onChange={(e) => updateVariant(i, { stock: Number(e.target.value) })} />
           </div>
         ))}
         <button
