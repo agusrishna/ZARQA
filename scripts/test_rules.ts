@@ -89,6 +89,10 @@ async function main() {
   check('owner CANNOT use an unsafe article address', await assertFails(setDoc(doc(owner, 'zarqa_articles/Bad_Slug'), article)).then(() => true, () => false));
   check('owner CANNOT add a non-https cover', await assertFails(setDoc(doc(owner, 'zarqa_articles/x'), { ...article, coverImage: 'javascript:alert(1)' })).then(() => true, () => false));
   check('customer CANNOT delete an article', await assertFails(deleteDoc(doc(customer, 'zarqa_articles/cara-merawat'))).then(() => true, () => false));
+  check('owner CAN read attribution', await assertSucceeds(getDoc(doc(owner, 'zarqa_attribution_daily/2026-12-20'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT read attribution', await assertFails(getDoc(doc(warehouse, 'zarqa_attribution_daily/2026-12-20'))).then(() => true, () => false));
+  check('customer CANNOT read attribution', await assertFails(getDoc(doc(customer, 'zarqa_attribution_daily/2026-12-20'))).then(() => true, () => false));
+  check('owner CANNOT edit attribution', await assertFails(setDoc(doc(owner, 'zarqa_attribution_daily/2026-12-20'), { orders: 9 })).then(() => true, () => false));
   check('warehouse_manager CAN read traffic', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_traffic_daily/2026-12-20'))).then(() => true, () => false));
   check('warehouse_manager CAN read product traffic', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_traffic_daily/2026-12-20/products/p1'))).then(() => true, () => false));
   check('customer CANNOT read traffic', await assertFails(getDoc(doc(customer, 'zarqa_traffic_daily/2026-12-20'))).then(() => true, () => false));
@@ -152,6 +156,8 @@ async function main() {
   check('owner CANNOT set a zero saving', await assertFails(setDoc(doc(owner, 'zarqa_bundles/b2'), { ...bundle, discountPerSet: 0 })).then(() => true, () => false));
   check('customer CANNOT delete a bundle', await assertFails(deleteDoc(doc(customer, 'zarqa_bundles/b1'))).then(() => true, () => false));
   check('owner CAN delete a bundle', await assertSucceeds(deleteDoc(doc(owner, 'zarqa_bundles/b1'))).then(() => true, () => false));
+
+  check('customer CAN mute cart reminders', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/preferences/notifications'), { muted: ['cart'], updatedAt: serverTimestamp() })).then(() => true, () => false));
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 
