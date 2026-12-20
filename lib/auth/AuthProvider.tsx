@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { onIdTokenChanged, type User } from 'firebase/auth';
 import { auth } from '@/lib/firebase/client';
 import type { UserRole } from '@/lib/types/stats';
+import { roleClaimForEnvironment } from '@/lib/auth/roleClaim';
 
 interface AuthState {
   user: User | null;
@@ -23,7 +24,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       const tokenResult = await user.getIdTokenResult();
-      const role = (tokenResult.claims.zarqa_role as UserRole | undefined) ?? null;
+      const roleClaim = roleClaimForEnvironment(process.env.NEXT_PUBLIC_ZARQA_ENVIRONMENT);
+      const role = (tokenResult.claims[roleClaim] as UserRole | undefined) ?? null;
 
       // Keep the server-verified session cookie (used by middleware/layouts)
       // in sync with the client's current ID token.

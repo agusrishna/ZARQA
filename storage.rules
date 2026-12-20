@@ -8,7 +8,9 @@ service firebase.storage {
     }
 
     function role() {
-      return request.auth.token.get('zarqa_role', null);
+      return bucket == 'zarqa-erp-system-staging'
+        ? request.auth.token.get('zarqa_staging_role', null)
+        : request.auth.token.get('zarqa_role', null);
     }
 
     function isStaff() {
