@@ -1,0 +1,90 @@
+"""In-app notices for the buyer when their order changes.
+
+Every buyer-visible change (payment, shipment, return decision) lands on the
+order document, so one trigger compares the order before and after a write.
+Each notice has a fixed ID per change, so a retried trigger cannot add a
+second copy.
+"""
+from google.api_core.exceptions import AlreadyExists
+from google.cloud import firestore
+
+SHIPPING_NOTICES = {
+    'picked_up': ('Paket dijemput kurir', 'Pesanan {order} sudah dijemput kurir.'),
+    'in_transit': ('Paket dalam perjalanan', 'Pesanan {order} sedang dikirim.'),
+    'delivered': ('Paket tiba', 'Pesanan {order} sudah tiba. Konfirmasi penerimaan bila sudah sesuai.'),
+}
+RETURN_NOTICES = {
+    'approved': ('Retur disetujui', 'Pengajuan retur pesanan {order} disetujui. Kirim barang sesuai petunjuk.'),
+    'declined': ('Retur ditolak', 'Pengajuan retur pesanan {order} ditolak. Lihat alasannya di detail pesanan.'),
+    'received': ('Barang retur diterima', 'Barang retur pesanan {order} sudah kami terima dan akan diperiksa.'),
+    'refund_drafted': ('Refund sedang diproses', 'Refund pesanan {order} sedang ditinjau tim ZARQA.'),
+    'closed_no_refund': ('Retur ditutup', 'Retur pesanan {order} ditutup tanpa refund. Lihat catatan di detail pesanan.'),
+}
+
+
+def _get(data, *path):
+    for key in path:
+        data = data.get(key) if isinstance(data, dict) else None
+    return data
+
+
+def order_notices(order_id, before, after):
+    """The notices this order write should create, as (notice_id, fields)."""
+    before, after = before or {}, after or {}
+    notices = []
+
+    def add(notice_id, kind, title, body):
+        notices.append((f'{order_id}-{notice_id}', {
+            'orderId': order_id, 'kind': kind, 'title': title,
+            'body': body.format(order=order_id), 'link': f'/orders/{order_id}',
+        }))
+
+    paid_before = _get(before, 'payment', 'status')
+    paid_after = _get(after, 'payment', 'status')
+    if paid_after != paid_before:
+        if paid_after == 'paid':
+            add('paid', 'payment', 'Pembayaran diterima', 'Pembayaran pesanan {order} sudah kami terima.')
+        elif paid_before == 'pending' and paid_after in {'expired', 'failed'}:
+            add('payment-closed', 'payment', 'Pesanan dibatalkan',
+                'Pembayaran pesanan {order} tidak selesai, jadi pesanan dibatalkan.')
+
+    # A reship starts a new shipment, so shipment notices are numbered by attempt.
+    previous = _get(after, 'shipping', 'previous_shipments')
+    attempt = len(previous) if isinstance(previous, list) else 0
+    ship_after = _get(after, 'shipping', 'status')
+    if ship_after != _get(before, 'shipping', 'status') and ship_after in SHIPPING_NOTICES:
+        title, body = SHIPPING_NOTICES[ship_after]
+        add(f'ship{attempt}-{ship_after}', 'shipping', title, body)
+
+    followup = _get(after, 'shipping', 'followup')
+    if isinstance(followup, dict) and followup != _get(before, 'shipping', 'followup'):
+        if followup.get('action') == 'reship':
+            add(f'reship{attempt}', 'shipping', 'Pesanan dikirim ulang',
+                'Kiriman sebelumnya tidak sampai. Pesanan {order} akan dikirim ulang.')
+        elif followup.get('action') == 'refund':
+            add('shipment-refund', 'shipping', 'Pengiriman tidak dilanjutkan',
+                'Pesanan {order} dibatalkan karena paket tidak dapat dikirim. Tim ZARQA akan menghubungi Anda soal refund.')
+
+    ret_after = _get(after, 'return_request', 'status')
+    if ret_after != _get(before, 'return_request', 'status') and ret_after in RETURN_NOTICES:
+        title, body = RETURN_NOTICES[ret_after]
+        add(f'return-{ret_after}', 'return', title, body)
+    return notices
+
+
+def deliver_order_notices(order_id, before, after):
+    # Imported here so order_notices stays testable without Firestore credentials.
+    from shared.firestore_client import db
+
+    uid = (after or {}).get('userId')
+    if not isinstance(uid, str) or not uid:
+        return 0
+    inbox = db.collection('users').document(uid).collection('notifications')
+    created = 0
+    for notice_id, fields in order_notices(order_id, before, after):
+        try:
+            inbox.document(notice_id).create({**fields, 'read': False, 'createdAt': firestore.SERVER_TIMESTAMP})
+            created += 1
+        except AlreadyExists:
+            pass
+    return created

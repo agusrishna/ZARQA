@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Search } from 'lucide-react';
+import { NotificationBell } from '@/components/customer/NotificationBell';
 
 export function TopSearchBar() {
   const pathname = usePathname();
@@ -21,6 +22,7 @@ export function TopSearchBar() {
         <Search size={16} />
         Cari produk...
       </Link>
+      <NotificationBell />
     </header>
   );
 }
