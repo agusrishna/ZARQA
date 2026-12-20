@@ -40,7 +40,7 @@ Revenue fees and refunds ledger,seller finance,must,yes,partial,Owner period sum
 Payment reconciliation queue,seller finance,must,yes,yes,Owner only read queue merged; resolution remains manual and belongs to ledger workflow
 Sales traffic and conversion analytics,seller analytics,should,yes,partial,Daily sales metric exists; traffic funnel absent
 Owner managed home hero,buyer discovery,should,yes,yes,Single scoped document with owner-only validated editing and server render
-Editorial and brand content,buyer discovery,should,yes,partial,Service-value section and footer exist; blog and managed editorial content absent
+Editorial and brand content,buyer discovery,should,yes,yes,Owner articles with drafts WIB scheduling linked products and a public Jurnal at /artikel; plain-text bodies only
 Loyalty points and membership,buyer retention,could,yes,no,Requires owner-defined accrual redemption accounting and terms
 Seller mobile navigation,seller dashboard,must,yes,yes,Responsive five-tab navigation to existing tools
 Seller marketing hub,seller promotion,should,yes,partial,Links to vouchers catalog and storefront; campaigns live and attribution absent

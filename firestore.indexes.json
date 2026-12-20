@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "zarqa_articles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "publishAt", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "order_chats",
       "queryScope": "COLLECTION",
       "fields": [
