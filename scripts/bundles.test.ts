@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bundleSavings, quantitiesOf, validBundle, validateBundleDraft } from '../lib/product/bundles';
+import { bundleQuantitiesOf, bundleSavings, quantitiesOf, validBundle, validateBundleDraft } from '../lib/product/bundles';
 
 const b = (id: string, productIds: string[], discountPerSet: number) => ({ id, title: id, productIds, discountPerSet });
 
@@ -29,4 +29,10 @@ test('quantities and owner form checks', () => {
   assert.equal(validateBundleDraft({ title: 'Paket', productIds: ['A', 'B'], discountPerSet: 20000 }, prices), null);
   assert.match(validateBundleDraft({ title: 'Paket', productIds: ['A'], discountPerSet: 20000 }, prices)!, /2 sampai 4/);
   assert.match(validateBundleDraft({ title: 'Paket', productIds: ['A', 'B'], discountPerSet: 150000 }, prices)!, /lebih kecil/);
+});
+
+test('flash sale units do not count toward bundles', () => {
+  const lines = [{ productId: 'a', quantity: 2, flashApplied: true }, { productId: 'a', quantity: 1 }, { productId: 'b', quantity: 1 }];
+  assert.deepEqual(bundleQuantitiesOf(lines), { a: 1, b: 1 });
+  assert.equal(bundleSavings([b('x', ['a', 'b'], 5000)], bundleQuantitiesOf([{ productId: 'a', quantity: 1, flashApplied: true }, { productId: 'b', quantity: 1 }])).total, 0);
 });
