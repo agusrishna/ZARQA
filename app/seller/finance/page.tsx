@@ -26,6 +26,8 @@ function TotalsTable({ title, totals, note }: { title: string; totals: FinanceTo
   const rows: Array<[string, number]> = [
     ['Penjualan barang', totals.subtotal],
     ['Diskon voucher', totals.discount ? -totals.discount : 0],
+    ['Potongan paket hemat', totals.bundleDiscount ? -totals.bundleDiscount : 0],
+    ['Potongan poin', totals.pointsDiscount ? -totals.pointsDiscount : 0],
     ['Ongkir dibayar pembeli', totals.shipping],
     ['Total dibayar pembeli', totals.total],
   ];
@@ -164,7 +166,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
           <table className="w-full rounded-lg border border-neutral-200 bg-white text-sm">
             <thead><tr className="border-b border-neutral-200 text-left text-neutral-600">
               <th className="p-2">Pesanan</th><th className="p-2">Dibayar</th><th className="p-2 text-right">Barang</th>
-              <th className="p-2 text-right">Diskon</th><th className="p-2 text-right">Ongkir</th><th className="p-2 text-right">Total</th>
+              <th className="p-2 text-right">Potongan</th><th className="p-2 text-right">Ongkir</th><th className="p-2 text-right">Total</th>
             </tr></thead>
             <tbody>
               {orders.orders.map((order) => {
@@ -179,7 +181,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
                       {paidAt?.toDate ? paidAt.toDate().toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Jakarta' }) : '—'}
                     </td>
                     <td className="p-2 text-right tabular-nums">{formatRupiah(order.financials.subtotal)}</td>
-                    <td className="p-2 text-right tabular-nums">{formatRupiah(order.financials.discount ? -order.financials.discount : 0)}</td>
+                    <td className="p-2 text-right tabular-nums">{formatRupiah(-((order.financials.discount ?? 0) + (order.financials.bundle_discount ?? 0) + (order.financials.points_discount ?? 0)))}</td>
                     <td className="p-2 text-right tabular-nums">{formatRupiah(order.financials.shipping_fee)}</td>
                     <td className="p-2 text-right tabular-nums">{formatRupiah(order.financials.total)}</td>
                   </tr>
