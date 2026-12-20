@@ -314,6 +314,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Paid orders per channel, utm campaign and voucher; written by Functions.
+    match /zarqa_attribution_daily/{date} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
     match /daily_stats_financials/{date} {
       allow read: if isOwner();
       allow write: if false;

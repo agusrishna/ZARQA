@@ -9,6 +9,7 @@ export default function SellerMenuPage() {
     ['Produk dan stok', '/seller/products'],
     ['Retur dan pembatalan', '/seller/returns'],
     ['Voucher toko', '/seller/vouchers'],
+    ['Atribusi promosi', '/seller/attribution'],
     ['Performa penjualan', '/seller/performance'],
     ...(isOwner ? [
       ['Tampilan beranda', '/seller/storefront'],
