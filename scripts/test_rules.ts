@@ -100,6 +100,20 @@ async function main() {
   check('customer CANNOT delete a campaign', await assertFails(deleteDoc(doc(customer, campaign))).then(() => true, () => false));
   check('owner CAN delete a campaign', await assertSucceeds(deleteDoc(doc(owner, campaign))).then(() => true, () => false));
 
+  const staffNotice = 'zarqa_staff_notices/ORD-1-paid';
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), staffNotice), { orderId: 'ORD-1', kind: 'order', title: 'Pesanan baru dibayar', body: 'x', link: '/seller/orders/ORD-1', source: 'zarqa_staff' });
+  });
+  check('warehouse_manager CAN read staff notices', await assertSucceeds(getDoc(doc(warehouse, staffNotice))).then(() => true, () => false));
+  check('customer CANNOT read staff notices', await assertFails(getDoc(doc(customer, staffNotice))).then(() => true, () => false));
+  check('other app owner CANNOT read staff notices', await assertFails(getDoc(doc(otherAppOwner, staffNotice))).then(() => true, () => false));
+  check('staff CANNOT write staff notices', await assertFails(setDoc(doc(owner, 'zarqa_staff_notices/fake'), { title: 'x' })).then(() => true, () => false));
+  check('staff CANNOT delete staff notices', await assertFails(deleteDoc(doc(owner, staffNotice))).then(() => true, () => false));
+  check('staff CAN mark their notices seen', await assertSucceeds(setDoc(doc(owner, 'users/owner-uid/preferences/staff_inbox'), { seenAt: serverTimestamp() })).then(() => true, () => false));
+  check('staff CANNOT mark another staff member seen', await assertFails(setDoc(doc(owner, 'users/wh-uid/preferences/staff_inbox'), { seenAt: serverTimestamp() })).then(() => true, () => false));
+  check('staff CANNOT backdate seen time', await assertFails(setDoc(doc(owner, 'users/owner-uid/preferences/staff_inbox'), { seenAt: new Date(0) })).then(() => true, () => false));
+  check('customer CANNOT write a staff seen time', await assertFails(setDoc(doc(customer, 'users/customer-uid/preferences/staff_inbox'), { seenAt: serverTimestamp() })).then(() => true, () => false));
+
   const storefront = 'zarqa_storefront/home';
   const homeContent = { heroTitle: 'Koleksi ZARQA', heroBody: 'Pilih busana yang tepat.', heroCta: 'Lihat koleksi', heroHref: '/kategori', updatedAt: serverTimestamp() };
   check('public CAN read ZARQA storefront', await assertSucceeds(getDoc(doc(anon, storefront))).then(() => true, () => false));
