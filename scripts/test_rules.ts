@@ -78,6 +78,12 @@ async function main() {
   check('warehouse_manager CAN set a size guide', await assertSucceeds(updateDoc(doc(warehouse, 'products/p1'), { sizeGuide: 'S: lebar dada 48 cm' })).then(() => true, () => false));
   check('staff CANNOT store a size guide over 2000 characters', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: 'x'.repeat(2001) })).then(() => true, () => false));
   check('staff CANNOT store a non-text size guide', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: { S: 48 } })).then(() => true, () => false));
+  check('warehouse_manager CAN read traffic', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_traffic_daily/2026-12-20'))).then(() => true, () => false));
+  check('warehouse_manager CAN read product traffic', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_traffic_daily/2026-12-20/products/p1'))).then(() => true, () => false));
+  check('customer CANNOT read traffic', await assertFails(getDoc(doc(customer, 'zarqa_traffic_daily/2026-12-20'))).then(() => true, () => false));
+  check('anyone CANNOT inflate traffic', await assertFails(setDoc(doc(anon, 'zarqa_traffic_daily/2026-12-20'), { sessions: 999 })).then(() => true, () => false));
+  check('owner CANNOT edit traffic', await assertFails(setDoc(doc(owner, 'zarqa_traffic_daily/2026-12-20'), { sessions: 1 })).then(() => true, () => false));
+  check('owner CANNOT read visit sessions', await assertFails(getDoc(doc(owner, 'zarqa_visit_sessions/2026-12-20_abc'))).then(() => true, () => false));
   const flash = (extra: Record<string, unknown> = {}) => ({
     id: 'fs-rules-1', price: 80000, startsAt: Timestamp.fromMillis(Date.now()), endsAt: Timestamp.fromMillis(Date.now() + 3600_000), quota: 5, sold: 0, ...extra,
   });
