@@ -71,3 +71,34 @@ export function stockCountCsv(records: CountRecord[]) {
   }
   return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
+
+// Which products to count first. A product never counted, long uncounted, selling well or
+// nearly out drifts the most from the shelf, so it ranks higher. Pure, for tests.
+export const SUGGEST_LOW_AVAILABLE = 3;
+export const SUGGEST_STALE_DAYS = 30;
+
+export interface SuggestProduct {
+  id: string;
+  name: string;
+  soldCount: number;
+  lastCountSeconds?: number;
+  variants: { stock: number; reserved: number }[];
+}
+
+export function countSuggestions(products: SuggestProduct[], nowSeconds: number, top = 10) {
+  const ranked = products.map((product) => {
+    const reasons: string[] = [];
+    let score = 0;
+    const days = product.lastCountSeconds ? Math.floor((nowSeconds - product.lastCountSeconds) / 86400) : null;
+    if (days === null) { score += 100; reasons.push('Belum pernah dihitung'); }
+    else if (days >= SUGGEST_STALE_DAYS) { score += Math.min(days, 90); reasons.push(`Terakhir dihitung ${days} hari lalu`); }
+    const units = product.variants.reduce((sum, v) => sum + (Number.isFinite(v.stock) ? v.stock : 0), 0);
+    if (units > 0 && product.variants.some((v) => v.stock - v.reserved <= SUGGEST_LOW_AVAILABLE)) { score += 20; reasons.push('Ada varian hampir habis'); }
+    if (product.soldCount >= 20) { score += Math.min(product.soldCount, 100) / 5; reasons.push(`Laku ${product.soldCount} unit`); }
+    return { id: product.id, name: product.name, score, reasons, units };
+  });
+  // Products with nothing on the shelf and a recent count need no visit.
+  return ranked.filter((p) => p.reasons.length > 0 && p.units > 0)
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'id'))
+    .slice(0, top);
+}
