@@ -11,6 +11,7 @@ from adapters import biteship
 from services.checkout_timing import CheckoutTiming
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
+from services.purchase_limit import PurchaseLimitError, check_purchase_limits
 from services.shipping_settings import load_shipping_settings
 from services.bundles import active_bundles, below_cost_with_voucher, bundle_quantities, bundle_savings
 from shared.transactions import transact
@@ -217,6 +218,11 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     flash_claims: dict = {}
     now_utc = datetime.datetime.now(datetime.timezone.utc)
 
+    try:
+        check_purchase_limits(items_input, {pid: (by_path[ref.path].to_dict() if ref.path in by_path else {})
+                                            for pid, ref in products.items()})
+    except PurchaseLimitError as exc:
+        raise CheckoutError(str(exc)) from exc
     for item in items_input:
         pid = item['productId']
         product_ref = products[pid]
