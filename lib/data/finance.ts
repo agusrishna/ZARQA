@@ -17,6 +17,7 @@ export interface FinanceTotals {
   shipping: number;
   discount: number;
   bundleDiscount: number;
+  pointsDiscount: number;
   total: number;
 }
 
@@ -35,7 +36,7 @@ function paidBetween(start: Date, end: Date): QueryConstraint[] {
 // Aggregations bill one read per 1,000 index entries and download no orders.
 async function totals(constraints: QueryConstraint[]): Promise<FinanceTotals> {
   const orders = query(collection(db, 'orders'), ...constraints);
-  // A request holds at most five aggregations, so bundle savings use a second one.
+  // A request holds at most five aggregations, so bundle and points savings use a second one.
   const [snapshot, bundles] = await Promise.all([
     getAggregateFromServer(orders, {
       orders: count(),
@@ -44,12 +45,16 @@ async function totals(constraints: QueryConstraint[]): Promise<FinanceTotals> {
       discount: sum('financials.discount'),
       total: sum('financials.total'),
     }),
-    getAggregateFromServer(orders, { bundleDiscount: sum('financials.bundle_discount') }),
+    getAggregateFromServer(orders, {
+      bundleDiscount: sum('financials.bundle_discount'),
+      pointsDiscount: sum('financials.points_discount'),
+    }),
   ]);
   const data = snapshot.data();
   return {
     orders: data.orders, subtotal: data.subtotal ?? 0, shipping: data.shipping ?? 0,
-    discount: data.discount ?? 0, bundleDiscount: bundles.data().bundleDiscount ?? 0, total: data.total ?? 0,
+    discount: data.discount ?? 0, bundleDiscount: bundles.data().bundleDiscount ?? 0,
+    pointsDiscount: bundles.data().pointsDiscount ?? 0, total: data.total ?? 0,
   };
 }
 

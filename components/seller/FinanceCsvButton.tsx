@@ -23,6 +23,7 @@ export function FinanceCsvButton({ period }: { period: FinancePeriod }) {
         subtotal: order.financials.subtotal,
         discount: order.financials.discount ?? 0,
         bundleDiscount: order.financials.bundle_discount ?? 0,
+        pointsDiscount: order.financials.points_discount ?? 0,
         shippingFee: order.financials.shipping_fee,
         total: order.financials.total,
       })));

@@ -84,7 +84,7 @@ Hasil pickup massal disimpan di UI per pesanan: tercatat, perlu ditinjau, status
 
 **Pengingat keranjang.** Jadwal `remind_idle_carts` berjalan tiap jam dan mencari `carts/{uid}` berisi barang yang terakhir berubah 24 sampai 72 jam lalu (maksimal 300 per putaran). Pemilik yang punya profil ZARQA mendapat satu notifikasi `cart` per versi keranjang (id `cart-{updatedAt}`), dengan tautan ke keranjang. Jenis ini bisa dimatikan di pengaturan notifikasi. Tidak ada email atau WhatsApp.
 
-**Ekspor pesanan untuk pembukuan.** Ringkasan keuangan dan CSV kini memuat potongan paket hemat, sehingga penjualan dikurangi voucher dan paket hemat lalu ditambah ongkir sama dengan total dibayar. CSV juga memuat kode voucher, kurir, dan jumlah barang per pesanan. Jumlah paket hemat memakai permintaan agregasi kedua karena satu permintaan Firestore dibatasi lima agregasi. Potongan poin loyalitas menyusul bersama PR poin.
+**Ekspor pesanan untuk pembukuan.** Ringkasan keuangan dan CSV kini memuat potongan paket hemat, sehingga penjualan dikurangi voucher dan paket hemat lalu ditambah ongkir sama dengan total dibayar. CSV juga memuat kode voucher, kurir, dan jumlah barang per pesanan. Potongan paket hemat dan poin memakai permintaan agregasi kedua karena satu permintaan Firestore dibatasi lima agregasi. Halaman detail pesanan pembeli dan seller memakai rincian yang sama (ongkir, paket hemat, voucher, poin, lalu total), sehingga jumlahnya selalu cocok dengan total dibayar.
 
 **Pekerjaan terbuka.** Ilustrasi lokal untuk sepuluh produk contoh perlu diganti dengan foto resmi saat tersedia. Panduan menampilkan cara mengukur jika kolom sizeGuide belum diisi. Panduan ukuran kini bisa diisi staf di Seller Center. Pelacakan serta validasi produksi masih terbuka.
 

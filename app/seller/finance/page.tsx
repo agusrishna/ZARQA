@@ -27,6 +27,7 @@ function TotalsTable({ title, totals, note }: { title: string; totals: FinanceTo
     ['Penjualan barang', totals.subtotal],
     ['Diskon voucher', totals.discount ? -totals.discount : 0],
     ['Potongan paket hemat', totals.bundleDiscount ? -totals.bundleDiscount : 0],
+    ['Potongan poin', totals.pointsDiscount ? -totals.pointsDiscount : 0],
     ['Ongkir dibayar pembeli', totals.shipping],
     ['Total dibayar pembeli', totals.total],
   ];
@@ -180,7 +181,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
                       {paidAt?.toDate ? paidAt.toDate().toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Jakarta' }) : '—'}
                     </td>
                     <td className="p-2 text-right tabular-nums">{formatRupiah(order.financials.subtotal)}</td>
-                    <td className="p-2 text-right tabular-nums">{formatRupiah(-((order.financials.discount ?? 0) + (order.financials.bundle_discount ?? 0)))}</td>
+                    <td className="p-2 text-right tabular-nums">{formatRupiah(-((order.financials.discount ?? 0) + (order.financials.bundle_discount ?? 0) + (order.financials.points_discount ?? 0)))}</td>
                     <td className="p-2 text-right tabular-nums">{formatRupiah(order.financials.shipping_fee)}</td>
                     <td className="p-2 text-right tabular-nums">{formatRupiah(order.financials.total)}</td>
                   </tr>

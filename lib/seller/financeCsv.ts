@@ -13,12 +13,13 @@ export interface FinanceCsvRow {
   subtotal: number;
   discount: number;
   bundleDiscount: number;
+  pointsDiscount: number;
   shippingFee: number;
   total: number;
 }
 
 const HEADER = ['order_id', 'paid_at_wib', 'status', 'voucher_code', 'courier', 'units', 'subtotal', 'discount',
-  'bundle_discount', 'shipping_fee', 'total'];
+  'bundle_discount', 'points_discount', 'shipping_fee', 'total'];
 
 // Quote every text cell and defuse spreadsheet formulas (=, +, -, @, tab, CR).
 function textCell(value: string) {
@@ -48,6 +49,7 @@ export function financeCsv(rows: FinanceCsvRow[]) {
       amountCell(row.subtotal),
       amountCell(row.discount),
       amountCell(row.bundleDiscount),
+      amountCell(row.pointsDiscount),
       amountCell(row.shippingFee),
       amountCell(row.total),
     ].join(','));

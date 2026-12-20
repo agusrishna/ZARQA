@@ -50,6 +50,8 @@ export interface Order {
     discount?: number;
     // Bundle savings, taken before the voucher.
     bundle_discount?: number;
+    // Loyalty points redeemed, in rupiah, taken after the voucher.
+    points_discount?: number;
     total: number;
   };
   shipping: {
