@@ -18,6 +18,8 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { availableStock } from '@/lib/types/product';
 import { formatRupiah } from '@/lib/format';
+import { useActiveBundles } from '@/lib/data/bundles';
+import { bundleSavings, quantitiesOf } from '@/lib/product/bundles';
 
 const MAX_CHECKOUT_LINES = 100;
 
@@ -103,6 +105,8 @@ function CheckoutPageInner() {
   });
   const canOrder = !tooManyItems && lineItems.length > 0 && lineItems.every(item => !item.issue);
   const subtotal = lineItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const { bundles } = useActiveBundles();
+  const bundleSaving = Math.min(bundleSavings(bundles, quantitiesOf(lineItems)).total, subtotal);
   const selectedAddress = useMemo(() => {
     if (selectedAddressId) return addresses.find((a) => a.id === selectedAddressId) ?? defaultAddress;
     return defaultAddress;
@@ -126,7 +130,8 @@ function CheckoutPageInner() {
   const selectedCourier = quote.status === 'ready' ? quote.selected : null;
   const availableVoucher = vouchers.find(voucher => voucher.code === voucherCode);
   const selectedVoucher = availableVoucher && subtotal >= availableVoucher.minSpend ? availableVoucher : null;
-  const discount = selectedVoucher ? calcVoucherDiscount(selectedVoucher, subtotal) : 0;
+  // Same order as the server: bundle savings first, then the voucher up to what is left.
+  const discount = selectedVoucher ? Math.min(calcVoucherDiscount(selectedVoucher, subtotal), subtotal - bundleSaving) : 0;
 
   async function handleCheckShipping() {
     if (!selectedAddress?.district_id || !user || !canOrder || submitting || quote.status === 'loading') return;
@@ -203,7 +208,7 @@ function CheckoutPageInner() {
           },
         },
         selectedCourier,
-        subtotal + selectedCourier.price - discount,
+        subtotal + selectedCourier.price - discount - bundleSaving,
         selectedVoucher?.code
       );
       if (mode === 'cart') {
@@ -357,6 +362,7 @@ function CheckoutPageInner() {
         subtotal={subtotal}
         shippingFee={selectedCourier?.price ?? null}
         discount={discount}
+        bundleDiscount={bundleSaving}
       />
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

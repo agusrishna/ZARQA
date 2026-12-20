@@ -10,6 +10,7 @@ from adapters import biteship
 from services.checkout_timing import CheckoutTiming
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
+from services.bundles import active_bundles, bundle_savings
 from shared.transactions import transact
 from services.stock_service import InsufficientStockError, find_variant, with_reserved_delta
 
@@ -173,7 +174,8 @@ def snap_items(result):
     lines = [{'id': item['sku'], 'price': item['price_at_purchase'],
               'quantity': item['quantity'], 'name': item['name'][:50]}
              for item in result['order_items']]
-    for name, price in [('Ongkir', result['shipping_fee']), ('Voucher', -result['discount'])]:
+    for name, price in [('Ongkir', result['shipping_fee']), ('Voucher', -result['discount']),
+                        ('Paket hemat', -result.get('bundle_discount', 0))]:
         if price:
             lines.append({'id': name, 'name': name, 'quantity': 1, 'price': price})
     if sum(line['price'] * line['quantity'] for line in lines) != result['total']:
@@ -259,13 +261,20 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     # require all reads before any write) — discount is server-computed,
     # never taken from the client.
     _, discount = _resolve_voucher(transaction, voucher_code, subtotal)
+    quantities = {}
+    for line in order_items:
+        quantities[line['productId']] = quantities.get(line['productId'], 0) + line['quantity']
+    bundle_discount, bundles_applied = bundle_savings(active_bundles(db, transaction), quantities)
+    bundle_discount = min(bundle_discount, subtotal)
+    # The voucher never takes the goods below zero after bundle savings.
+    discount = min(discount, subtotal - bundle_discount)
 
     # Shipping fee is validated server-side against live Biteship rates —
     # the client-provided price is never used directly.
     if packages != quoted_packages:
         raise ShippingQuoteChangedError('Produk berubah. Hitung ulang ongkir.')
     shipping_fee = courier['price']
-    total = subtotal + shipping_fee - discount
+    total = subtotal + shipping_fee - discount - bundle_discount
     if type(total) is not int or total <= 0:
         raise CheckoutError('Total pembayaran tidak valid')
     if expected_total is not None and (type(expected_total) is not int or expected_total != total):
@@ -286,6 +295,8 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     financials = {'subtotal': subtotal, 'shipping_fee': shipping_fee, 'total': total}
     if discount:
         financials['discount'] = discount
+    if bundle_discount:
+        financials['bundle_discount'] = bundle_discount
 
     transaction.set(order_ref, {
         'id': order_id,
@@ -294,6 +305,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         'items': order_items,
         'productIds': product_ids,
         **({'voucherCode': voucher_code.upper()} if voucher_code else {}),
+        **({'bundles': bundles_applied} if bundles_applied else {}),
         'financials': financials,
         'shipping': {
             'courier': courier['courier_code'],
@@ -324,6 +336,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         'total': total,
         'shipping_fee': shipping_fee,
         'discount': discount,
+        'bundle_discount': bundle_discount,
         'order_items': order_items,
         'customer_name': shipping['customer_name'],
         'phone': shipping['phone'],

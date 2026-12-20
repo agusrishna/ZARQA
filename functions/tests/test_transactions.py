@@ -374,3 +374,23 @@ def test_biteship_contract(shop,monkeypatch):
     payload=post.call_args.kwargs['json']
     assert payload['origin_area_id'] and payload['destination_area_id']=='AREA'
     assert payload['items']==[{'name':'Baju','value':100000,'weight':600,'quantity':2}]
+
+
+def test_bundle_saving_applies_per_complete_set(shop):
+    ref, _, _ = shop
+    other = db.collection('products').document()
+    other.set({'isActive': True, 'name': 'Kerudung', 'price': 50000, 'weight_grams': 200,
+               'variants': [{'sku': 'K', 'size': 'All', 'color': 'Hitam', 'stock': 5, 'reserved': 0}]})
+    bundle = db.collection('zarqa_bundles').document()
+    bundle.set({'isActive': True, 'title': 'Gamis + kerudung', 'productIds': [ref.id, other.id], 'discountPerSet': 20000})
+    try:
+        items = [{'productId': ref.id, 'quantity': 1, 'sku': 'S'}, {'productId': other.id, 'quantity': 2, 'sku': 'K'}]
+        result = checkout.run_checkout('u', items, shipping, rate, 'A')
+        assert result['bundle_discount'] == 20000
+        assert result['total'] == 100000 + 2 * 50000 + 15000 - 20000
+        lines = checkout.snap_items(result)
+        assert {'id': 'Paket hemat', 'name': 'Paket hemat', 'quantity': 1, 'price': -20000} in lines
+        order = db.collection('orders').document(result['order_id']).get().to_dict()
+        assert order['financials']['bundle_discount'] == 20000 and order['bundles'][0]['sets'] == 1
+    finally:
+        bundle.delete()

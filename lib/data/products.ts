@@ -53,6 +53,32 @@ export async function getRelatedProducts(product: Product): Promise<Product[]> {
     .map((doc) => toProduct(doc.id, doc.data()));
 }
 
+export interface ProductBundle {
+  id: string;
+  title: string;
+  discountPerSet: number;
+  products: { id: string; name: string; price: number; image: string }[];
+}
+
+// Active bundles that include this product, with the other products' cards.
+export async function getBundlesForProduct(productId: string): Promise<ProductBundle[]> {
+  const snap = await adminDb.collection('zarqa_bundles')
+    .where('isActive', '==', true).where('productIds', 'array-contains', productId).limit(3).get();
+  const bundles: ProductBundle[] = [];
+  for (const doc of snap.docs) {
+    const data = doc.data();
+    const ids: string[] = Array.isArray(data.productIds) ? data.productIds : [];
+    if (typeof data.discountPerSet !== 'number' || ids.length < 2) continue;
+    const refs = ids.map((id) => adminDb.collection('products').doc(id));
+    const products = (await adminDb.getAll(...refs))
+      .filter((p) => p.exists && p.data()?.isActive)
+      .map((p) => ({ id: p.id, name: String(p.data()?.name ?? ''), price: Number(p.data()?.price ?? 0), image: String(p.data()?.images?.[0] ?? '') }));
+    // A bundle with an inactive product cannot be completed; leave it out.
+    if (products.length === ids.length) bundles.push({ id: doc.id, title: String(data.title ?? ''), discountPerSet: data.discountPerSet, products });
+  }
+  return bundles;
+}
+
 export async function getProductById(id: string): Promise<Product | null> {
   const snap = await adminDb.collection('products').doc(id).get();
   if (!snap.exists) return null;
