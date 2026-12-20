@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { FinanceCsvButton } from '@/components/seller/FinanceCsvButton';
 import { useRole } from '@/lib/auth/useRole';
 import { useFinanceSummary, usePaidOrders, type FinanceTotals } from '@/lib/data/finance';
 import { formatRupiah } from '@/lib/format';
@@ -151,7 +152,10 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
       )}
 
       <section aria-label="Pesanan pada periode ini" className="grid gap-2">
-        <h2 className="font-semibold text-neutral-900">Pesanan pada periode ini</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-neutral-900">Pesanan pada periode ini</h2>
+          <FinanceCsvButton period={period} />
+        </div>
         {orders.error && <p role="alert" className="text-sm text-red-700">{orders.error}</p>}
         {orders.orders.length === 0 && !orders.loading && !orders.error ? (
           <p className="text-sm text-neutral-600">Belum ada pesanan lunas pada periode ini.</p>

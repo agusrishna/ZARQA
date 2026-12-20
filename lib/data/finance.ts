@@ -123,3 +123,24 @@ export function usePaidOrders(period: FinancePeriod, enabled: boolean) {
   const current = pages.key === key ? pages : { orders: [], done: false };
   return { ...current, loading, loadMore: () => load(false) };
 }
+
+const EXPORT_PAGE_SIZE = 500;
+
+export class ExportTooLargeError extends Error {}
+
+// Every paid order in the period, oldest payment first, for the CSV export.
+export async function fetchPaidOrdersForExport(period: FinancePeriod, maxOrders: number): Promise<Order[]> {
+  const { start, end } = periodBounds(period);
+  const orders: Order[] = [];
+  let cursor: QueryDocumentSnapshot | undefined;
+  for (;;) {
+    const snapshot = await getDocs(query(
+      collection(db, 'orders'), ...paidBetween(start, end), orderBy('payment.paid_at', 'asc'),
+      ...(cursor ? [startAfter(cursor)] : []), limit(EXPORT_PAGE_SIZE),
+    ));
+    orders.push(...snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Order, 'id'>) })));
+    if (orders.length > maxOrders) throw new ExportTooLargeError();
+    if (snapshot.docs.length < EXPORT_PAGE_SIZE) return orders;
+    cursor = snapshot.docs.at(-1);
+  }
+}
