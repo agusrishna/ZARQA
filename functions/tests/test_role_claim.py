@@ -2,7 +2,8 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from shared.role_claim import (ROLE_CLAIM, STAGING_ROLE_CLAIM, assign_zarqa_role, matches_zarqa_profile,
-                               role_claim_for_environment, with_zarqa_role)
+                               role_claim_for_environment, with_zarqa_role, assign_zarqa_roles,
+                               effective_roles, validate_roles)
 
 
 def test_zarqa_role_preserves_unrelated_claims():
@@ -66,3 +67,38 @@ def test_role_assignment_preserves_other_claims_for_matching_user():
         'zarqa-uid', {'role': 'admin', 'zarqa_role': 'owner'},
     )
     profile_ref.update.assert_called_once_with({'role': 'owner', 'updatedAt': 'now'})
+
+
+def test_multi_role_assignment_preserves_other_apps_and_staging():
+    auth_client = MagicMock()
+    auth_client.get_user.return_value = SimpleNamespace(
+        uid='zarqa-uid', email='staff@zarqa.test', disabled=False,
+        custom_claims={'role': 'admin', 'zarqa_role': 'warehouse_manager', 'zarqa_staging_roles': ['marketing']},
+    )
+    db = MagicMock()
+    profile_ref = db.collection.return_value.document.return_value
+    profile_ref.get.return_value.exists = True
+    profile_ref.get.return_value.to_dict.return_value = {'uid': 'zarqa-uid', 'email': 'staff@zarqa.test'}
+    assign_zarqa_roles(auth_client, db, 'zarqa-uid', ['marketing', 'customer_support'], 'now')
+    auth_client.set_custom_user_claims.assert_called_once_with('zarqa-uid', {
+        'role': 'admin', 'zarqa_staging_roles': ['marketing'],
+        'zarqa_roles': ['customer_support', 'marketing'],
+    })
+    profile_ref.update.assert_called_once_with({
+        'roles': ['customer_support', 'marketing'], 'role': 'customer_support', 'updatedAt': 'now',
+    })
+
+
+def test_multi_role_claim_takes_precedence_over_legacy():
+    assert effective_roles({'zarqa_role': 'owner', 'zarqa_roles': []}) == set()
+    assert effective_roles({'zarqa_role': 'warehouse_manager'}) == {'warehouse_manager'}
+    assert effective_roles({'role': 'owner'}) == set()
+
+
+def test_owner_cannot_be_combined_with_other_roles():
+    try:
+        validate_roles(['owner', 'marketing'])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('Owner must be exclusive')

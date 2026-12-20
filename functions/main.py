@@ -3,6 +3,7 @@ import time
 import logging
 import os
 import re
+import secrets
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from firebase_functions import firestore_fn, https_fn, options, scheduler_fn
@@ -10,7 +11,7 @@ from firebase_admin import auth as admin_auth
 from google.cloud import firestore
 
 from shared.auth_guard import require_role
-from shared.role_claim import assign_zarqa_role
+from shared.role_claim import assign_zarqa_roles, validate_roles, ROLES_CLAIM
 from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
 from adapters import biteship, midtrans
@@ -359,7 +360,7 @@ def submit_return_request(req: https_fn.CallableRequest) -> dict:
 
 @https_fn.on_call()
 def review_return_request(req: https_fn.CallableRequest) -> dict:
-    reviewer = require_role(req, {'owner'})
+    reviewer = require_role(req, {'returns_manager'})
     data = req.data if isinstance(req.data, dict) else {}
     order_id, note = _return_details(data, 'decisionNote')
     decision = data.get('decision')
@@ -385,7 +386,7 @@ def advance_return_request(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Langkah retur tidak valid.')
 
-    actor = req.auth.uid if action == 'ship' else require_role(req, {'owner', 'warehouse_manager'})
+    actor = req.auth.uid if action == 'ship' else require_role(req, {'returns_manager', 'warehouse_manager', 'warehouse_staff'})
     order_id = _return_order_id(data)
     details = {}
     if action == 'ship':
@@ -415,7 +416,7 @@ def advance_return_request(req: https_fn.CallableRequest) -> dict:
 
 @https_fn.on_call()
 def resolve_return_request(req: https_fn.CallableRequest) -> dict:
-    actor = require_role(req, {'owner'})
+    actor = require_role(req, {'returns_manager'})
     data = req.data if isinstance(req.data, dict) else {}
     action = data.get('action')
     order_id = _return_order_id(data)
@@ -448,7 +449,7 @@ def resolve_return_request(req: https_fn.CallableRequest) -> dict:
 
 @https_fn.on_call()
 def record_return_inventory(req: https_fn.CallableRequest) -> dict:
-    actor = require_role(req, {'owner'})
+    actor = require_role(req, {'returns_manager', 'warehouse_manager'})
     data = req.data if isinstance(req.data, dict) else {}
     order_id, note = _return_details(data, 'note')
     action = data.get('action')
@@ -514,7 +515,7 @@ def biteship_webhook(req: https_fn.Request) -> https_fn.Response:
 
 @https_fn.on_call(timeout_sec=25)
 def biteship_shipping_label(req: https_fn.CallableRequest) -> dict:
-    require_role(req, {'owner', 'warehouse_manager'})
+    require_role(req, {'operations', 'warehouse_manager', 'warehouse_staff'})
     data = req.data if isinstance(req.data, dict) else {}
     order_id = data.get('orderId')
     paper = data.get('paperSize', '10x15cm')
@@ -565,7 +566,7 @@ def biteship_shipping_label(req: https_fn.CallableRequest) -> dict:
 
 @https_fn.on_call(timeout_sec=25)
 def biteship_bulk_labels(req: https_fn.CallableRequest) -> dict:
-    require_role(req, {'owner', 'warehouse_manager'})
+    require_role(req, {'operations', 'warehouse_manager', 'warehouse_staff'})
     data = req.data if isinstance(req.data, dict) else {}
     action = data.get('action')
     demo = biteship.IS_MOCK and os.getenv('FUNCTIONS_EMULATOR') == 'true'
@@ -623,7 +624,7 @@ def biteship_bulk_labels(req: https_fn.CallableRequest) -> dict:
 
 @https_fn.on_call(timeout_sec=25)
 def biteship_reconcile_shipment(req: https_fn.CallableRequest) -> dict:
-    require_role(req, {'owner', 'warehouse_manager'})
+    require_role(req, {'operations', 'warehouse_manager', 'warehouse_staff'})
     order_id = req.data.get('orderId') if isinstance(req.data, dict) else None
     if not isinstance(order_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', order_id):
         raise https_fn.HttpsError(
@@ -650,7 +651,7 @@ def biteship_reconcile_shipment(req: https_fn.CallableRequest) -> dict:
 
 @https_fn.on_call()
 def resolve_shipment_followup(req: https_fn.CallableRequest) -> dict:
-    actor = require_role(req, {'owner'})
+    actor = require_role(req, {'operations', 'returns_manager'})
     data = req.data if isinstance(req.data, dict) else {}
     order_id, note = _return_details(data, 'note')
     try:
@@ -667,7 +668,7 @@ def resolve_shipment_followup(req: https_fn.CallableRequest) -> dict:
 
 @https_fn.on_call()
 def resolve_payment_reconciliation(req: https_fn.CallableRequest) -> dict:
-    actor = require_role(req, {'owner'})
+    actor = require_role(req, {'finance'})
     data = req.data if isinstance(req.data, dict) else {}
     record_id = data.get('recordId')
     note = data.get('note')
@@ -695,7 +696,7 @@ def resolve_payment_reconciliation(req: https_fn.CallableRequest) -> dict:
 
 @https_fn.on_call(timeout_sec=540)
 def biteship_request_pickup(req: https_fn.CallableRequest) -> dict:
-    require_role(req, {'owner', 'warehouse_manager'})
+    require_role(req, {'operations', 'warehouse_manager', 'warehouse_staff'})
 
     order_ids = req.data.get('orderIds') if isinstance(req.data, dict) else None
     if (
@@ -730,31 +731,95 @@ def biteship_request_pickup(req: https_fn.CallableRequest) -> dict:
     return {'results': results, 'issues': issues}
 
 
-VALID_ROLES = {'customer', 'warehouse_manager', 'owner'}
-
-
 if not is_staging:
+    @https_fn.on_call()
+    def create_staff_account(req: https_fn.CallableRequest) -> dict:
+        """Owner creates a ZARQA-only staff identity and hands off its setup link."""
+        owner_uid = require_role(req, {'owner'})
+        email = req.data.get('email')
+        name = req.data.get('displayName')
+        try:
+            roles = validate_roles(req.data.get('roles'))
+        except (ValueError, TypeError) as exc:
+            raise https_fn.HttpsError(
+                code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT, message=str(exc),
+            ) from exc
+        if not roles or not isinstance(email, str) or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email.strip()) \
+                or not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+            raise https_fn.HttpsError(
+                code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                message='Valid email, name, and at least one staff role are required.',
+            )
+        email = email.strip().lower()
+        created_uid = None
+        profile_ref = None
+        try:
+            # Never reuse an Auth account that may belong to another app in
+            # this shared Firebase project.
+            user = admin_auth.create_user(
+                email=email, display_name=name.strip(), password=secrets.token_urlsafe(48),
+            )
+            created_uid = user.uid
+            profile_ref = db.collection('users').document(created_uid)
+            profile_ref.create({
+                'uid': created_uid, 'email': email, 'displayName': name.strip(),
+                'phone': '', 'addresses': [], 'roles': roles, 'role': roles[0],
+                'createdBy': owner_uid, 'createdAt': firestore.SERVER_TIMESTAMP,
+                'updatedAt': firestore.SERVER_TIMESTAMP,
+            })
+            admin_auth.set_custom_user_claims(created_uid, {ROLES_CLAIM: roles})
+            setup_link = admin_auth.generate_password_reset_link(email)
+            record_action(owner_uid, 'staff_created', 'user', created_uid,
+                          'Akun staf dibuat', {'email': email, 'roles': ', '.join(roles)})
+            return {'ok': True, 'uid': created_uid, 'setupLink': setup_link}
+        except Exception as exc:
+            if created_uid:
+                if profile_ref:
+                    try:
+                        profile_ref.delete()
+                    except Exception:
+                        logging.exception('Failed to roll back ZARQA staff profile')
+                try:
+                    admin_auth.delete_user(created_uid)
+                except Exception:
+                    logging.exception('Failed to roll back ZARQA staff Auth account')
+            if isinstance(exc, admin_auth.EmailAlreadyExistsError):
+                raise https_fn.HttpsError(
+                    code=https_fn.FunctionsErrorCode.ALREADY_EXISTS,
+                    message='Email already belongs to an account in this Firebase project.',
+                ) from exc
+            raise https_fn.HttpsError(
+                code=https_fn.FunctionsErrorCode.INTERNAL,
+                message='Could not create staff account.',
+            ) from exc
+
     @https_fn.on_call()
     def set_user_role(req: https_fn.CallableRequest) -> dict:
         require_role(req, {'owner'})
 
         target_uid = req.data.get('uid')
-        new_role = req.data.get('role')
+        new_roles = req.data.get('roles')
+        if new_roles is None and isinstance(req.data.get('role'), str):
+            new_roles = [] if req.data['role'] == 'customer' else [req.data['role']]
         if not isinstance(target_uid, str) or not target_uid.strip() or \
-                not isinstance(new_role, str) or new_role not in VALID_ROLES:
+                not isinstance(new_roles, list):
             raise https_fn.HttpsError(
                 code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
-                message=f'role must be one of {sorted(VALID_ROLES)}',
+                message='uid and roles are required.',
             )
 
         try:
-            assign_zarqa_role(admin_auth, db, target_uid, new_role, firestore.SERVER_TIMESTAMP)
+            roles = validate_roles(new_roles)
+            if target_uid == req.auth.uid and 'owner' not in roles:
+                raise ValueError('Owner cannot remove their own owner access.')
+            assign_zarqa_roles(admin_auth, db, target_uid, roles, firestore.SERVER_TIMESTAMP)
         except ValueError as exc:
             raise https_fn.HttpsError(
                 code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
                 message=str(exc),
             ) from exc
-        record_action(req.auth.uid, 'role_changed', 'user', target_uid, f'Peran diubah menjadi {new_role}', {'peran': new_role})
+        record_action(req.auth.uid, 'role_changed', 'user', target_uid,
+                      'Akses staf diubah', {'roles': ', '.join(roles) if roles else 'none'})
         return {'ok': True}
 
 
