@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Drawer } from 'vaul';
+import { effectivePrice } from '@/lib/product/flashSale';
 import type { Product } from '@/lib/types/product';
 import { availableStock } from '@/lib/types/product';
 import { useCart } from '@/lib/data/cart';
@@ -70,7 +71,8 @@ export function VariantBottomSheet({
         sku: selectedVariant.sku,
         name: product.name,
         image: product.images[0] ?? '',
-        price: product.price,
+        // The server sets the final price at checkout.
+        price: effectivePrice(product, Date.now()),
         size: selectedVariant.size,
         color: selectedVariant.color,
         quantity: qty,

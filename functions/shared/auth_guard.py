@@ -1,7 +1,7 @@
 from firebase_functions import https_fn
 import os
 
-from shared.role_claim import role_claim_for_environment
+from shared.role_claim import effective_roles
 
 
 def require_role(req: https_fn.CallableRequest, allowed_roles: set[str]) -> str:
@@ -14,10 +14,10 @@ def require_role(req: https_fn.CallableRequest, allowed_roles: set[str]) -> str:
             code=https_fn.FunctionsErrorCode.UNAUTHENTICATED,
             message='Login is required.',
         )
-    role = req.auth.token.get(role_claim_for_environment(os.getenv('ZARQA_APP_ENVIRONMENT')))
-    if role not in allowed_roles:
+    roles = effective_roles(req.auth.token, os.getenv('ZARQA_APP_ENVIRONMENT'))
+    if 'owner' not in roles and not roles.intersection(allowed_roles):
         raise https_fn.HttpsError(
             code=https_fn.FunctionsErrorCode.PERMISSION_DENIED,
             message='You do not have permission to perform this action.',
         )
-    return role
+    return req.auth.uid

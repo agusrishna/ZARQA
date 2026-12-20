@@ -13,14 +13,16 @@ export interface DailyStatsFinancials {
   updatedAt: number;
 }
 
-export type UserRole = 'customer' | 'warehouse_manager' | 'owner';
+export type UserRole = 'owner' | 'operations' | 'warehouse_manager' | 'warehouse_staff'
+  | 'customer_support' | 'catalog_manager' | 'marketing' | 'finance' | 'returns_manager';
 
 export interface UserProfile {
   uid: string;
   email: string;
   displayName: string;
   phone?: string;
-  role: UserRole;
+  role?: UserRole | 'customer';
+  roles?: UserRole[];
   addresses: Array<{
     id: string;
     label: string;
