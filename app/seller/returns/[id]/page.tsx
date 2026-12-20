@@ -46,7 +46,10 @@ function Note({label}: {label: string}) {
 
 export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
   const {id} = use(params);
-  const {isOwner} = useRole();
+  const {hasRole} = useRole();
+  const canReview = hasRole('returns_manager');
+  const canHandleParcel = hasRole('returns_manager', 'warehouse_manager', 'warehouse_staff');
+  const canStock = hasRole('returns_manager', 'warehouse_manager');
   const [request,setRequest] = useState<StaffReturn | null>();
   const [order,setOrder] = useState<Order>();
   const [draft,setDraft] = useState<{amount:number; revision:number; note:string}>();
@@ -60,15 +63,15 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
     setRequest(snapshot.exists() ? snapshot.data() as StaffReturn : null);
   },()=>setError('Pengajuan retur belum dapat dimuat.')),[id]);
   useEffect(()=>{
-    if (!isOwner || (!inspected && !canRecord)) return;
+    if (!(canReview || canStock) || (!inspected && !canRecord)) return;
     return onSnapshot(doc(db,'orders',id),snapshot=>setOrder(snapshot.data() as Order | undefined),
       ()=>setError('Data pesanan belum dapat dimuat.'));
-  },[id,isOwner,inspected,canRecord]);
+  },[id,canReview,canStock,inspected,canRecord]);
   useEffect(()=>{
-    if (!isOwner || status!=='refund_drafted') return;
+    if (!canReview || status!=='refund_drafted') return;
     return onSnapshot(doc(db,'return_requests',id,'internal','refund_draft'),snapshot=>
       setDraft(snapshot.data() as typeof draft),()=>setError('Draf belum dapat dimuat.'));
-  },[id,isOwner,status]);
+  },[id,canReview,status]);
 
   const orderId = id;
   const total = order?.payment.status === 'paid' ? order.financials.total : 0;
@@ -87,7 +90,7 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
       {request.return_shipping && <p>{request.return_shipping.courier} · Resi {request.return_shipping.waybill}</p>}
       {request.stock_disposition && <p>{request.stock_disposition==='restocked' ? 'Barang sudah dikembalikan ke stok.' : 'Barang tidak masuk kembali ke stok.'}</p>}
     </article>}
-    {status==='submitted' && (isOwner ? (
+    {status==='submitted' && (canReview ? (
       <Operation label="Simpan keputusan" submit={data=>reviewReturn({
         orderId,decision:read(data,'decision') as 'approved'|'declined',decisionNote:read(data,'note'),
       })}>
@@ -96,9 +99,9 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
         </select></label>
         <Note label="Pesan untuk pembeli"/>
       </Operation>
-    ) : <p>Menunggu keputusan owner.</p>)}
-    {status==='return_shipped' && <Operation label="Catat paket retur diterima" submit={()=>advanceReturn({orderId,action:'receive'})}/>}
-    {status==='received' && <Operation label="Simpan hasil pemeriksaan" submit={data=>advanceReturn({
+    ) : <p>Menunggu keputusan admin retur.</p>)}
+    {status==='return_shipped' && canHandleParcel && <Operation label="Catat paket retur diterima" submit={()=>advanceReturn({orderId,action:'receive'})}/>}
+    {status==='received' && canHandleParcel && <Operation label="Simpan hasil pemeriksaan" submit={data=>advanceReturn({
       orderId,action:'inspect',result:read(data,'result') as 'checked'|'needs_review',inspectionNote:read(data,'note'),
     })}>
       <label>Hasil pemeriksaan<select name="result" required defaultValue="" className={inputClass}>
@@ -106,7 +109,7 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
       </select></label>
       <Note label="Pesan hasil untuk pembeli"/>
     </Operation>}
-    {inspected && isOwner && <>
+    {inspected && canReview && <>
       {total>0 && <Operation label="Simpan draf refund" submit={data=>resolveReturn({
         orderId,action:'draft',amount:Number(read(data,'amount')),note:read(data,'note'),
       })}>
@@ -120,11 +123,11 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
         </Operation>
       </details>
     </>}
-    {status==='refund_drafted' && isOwner && draft && <>
+    {status==='refund_drafted' && canReview && draft && <>
       <p>Draf internal {formatRupiah(draft.amount)} · {draft.note}</p>
       <Operation label="Tarik draf refund" submit={()=>resolveReturn({orderId,action:'withdraw',revision:draft.revision})}/>
     </>}
-    {canRecord && isOwner && order && <details>
+    {canRecord && canStock && order && <details>
       <summary>Catat keputusan stok</summary>
       <Operation label="Simpan keputusan stok" submit={data=>recordReturnInventory({
         orderId,action:read(data,'disposition') as 'restock'|'no_restock',

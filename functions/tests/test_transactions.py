@@ -412,6 +412,50 @@ def test_flash_sale_outside_its_window_is_ignored(shop):
                               'endsAt': now + datetime.timedelta(hours=2), 'quota': 5, 'sold': 0}})
     assert buy('S')['total'] == 100000 + 15000
     assert ref.get().get('flashSale')['sold'] == 0
+def test_bundle_saving_applies_per_complete_set(shop):
+    ref, _, _ = shop
+    other = db.collection('products').document()
+    other.set({'isActive': True, 'name': 'Kerudung', 'price': 50000, 'weight_grams': 200,
+               'variants': [{'sku': 'K', 'size': 'All', 'color': 'Hitam', 'stock': 5, 'reserved': 0}]})
+    bundle = db.collection('zarqa_bundles').document()
+    bundle.set({'isActive': True, 'title': 'Gamis + kerudung', 'productIds': [ref.id, other.id], 'discountPerSet': 20000})
+    try:
+        items = [{'productId': ref.id, 'quantity': 1, 'sku': 'S'}, {'productId': other.id, 'quantity': 2, 'sku': 'K'}]
+        result = checkout.run_checkout('u', items, shipping, rate, 'A')
+        assert result['bundle_discount'] == 20000
+        assert result['total'] == 100000 + 2 * 50000 + 15000 - 20000
+        lines = checkout.snap_items(result)
+        assert {'id': 'Paket hemat', 'name': 'Paket hemat', 'quantity': 1, 'price': -20000} in lines
+        order = db.collection('orders').document(result['order_id']).get().to_dict()
+        assert order['financials']['bundle_discount'] == 20000 and order['bundles'][0]['sets'] == 1
+    finally:
+        bundle.delete()
+
+
+def test_bundle_lowers_voucher_minimum_and_discount_base(shop):
+    ref, _, _ = shop
+    other = db.collection('products').document()
+    other.set({'isActive': True, 'name': 'Kerudung', 'price': 50000, 'weight_grams': 200,
+               'variants': [{'sku': 'K', 'size': 'All', 'color': 'Hitam', 'stock': 2, 'reserved': 0}]})
+    bundle = db.collection('zarqa_bundles').document()
+    bundle.set({'isActive': True, 'title': 'Paket', 'productIds': [ref.id, other.id], 'discountPerSet': 20000})
+    code = uuid.uuid4().hex.upper()
+    voucher = db.collection('vouchers').document(code)
+    voucher.set({'isActive': True, 'discountType': 'percentage', 'discountValue': 10,
+                 'minSpend': 140000, 'expiresAt': 4102444800000})
+    items = [{'productId': ref.id, 'quantity': 1, 'sku': 'S'},
+             {'productId': other.id, 'quantity': 1, 'sku': 'K'}]
+    try:
+        with pytest.raises(checkout.CheckoutError, match='minimum voucher'):
+            checkout.run_checkout('u', items, shipping, rate, 'A', voucher_code=code)
+        assert stock(ref) == [(1, 0), (1, 0)]
+        voucher.update({'minSpend': 130000})
+        result = checkout.run_checkout('u', items, shipping, rate, 'A', voucher_code=code)
+        assert result['bundle_discount'] == 20000
+        assert result['total'] == 132000  # (150000 - 20000) less 10%, plus 15000 shipping
+    finally:
+        bundle.delete()
+        voucher.delete()
 
 
 def test_points_redeem_refund_and_earn(shop):

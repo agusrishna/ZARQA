@@ -1,12 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { adminAuth } from '@/lib/firebase/admin';
-import { roleClaimForEnvironment } from '@/lib/auth/roleClaim';
+import { effectiveRoles } from '@/lib/auth/roleClaim';
 
 export const config = {
   matcher: ['/seller/:path*'],
 };
-
-const STAFF_ROLES = new Set(['owner', 'warehouse_manager']);
 
 export async function proxy(req: NextRequest) {
   const sessionCookie = req.cookies.get('__session')?.value;
@@ -17,10 +15,8 @@ export async function proxy(req: NextRequest) {
 
   try {
     const decoded = await adminAuth.verifySessionCookie(sessionCookie, true);
-    const roleClaim = roleClaimForEnvironment(process.env.NEXT_PUBLIC_ZARQA_ENVIRONMENT);
-    const role = decoded[roleClaim] as string | undefined;
-
-    if (!role || !STAFF_ROLES.has(role)) {
+    const roles = effectiveRoles(decoded, process.env.NEXT_PUBLIC_ZARQA_ENVIRONMENT);
+    if (roles.length === 0) {
       return NextResponse.redirect(new URL('/', req.url));
     }
 

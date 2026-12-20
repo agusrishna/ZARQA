@@ -12,6 +12,8 @@ from services.checkout_timing import CheckoutTiming
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
 from services.loyalty import LoyaltyError, read_redeem, stage_redeem
+from services.shipping_settings import load_shipping_settings
+from services.bundles import active_bundles, bundle_savings
 from shared.transactions import transact
 from services.flash_sale import flash_price
 from services.stock_service import InsufficientStockError, find_variant, with_reserved_delta
@@ -94,7 +96,9 @@ def validate_courier(courier: dict, destination_district_id: str, packages: list
     if not isinstance(courier_code, str) or not courier_code.strip():
         raise CheckoutError('Ekspedisi tidak valid')
 
-    rates = biteship.get_rates(destination_district_id, packages)
+    settings = load_shipping_settings(db=db)
+    # Passed only when the owner saved settings, so the call stays the same otherwise.
+    rates = biteship.get_rates(destination_district_id, packages, *([settings] if settings else []))
     matching = next(
         (
             rate
@@ -177,6 +181,7 @@ def snap_items(result):
               'quantity': item['quantity'], 'name': item['name'][:50]}
              for item in result['order_items']]
     for name, price in [('Ongkir', result['shipping_fee']), ('Voucher', -result['discount']),
+                        ('Paket hemat', -result.get('bundle_discount', 0)),
                         ('Poin', -result.get('points_discount', 0))]:
         if price:
             lines.append({'id': name, 'name': name, 'quantity': 1, 'price': price})
@@ -268,10 +273,18 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     # Voucher lookup also happens in the read phase (Firestore transactions
     # require all reads before any write) — discount is server-computed,
     # never taken from the client.
-    _, discount = _resolve_voucher(transaction, voucher_code, subtotal)
-    # Points come off what is left of the goods after the voucher.
+    quantities = {}
+    for line in order_items:
+        quantities[line['productId']] = quantities.get(line['productId'], 0) + line['quantity']
+    bundle_discount, bundles_applied = bundle_savings(active_bundles(db, transaction), quantities)
+    bundle_discount = min(bundle_discount, subtotal)
+    # Bundle savings lower the voucher-eligible goods total, including its
+    # minimum spend. Both decisions are made inside the same transaction.
+    voucher_base = subtotal - bundle_discount
+    _, discount = _resolve_voucher(transaction, voucher_code, voucher_base)
+    # Points come off what is left of the goods after bundles and the voucher.
     try:
-        redeem_points, points_discount = read_redeem(db, transaction, uid, points, subtotal - discount)
+        redeem_points, points_discount = read_redeem(db, transaction, uid, points, voucher_base - discount)
     except LoyaltyError as exc:
         raise CheckoutError(str(exc)) from exc
 
@@ -280,7 +293,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     if packages != quoted_packages:
         raise ShippingQuoteChangedError('Produk berubah. Hitung ulang ongkir.')
     shipping_fee = courier['price']
-    total = subtotal + shipping_fee - discount - points_discount
+    total = subtotal + shipping_fee - discount - bundle_discount - points_discount
     if type(total) is not int or total <= 0:
         raise CheckoutError('Total pembayaran tidak valid')
     if expected_total is not None and (type(expected_total) is not int or expected_total != total):
@@ -305,6 +318,8 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     financials = {'subtotal': subtotal, 'shipping_fee': shipping_fee, 'total': total}
     if discount:
         financials['discount'] = discount
+    if bundle_discount:
+        financials['bundle_discount'] = bundle_discount
     if points_discount:
         financials['points_discount'] = points_discount
 
@@ -315,6 +330,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         'items': order_items,
         'productIds': product_ids,
         **({'voucherCode': voucher_code.upper()} if voucher_code else {}),
+        **({'bundles': bundles_applied} if bundles_applied else {}),
         **({'loyalty': {'points': redeem_points, 'value': points_discount}} if redeem_points else {}),
         'financials': financials,
         'shipping': {
@@ -346,6 +362,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         'total': total,
         'shipping_fee': shipping_fee,
         'discount': discount,
+        'bundle_discount': bundle_discount,
         'points_discount': points_discount,
         'order_items': order_items,
         'customer_name': shipping['customer_name'],

@@ -107,9 +107,18 @@ export async function completeOrder(orderId: string) {
   return res.data;
 }
 
-const setUserRoleFn = httpsCallable<{ uid: string; role: string }, { ok: boolean }>(functions, functionName('set_user_role'));
+const setUserRoleFn = httpsCallable<{ uid: string; roles: string[] }, { ok: boolean }>(functions, functionName('set_user_role'));
 
-export async function setUserRole(uid: string, role: string) {
-  const res = await setUserRoleFn({ uid, role });
+export async function setUserRoles(uid: string, roles: string[]) {
+  const res = await setUserRoleFn({ uid, roles });
   return res.data;
+}
+
+const createStaffAccountFn = httpsCallable<
+  { email: string; displayName: string; roles: string[] },
+  { ok: boolean; uid: string; setupLink: string }
+>(functions, functionName('create_staff_account'));
+
+export async function createStaffAccount(email: string, displayName: string, roles: string[]) {
+  return (await createStaffAccountFn({ email, displayName, roles })).data;
 }

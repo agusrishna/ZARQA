@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getRelatedProducts, getProductById } from '@/lib/data/products';
+import { getBundlesForProduct, getRelatedProducts, getProductById } from '@/lib/data/products';
+import { BundleOffer } from '@/components/customer/BundleOffer';
 import { StickyBuyBar } from '@/components/customer/StickyBuyBar';
 import { ProductGallery } from '@/components/customer/ProductGallery';
 import { ShopInfoBlock } from '@/components/customer/ShopInfoBlock';
@@ -19,7 +20,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
   if (!product || !product.isActive) notFound();
 
-  const related = await getRelatedProducts(product);
+  const [related, bundles] = await Promise.all([getRelatedProducts(product), getBundlesForProduct(product.id)]);
   // eslint-disable-next-line react-hooks/purity
   const tag = priceTag(product, Date.now());
   const discount = tag.discountPct;
@@ -70,6 +71,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         <ReviewList productId={product.id} />
       </div>
 
+      {bundles.map((bundle) => <BundleOffer key={bundle.id} bundle={bundle} currentId={product.id} />)}
       <RelatedProducts products={related} />
 
       <StickyBuyBar product={product} />
