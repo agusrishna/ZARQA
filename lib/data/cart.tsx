@@ -5,6 +5,7 @@ import { doc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import type { Cart, CartItem } from '@/lib/types/cart';
+import { trackVisit } from '@/lib/analytics/visits';
 
 type CartLine = Pick<CartItem, 'productId' | 'sku'>;
 type CartQuantity = CartLine & Pick<CartItem, 'quantity'>;
@@ -58,6 +59,7 @@ function useCartState() {
       setAttempt(value => value + 1);
     },
     addItems(additions: NewCartItem[]) {
+      for (const addition of additions) trackVisit({ type: 'add_to_cart', productId: addition.productId });
       return updateCart(uid, existing => {
         const next = [...existing];
         for (const addition of additions) {

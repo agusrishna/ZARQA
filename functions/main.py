@@ -3,6 +3,7 @@ import time
 import logging
 import os
 import re
+from urllib.parse import urlparse
 import secrets
 from google.cloud.firestore_v1.base_query import FieldFilter
 
@@ -14,6 +15,7 @@ from shared.auth_guard import require_role
 from shared.role_claim import assign_zarqa_roles, validate_roles, ROLES_CLAIM
 from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
+from services.visit_analytics import AnalyticsError, record_events
 from adapters import biteship, midtrans
 from services.checkout_timing import CheckoutTiming
 from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items, snap_items
@@ -80,6 +82,21 @@ def calculate_shipping(req: https_fn.CallableRequest) -> dict:
     except biteship.BiteshipError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(exc)) from exc
     return {'couriers': couriers}
+
+
+@https_fn.on_call(timeout_sec=10)
+def track_visit(req: https_fn.CallableRequest) -> dict:
+    """Anonymous storefront visit and funnel events; see services/visit_analytics.py."""
+    origin = ''
+    try:
+        origin = urlparse(req.raw_request.headers.get('Origin', '')).hostname or ''
+    except Exception:  # noqa: BLE001 - a missing header only affects the direct channel
+        origin = ''
+    try:
+        changed = record_events(db, req.data, own_host=origin or None)
+    except AnalyticsError as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
+    return {'counted': changed}
 
 
 @https_fn.on_call(timeout_sec=15)
@@ -258,21 +275,26 @@ def on_order_notify_buyer(event: firestore_fn.Event) -> None:
 def on_product_audit(event: firestore_fn.AuthEvent) -> None:
     record_write(event, 'product', event.params['productId'])
 
+
 @firestore_fn.on_document_written_with_auth_context(document='products/{productId}/costs/{costId}', database=database_id)
 def on_product_cost_audit(event: firestore_fn.AuthEvent) -> None:
     record_write(event, 'product_cost', event.params['productId'])
+
 
 @firestore_fn.on_document_written_with_auth_context(document='vouchers/{code}', database=database_id)
 def on_voucher_audit(event: firestore_fn.AuthEvent) -> None:
     record_write(event, 'voucher', event.params['code'])
 
+
 @firestore_fn.on_document_written_with_auth_context(document='zarqa_storefront/home', database=database_id)
 def on_storefront_audit(event: firestore_fn.AuthEvent) -> None:
     record_write(event, 'storefront', 'home')
 
+
 @firestore_fn.on_document_written_with_auth_context(document='zarqa_storefront/home/campaigns/{campaignId}', database=database_id)
 def on_campaign_audit(event: firestore_fn.AuthEvent) -> None:
     record_write(event, 'campaign', event.params['campaignId'])
+
 
 def staff_actor(event) -> str | None:
     """The signed-in user behind a client write; None for Functions and other services."""
