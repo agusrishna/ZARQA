@@ -52,6 +52,7 @@ export interface Order {
     courier_service: string;
     biteship_order_id?: string;
     waybill_number?: string;
+    pickup_state?: 'requesting' | 'review' | 'booked';
     status: ShippingStatus;
     provider_status?: string;
     // Status changes ZARQA observed, oldest first; `at` is in seconds.

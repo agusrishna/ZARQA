@@ -6,6 +6,7 @@ import { SELLER_ORDER_FILTERS, SELLER_ORDER_PAGE_SIZE, parseSellerOrderFilter, u
 import { OrdersTable } from '@/components/seller/OrdersTable';
 import { BulkActionBar } from '@/components/seller/BulkActionBar';
 import { biteshipRequestPickup } from '@/lib/functions/callable';
+import { canPrintLabel, canRequestPickup } from '@/lib/seller/bulkActions';
 
 function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
   const router = useRouter();
@@ -16,8 +17,10 @@ function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const eligibleOrders = orders.filter((o) => o.payment.status === 'paid');
+  const eligibleOrders = orders.filter((order) => canRequestPickup(order) || canPrintLabel(order));
   const selected = new Set((loading || loadError ? [] : eligibleOrders).filter((order) => selectedIds.has(order.id)).map((order) => order.id));
+  const pickupIds = eligibleOrders.filter((order) => selected.has(order.id) && canRequestPickup(order)).map((order) => order.id);
+  const labelIds = eligibleOrders.filter((order) => selected.has(order.id) && canPrintLabel(order)).map((order) => order.id);
 
   function changeFilter(next: SellerOrderFilter) {
     if (next === filter) return;
@@ -55,10 +58,11 @@ function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
   }
 
   async function handleMarkReady() {
+    if (pickupIds.length === 0) return;
     setProcessing(true);
     setError(null);
     try {
-      await biteshipRequestPickup(Array.from(selected));
+      await biteshipRequestPickup(pickupIds);
       setSelectedIds(new Set());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memproses pesanan.');
@@ -68,11 +72,12 @@ function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
   }
 
   function handlePrintAwb() {
-    if (selected.size > 20) {
+    if (labelIds.length === 0) return;
+    if (labelIds.length > 20) {
       setError('Pilih maksimal 20 pesanan per batch label.');
       return;
     }
-    const ids = encodeURIComponent(Array.from(selected).join(','));
+    const ids = encodeURIComponent(labelIds.join(','));
     window.open(`/seller/orders/print-awb?ids=${ids}`, '_blank', 'noopener,noreferrer');
   }
 
@@ -106,7 +111,7 @@ function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
         </select>
       </label>
       <p className="text-sm text-neutral-600">Halaman {pageIndex + 1} · maksimal {SELLER_ORDER_PAGE_SIZE} pesanan per halaman</p>
-      <BulkActionBar count={selected.size} onMarkReady={handleMarkReady} onPrintAwb={handlePrintAwb} processing={processing} />
+      <BulkActionBar count={selected.size} pickupCount={pickupIds.length} labelCount={labelIds.length} onMarkReady={handleMarkReady} onPrintAwb={handlePrintAwb} processing={processing} />
       {error && <p className="text-sm text-red-600">{error}</p>}
       {loadError && <p role="alert" className="text-sm text-red-700">{loadError}</p>}
       {loading ? (
