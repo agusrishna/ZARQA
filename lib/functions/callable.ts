@@ -77,13 +77,15 @@ export async function checkoutPayment(
   shipping: { customer_name: string; phone: string; address: CheckoutAddress },
   courier: CourierOption,
   expectedTotal: number,
-  voucherCode?: string
+  voucherCode?: string,
+  points?: number
 ) {
   if (!auth.currentUser) throw new Error('Silakan masuk terlebih dahulu.');
   // The server compares this quoted price with a fresh provider rate.
   const res = await submitCheckout(auth.currentUser.uid, {
     items, shipping, courier, expectedTotal, destination_district_id: shipping.address.district_id,
     voucherCode: voucherCode ?? null,
+    ...(points ? { points } : {}),
   }, checkoutPaymentFn);
   return res.data;
 }

@@ -13,6 +13,7 @@ from shared.auth_guard import require_role
 from shared.role_claim import assign_zarqa_role
 from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
+from services.loyalty import earn_for_order, expire_inactive
 from adapters import biteship, midtrans
 from services.checkout_timing import CheckoutTiming
 from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items, snap_items
@@ -127,7 +128,8 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
     try:
         result = run_checkout(
             req.auth.uid, items, shipping, courier, req.data.get('destination_district_id'), voucher_code,
-            req.data.get('requestId'), req.data.get('expectedTotal'), timing=timing
+            req.data.get('requestId'), req.data.get('expectedTotal'), timing=timing,
+            points=req.data.get('points') or None,
         )
     except InsufficientStockError as exc:
         raise https_fn.HttpsError(
@@ -240,6 +242,13 @@ def on_order_paid_aggregate(event: firestore_fn.Event) -> None:
 def on_order_message_created(event: firestore_fn.Event) -> None:
     message = (event.data.to_dict() if event.data else None) or {}
     record_message(event.params['orderId'], event.params['messageId'], message)
+
+
+@firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
+def on_order_loyalty(event: firestore_fn.Event) -> None:
+    before = (event.data.before.to_dict() if event.data.before else None) or {}
+    after = (event.data.after.to_dict() if event.data.after else None) or {}
+    earn_for_order(db, event.params['orderId'], before, after)
 
 
 @firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
@@ -802,3 +811,6 @@ def purge_old_buyer_notices(event: scheduler_fn.ScheduledEvent) -> None:
     staff_deleted = purge_old_staff_notices()
     if staff_deleted:
         logging.info('Deleted %s staff notices past retention', staff_deleted)
+    expired = expire_inactive(db)
+    if expired:
+        logging.info('Cleared %s inactive loyalty balances', expired)

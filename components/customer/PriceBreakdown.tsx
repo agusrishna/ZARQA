@@ -4,12 +4,14 @@ export function PriceBreakdown({
   subtotal,
   shippingFee,
   discount = 0,
+  pointsDiscount = 0,
 }: {
   subtotal: number;
   shippingFee: number | null;
   discount?: number;
+  pointsDiscount?: number;
 }) {
-  const total = subtotal + (shippingFee ?? 0) - discount;
+  const total = subtotal + (shippingFee ?? 0) - discount - pointsDiscount;
 
   return (
     <div className="space-y-1.5 rounded-lg border border-neutral-200 p-3 text-sm">
@@ -25,6 +27,12 @@ export function PriceBreakdown({
         <div className="flex justify-between text-accent">
           <span>Diskon Voucher</span>
           <span>-{formatRupiah(discount)}</span>
+        </div>
+      )}
+      {pointsDiscount > 0 && (
+        <div className="flex justify-between text-accent">
+          <span>Potongan Poin</span>
+          <span>-{formatRupiah(pointsDiscount)}</span>
         </div>
       )}
       <div className="flex justify-between border-t border-neutral-200 pt-1.5 font-semibold text-neutral-900">

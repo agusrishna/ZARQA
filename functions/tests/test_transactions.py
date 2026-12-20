@@ -412,3 +412,34 @@ def test_flash_sale_outside_its_window_is_ignored(shop):
                               'endsAt': now + datetime.timedelta(hours=2), 'quota': 5, 'sold': 0}})
     assert buy('S')['total'] == 100000 + 15000
     assert ref.get().get('flashSale')['sold'] == 0
+
+
+def test_points_redeem_refund_and_earn(shop):
+    from services import loyalty
+    ref, buy, _ = shop
+    uid = 'u'
+    settings = loyalty.settings_ref(db)
+    account = loyalty.account_ref(db, uid)
+    settings.set({'enabled': True})
+    account.set({'balance': 60000})
+    try:
+        with pytest.raises(checkout.CheckoutError, match='Poin'):
+            buy(points=150000)
+        result = buy(points=50000)
+        assert result['total'] == 200000 + 15000 - 50000
+        assert {'id': 'Poin', 'name': 'Poin', 'quantity': 1, 'price': -50000} in checkout.snap_items(result)
+        oid = result['order_id']
+        assert account.get().to_dict()['balance'] == 10000
+        db.collection('orders').document(oid).update({'reservation_expires_at': 1})
+        ledger.expire_order(oid)
+        ledger.expire_order(oid)
+        assert account.get().to_dict()['balance'] == 60000
+        order = {'userId': uid, 'status': 'completed', 'financials': {'total': 165000, 'shipping_fee': 15000}}
+        assert loyalty.earn_for_order(db, 'EARN-TEST', {'status': 'delivered'}, order) == 150
+        assert loyalty.earn_for_order(db, 'EARN-TEST', {'status': 'delivered'}, order) == 0
+        assert account.get().to_dict()['balance'] == 60150
+    finally:
+        settings.delete()
+        for d in account.collection('ledger').stream():
+            d.reference.delete()
+        account.delete()

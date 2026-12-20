@@ -90,6 +90,14 @@ async function main() {
   check('owner CANNOT write the audit log', await assertFails(setDoc(doc(owner, 'zarqa_audit/a2'), { action: 'fake' })).then(() => true, () => false));
   check('owner CANNOT delete audit entries', await assertFails(deleteDoc(doc(owner, 'zarqa_audit/a1'))).then(() => true, () => false));
 
+  check('anyone CAN read loyalty rules', await assertSucceeds(getDoc(doc(anon, 'zarqa_settings/loyalty'))).then(() => true, () => false));
+  check('owner CAN set loyalty rules', await assertSucceeds(setDoc(doc(owner, 'zarqa_settings/loyalty'), { enabled: true, earnPer: 1000, pointValue: 1, maxRedeemPercent: 50, expiryMonths: 12, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('owner CANNOT set a zero point value', await assertFails(setDoc(doc(owner, 'zarqa_settings/loyalty'), { enabled: true, earnPer: 1000, pointValue: 0, maxRedeemPercent: 50, expiryMonths: 12, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT set loyalty rules', await assertFails(setDoc(doc(customer, 'zarqa_settings/loyalty'), { enabled: true, earnPer: 100, pointValue: 10000, maxRedeemPercent: 100, expiryMonths: 60, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CAN read own points', await assertSucceeds(getDoc(doc(customer, 'zarqa_loyalty/customer-uid'))).then(() => true, () => false));
+  check('customer CANNOT read other points', await assertFails(getDoc(doc(otherCustomer, 'zarqa_loyalty/customer-uid'))).then(() => true, () => false));
+  check('customer CANNOT give self points', await assertFails(setDoc(doc(customer, 'zarqa_loyalty/customer-uid'), { balance: 999999 })).then(() => true, () => false));
+
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 
   const template = 'zarqa_reply_templates/t1';

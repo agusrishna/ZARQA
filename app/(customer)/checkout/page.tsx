@@ -19,6 +19,8 @@ import { Button } from '@/components/ui/Button';
 import { availableStock } from '@/lib/types/product';
 import { formatRupiah } from '@/lib/format';
 import { effectivePrice } from '@/lib/product/flashSale';
+import { useLoyaltySettings, usePointBalance } from '@/lib/data/loyalty';
+import { redeemLimit } from '@/lib/loyalty/points';
 
 const MAX_CHECKOUT_LINES = 100;
 
@@ -77,6 +79,7 @@ function CheckoutPageInner() {
   const [addressError, setAddressError] = useState(false);
   const { vouchers } = useActiveVouchers();
   const [voucherCode, setVoucherCode] = useState<string | null>(null);
+  const [usePoints, setUsePoints] = useState(false);
   const [voucherSheetOpen, setVoucherSheetOpen] = useState(false);
 
   const lineItems = selection.map(item => {
@@ -130,6 +133,11 @@ function CheckoutPageInner() {
   const availableVoucher = vouchers.find(voucher => voucher.code === voucherCode);
   const selectedVoucher = availableVoucher && subtotal >= availableVoucher.minSpend ? availableVoucher : null;
   const discount = selectedVoucher ? calcVoucherDiscount(selectedVoucher, subtotal) : 0;
+  const loyalty = useLoyaltySettings();
+  const pointBalance = usePointBalance(user?.uid);
+  const usablePoints = loyalty && pointBalance ? redeemLimit(pointBalance, subtotal - discount, loyalty) : 0;
+  const redeemPoints = usePoints ? usablePoints : 0;
+  const pointsDiscount = loyalty ? redeemPoints * loyalty.pointValue : 0;
 
   async function handleCheckShipping() {
     if (!selectedAddress?.district_id || !user || !canOrder || submitting || quote.status === 'loading') return;
@@ -206,8 +214,9 @@ function CheckoutPageInner() {
           },
         },
         selectedCourier,
-        subtotal + selectedCourier.price - discount,
-        selectedVoucher?.code
+        subtotal + selectedCourier.price - discount - pointsDiscount,
+        selectedVoucher?.code,
+        redeemPoints || undefined
       );
       if (mode === 'cart') {
         // The order already exists. A cart write failure should still leave payment available.
@@ -356,10 +365,21 @@ function CheckoutPageInner() {
         )}
       </section>
 
+      {usablePoints > 0 && loyalty && (
+        <label className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 p-3 text-sm">
+          <span>
+            <span className="font-semibold text-neutral-900">Pakai {usablePoints.toLocaleString('id-ID')} poin</span>
+            <span className="block text-xs text-neutral-600">Hemat {formatRupiah(usablePoints * loyalty.pointValue)} · saldo {pointBalance?.toLocaleString('id-ID')} poin</span>
+          </span>
+          <input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} disabled={submitting} />
+        </label>
+      )}
+
       <PriceBreakdown
         subtotal={subtotal}
         shippingFee={selectedCourier?.price ?? null}
         discount={discount}
+        pointsDiscount={pointsDiscount}
       />
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

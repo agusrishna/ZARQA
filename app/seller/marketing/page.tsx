@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { LayoutTemplate, Package, TicketPercent } from 'lucide-react';
+import { Coins, LayoutTemplate, Package, TicketPercent } from 'lucide-react';
 import { useRole } from '@/lib/auth/useRole';
 
 export default function SellerMarketingPage() {
@@ -9,7 +9,8 @@ export default function SellerMarketingPage() {
   const tools = [
     { href: '/seller/vouchers', title: 'Voucher toko', detail: 'Atur potongan dan kuota yang berlaku saat checkout.', icon: TicketPercent },
     { href: '/seller/products', title: 'Pilihan produk', detail: 'Perbarui foto, harga, stok, dan rincian produk.', icon: Package },
-    ...(isOwner ? [{ href: '/seller/storefront', title: 'Beranda toko', detail: 'Tentukan pesan utama yang dilihat pembeli.', icon: LayoutTemplate }] : []),
+    ...(isOwner ? [{ href: '/seller/storefront', title: 'Beranda toko', detail: 'Tentukan pesan utama yang dilihat pembeli.', icon: LayoutTemplate },
+      { href: '/seller/settings/loyalty', title: 'Poin loyalitas', detail: 'Atur cara pembeli mendapat dan memakai poin.', icon: Coins }] : []),
   ];
   return <section className="mx-auto max-w-5xl space-y-5">
     <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">ZARQA Seller Center</p><h1 className="mt-1 font-serif text-3xl text-neutral-900">Pusat pemasaran</h1><p className="mt-2 text-sm text-neutral-700">Kelola materi dan penawaran ZARQA dari alat yang sudah aktif.</p></div>
