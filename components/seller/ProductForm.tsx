@@ -8,6 +8,7 @@ import type { Product, ProductVariant } from '@/lib/types/product';
 import { useRole } from '@/lib/auth/useRole';
 import { SIZE_GUIDE_MAX_LENGTH } from '@/lib/product/sizeGuide';
 import { reconcileVariants } from '@/lib/seller/reconcileVariants';
+import { validateProductForSale } from '@/lib/seller/validateProduct';
 
 function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -39,6 +40,14 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const validationError = validateProductForSale({
+      name, category, price, compareAtPrice, weight,
+      ...(isOwner ? { baseHpp } : {}), variants,
+    });
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -103,7 +112,7 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
   return (
     <form onSubmit={handleSubmit} className="max-w-xl space-y-3">
       <input required placeholder="Nama Produk" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={name} onChange={(e) => setName(e.target.value)} />
-      <input placeholder="Kategori" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={category} onChange={(e) => setCategory(e.target.value)} />
+      <input required placeholder="Kategori" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={category} onChange={(e) => setCategory(e.target.value)} />
       <textarea placeholder="Deskripsi" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={description} onChange={(e) => setDescription(e.target.value)} />
       <label className="block space-y-1 text-sm">
         <span className="font-semibold text-neutral-900">Panduan ukuran</span>
@@ -122,14 +131,16 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
       </label>
       <input placeholder="URL Gambar" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
       <div className="grid grid-cols-2 gap-2">
-        <input required type="number" placeholder="Harga Jual" className="rounded-md border border-neutral-300 p-2 text-sm" value={price} onChange={(e) => setPrice(Number(e.target.value))} />
-        <input type="number" placeholder="Berat (gram)" className="rounded-md border border-neutral-300 p-2 text-sm" value={weight} onChange={(e) => setWeight(Number(e.target.value))} />
+        <input required type="number" min="1" step="1" placeholder="Harga Jual" className="rounded-md border border-neutral-300 p-2 text-sm" value={price} onChange={(e) => setPrice(Number(e.target.value))} />
+        <input required type="number" min="1" step="1" placeholder="Berat (gram)" className="rounded-md border border-neutral-300 p-2 text-sm" value={weight} onChange={(e) => setWeight(Number(e.target.value))} />
       </div>
-      <input type="number" placeholder="Harga Coret (opsional)" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={compareAtPrice || ''} onChange={(e) => setCompareAtPrice(Number(e.target.value))} />
+      <input type="number" min="0" step="1" placeholder="Harga Coret (opsional)" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={compareAtPrice || ''} onChange={(e) => setCompareAtPrice(Number(e.target.value))} />
 
       {isOwner && (
         <input
           type="number"
+          min="0"
+          step="1"
           placeholder="HPP (Harga Pokok Penjualan) — hanya Owner"
           className="w-full rounded-md border border-amber-300 bg-amber-50 p-2 text-sm"
           value={baseHpp}
@@ -146,9 +157,9 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
         <p className="text-sm font-semibold text-neutral-900">Varian</p>
         {variants.map((v, i) => (
           <div key={i} className="grid grid-cols-4 gap-2">
-            <input placeholder="SKU" readOnly={Boolean(initial && i < initial.variants.length)} className="rounded-md border border-neutral-300 p-2 text-xs read-only:bg-neutral-100" value={v.sku} onChange={(e) => updateVariant(i, { sku: e.target.value })} />
-            <input placeholder="Ukuran" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.size} onChange={(e) => updateVariant(i, { size: e.target.value })} />
-            <input placeholder="Warna" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.color} onChange={(e) => updateVariant(i, { color: e.target.value })} />
+            <input required placeholder="SKU" readOnly={Boolean(initial && i < initial.variants.length)} className="rounded-md border border-neutral-300 p-2 text-xs read-only:bg-neutral-100" value={v.sku} onChange={(e) => updateVariant(i, { sku: e.target.value })} />
+            <input required placeholder="Ukuran" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.size} onChange={(e) => updateVariant(i, { size: e.target.value })} />
+            <input required placeholder="Warna" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.color} onChange={(e) => updateVariant(i, { color: e.target.value })} />
             <input type="number" min="0" step="1" placeholder="Stok" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.stock} onChange={(e) => updateVariant(i, { stock: Number(e.target.value) })} />
           </div>
         ))}
@@ -161,7 +172,7 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
         </button>
       </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
       <button type="submit" disabled={saving} className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
         {saving ? 'Menyimpan...' : 'Simpan Produk'}

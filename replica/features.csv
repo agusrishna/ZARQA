@@ -25,7 +25,7 @@ Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and la
 Bulk shipment and label print,seller logistics,must,yes,partial,Bulk pickup and label selection have separate eligibility counts and partial response feedback; live provider recovery remains open
 Shipment exception handling,seller logistics,must,yes,partial,Open PR 15 proposes returned shipment actions
 Return and refund review,seller aftersales,must,yes,partial,Return review exists; money movement manual
-Product CRUD with SKU matrix,seller catalog,must,yes,partial,Product pages exist; media and validation gaps
+Product CRUD with SKU matrix,seller catalog,must,yes,partial,Product pages and core publish validation exist; media workflow gaps
 Product media management,seller catalog,must,yes,partial,Storage integration needs production verification
 Bulk product import export,seller catalog,should,yes,no,No preview and per row result flow
 Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; stock tools limited
