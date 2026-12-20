@@ -360,6 +360,15 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
 
+    // Customer contact and spending data is limited to staff who handle buyers.
+    match /zarqa_customers/{uid} {
+      allow read: if isOwner() || hasRole('customer_support') || hasRole('operations');
+      allow write: if false;
+      match /applied/{markerId} {
+        allow read, write: if false;
+      }
+    }
+
     // Staff inbox summary per order conversation, written by Cloud Functions.
     match /order_chats/{orderId} {
       allow read: if isOwner() || hasRole('customer_support') || hasRole('operations');

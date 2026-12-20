@@ -39,6 +39,8 @@ async function main() {
     await db.doc('products/p1').set({ name: 'Test Product', price: 100000, isActive: true });
     await db.doc('products/p1/costs/current').set({ base_hpp: 40000 });
     await db.doc('orders/o1').set({ userId: 'customer-uid', financials: { total: 100000 } });
+    await db.doc('zarqa_customers/customer-uid').set({ uid: 'customer-uid', name: 'Budi', phone: '0812', totalSpent: 100000 });
+    await db.doc('zarqa_customers/customer-uid/applied/o1-paid').set({ createdAt: new Date() });
     await db.doc('orders/o1/internal/financials').set({ net_profit: 60000 });
     await db.doc('orders/o1/messages/m1').set({ sender: 'buyer', authorId: 'customer-uid', text: 'Halo', createdAt: new Date() });
     await db.doc('order_chats/o1').set({ orderId: 'o1', lastSender: 'buyer' });
@@ -56,6 +58,15 @@ async function main() {
   const supportOnly = testEnv.authenticatedContext('support-only', { zarqa_roles: ['customer_support'] }).firestore();
   const warehouseStaff = testEnv.authenticatedContext('warehouse-staff', { zarqa_roles: ['warehouse_staff'] }).firestore();
   const marketingOnly = testEnv.authenticatedContext('marketing-only', { zarqa_roles: ['marketing'] }).firestore();
+
+  const profile = 'zarqa_customers/customer-uid';
+  check('owner CAN read customer profile', await assertSucceeds(getDoc(doc(owner, profile))).then(() => true, () => false));
+  check('support CAN read customer profile', await assertSucceeds(getDoc(doc(supportOnly, profile))).then(() => true, () => false));
+  check('marketing CANNOT read customer profile', await assertFails(getDoc(doc(marketingOnly, profile))).then(() => true, () => false));
+  check('warehouse CANNOT read customer profile', await assertFails(getDoc(doc(warehouse, profile))).then(() => true, () => false));
+  check('buyer CANNOT read customer profile', await assertFails(getDoc(doc(customer, profile))).then(() => true, () => false));
+  check('staff CANNOT read applied markers', await assertFails(getDoc(doc(owner, `${profile}/applied/o1-paid`))).then(() => true, () => false));
+  check('staff CANNOT write customer profile', await assertFails(setDoc(doc(owner, profile), { name: 'x' })).then(() => true, () => false));
 
   check('anon can read public product', await assertSucceeds(getDoc(doc(anon, 'products/p1'))).then(() => true, () => false));
   check('anon CANNOT read product costs', await assertFails(getDoc(doc(anon, 'products/p1/costs/current'))).then(() => true, () => false));
@@ -234,6 +245,16 @@ async function main() {
   check('other customer CANNOT mark a notification read', await assertFails(updateDoc(doc(otherCustomer, notice), { read: true })).then(() => true, () => false));
   check('customer CAN mark own notification read', await assertSucceeds(updateDoc(doc(customer, notice), { read: true })).then(() => true, () => false));
   check('customer CANNOT delete a notification', await assertFails(deleteDoc(doc(customer, notice))).then(() => true, () => false));
+
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), 'zarqa_customers/customer-uid'), { uid: 'customer-uid', paidOrders: 1, totalSpent: 100000 });
+    await setDoc(doc(admin.firestore(), 'zarqa_customers/customer-uid/applied/o1-paid'), { createdAt: new Date() });
+  });
+  check('warehouse_manager CAN read a customer summary', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_customers/customer-uid'))).then(() => true, () => false));
+  check('customer CANNOT read own staff summary', await assertFails(getDoc(doc(customer, 'zarqa_customers/customer-uid'))).then(() => true, () => false));
+  check('other app owner CANNOT read customer summaries', await assertFails(getDoc(doc(otherAppOwner, 'zarqa_customers/customer-uid'))).then(() => true, () => false));
+  check('staff CANNOT write a customer summary', await assertFails(setDoc(doc(owner, 'zarqa_customers/customer-uid'), { paidOrders: 99 })).then(() => true, () => false));
+  check('staff CANNOT read summary markers', await assertFails(getDoc(doc(owner, 'zarqa_customers/customer-uid/applied/o1-paid'))).then(() => true, () => false));
 
   const message = (sender: string, authorId: string, text = 'Ukuran M masih ada?') => ({ sender, authorId, text, createdAt: serverTimestamp() });
   check('buyer CAN read own order messages', await assertSucceeds(getDoc(doc(customer, 'orders/o1/messages/m1'))).then(() => true, () => false));

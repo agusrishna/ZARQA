@@ -8,6 +8,7 @@ export default function SellerMenuPage() {
   const links = [
     ...(hasRole('catalog_manager', 'warehouse_manager') ? [['Produk dan stok', '/seller/products']] : []),
     ...(hasRole('returns_manager', 'operations', 'warehouse_manager', 'warehouse_staff') ? [['Retur dan pembatalan', '/seller/returns']] : []),
+    ...(hasRole('customer_support', 'operations') ? [['Pelanggan', '/seller/customers']] : []),
     ...(hasRole('marketing') ? [['Voucher toko', '/seller/vouchers']] : []),
     ...(isOwner ? [['Paket hemat', '/seller/bundles']] : []),
     ...(hasRole('operations', 'marketing', 'finance') ? [['Performa penjualan', '/seller/performance']] : []),
