@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "zarqa_bundles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "isActive", "order": "ASCENDING" },
+        { "fieldPath": "productIds", "arrayConfig": "CONTAINS" }
+      ]
+    },
+    {
       "collectionGroup": "order_chats",
       "queryScope": "COLLECTION",
       "fields": [

@@ -18,7 +18,9 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { availableStock } from '@/lib/types/product';
 import { formatRupiah } from '@/lib/format';
-import { effectivePrice } from '@/lib/product/flashSale';
+import { liveFlash } from '@/lib/product/flashSale';
+import { useActiveBundles } from '@/lib/data/bundles';
+import { bundleSavings, quantitiesOf } from '@/lib/product/bundles';
 
 const MAX_CHECKOUT_LINES = 100;
 
@@ -79,11 +81,17 @@ function CheckoutPageInner() {
   const [voucherCode, setVoucherCode] = useState<string | null>(null);
   const [voucherSheetOpen, setVoucherSheetOpen] = useState(false);
 
+  const flashClaims = new Map<string, number>();
   const lineItems = selection.map(item => {
     const product = catalog.products.get(item.productId);
     const variant = product?.variants?.find(option => option.sku === item.sku);
     const stock = variant ? availableStock(variant) : 0;
-    const price = product ? effectivePrice(product, nowMs) : 0;
+    const flash = product ? liveFlash(product, nowMs) : null;
+    const claimed = flashClaims.get(item.productId) ?? 0;
+    const flashApplied = !!flash && Number.isSafeInteger(item.quantity) && item.quantity > 0
+      && claimed + item.quantity <= flash.remaining;
+    if (flashApplied) flashClaims.set(item.productId, claimed + item.quantity);
+    const price = product ? (flashApplied ? flash!.price : product.price) : 0;
     const weight = variant?.weight_grams ?? product?.weight_grams ?? 0;
     let issue = '';
     if (!product?.isActive || !variant) issue = 'Produk atau varian tidak tersedia.';
@@ -99,6 +107,7 @@ function CheckoutPageInner() {
       size: variant?.size ?? item.size ?? '',
       color: variant?.color ?? item.color ?? '',
       price,
+      flashApplied,
       weight,
       issue,
       priceChanged: item.price !== undefined && item.price !== price,
@@ -106,6 +115,9 @@ function CheckoutPageInner() {
   });
   const canOrder = !tooManyItems && lineItems.length > 0 && lineItems.every(item => !item.issue);
   const subtotal = lineItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const { bundles } = useActiveBundles();
+  const bundleSaving = Math.min(bundleSavings(bundles, quantitiesOf(lineItems)).total, subtotal);
+  const voucherBase = subtotal - bundleSaving;
   const selectedAddress = useMemo(() => {
     if (selectedAddressId) return addresses.find((a) => a.id === selectedAddressId) ?? defaultAddress;
     return defaultAddress;
@@ -128,8 +140,9 @@ function CheckoutPageInner() {
 
   const selectedCourier = quote.status === 'ready' ? quote.selected : null;
   const availableVoucher = vouchers.find(voucher => voucher.code === voucherCode);
-  const selectedVoucher = availableVoucher && subtotal >= availableVoucher.minSpend ? availableVoucher : null;
-  const discount = selectedVoucher ? calcVoucherDiscount(selectedVoucher, subtotal) : 0;
+  const selectedVoucher = availableVoucher && voucherBase >= availableVoucher.minSpend ? availableVoucher : null;
+  // Same order as the server: bundle savings first, then the voucher up to what is left.
+  const discount = selectedVoucher ? calcVoucherDiscount(selectedVoucher, voucherBase) : 0;
 
   async function handleCheckShipping() {
     if (!selectedAddress?.district_id || !user || !canOrder || submitting || quote.status === 'loading') return;
@@ -206,7 +219,7 @@ function CheckoutPageInner() {
           },
         },
         selectedCourier,
-        subtotal + selectedCourier.price - discount,
+        subtotal + selectedCourier.price - discount - bundleSaving,
         selectedVoucher?.code
       );
       if (mode === 'cart') {
@@ -344,7 +357,7 @@ function CheckoutPageInner() {
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-neutral-900">Voucher</h2>
         <VoucherPicker
-          subtotal={subtotal}
+          subtotal={voucherBase}
           selected={selectedVoucher}
           vouchers={vouchers}
           onSelect={voucher => setVoucherCode(voucher?.code ?? null)}
@@ -360,6 +373,7 @@ function CheckoutPageInner() {
         subtotal={subtotal}
         shippingFee={selectedCourier?.price ?? null}
         discount={discount}
+        bundleDiscount={bundleSaving}
       />
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

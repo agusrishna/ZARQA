@@ -115,6 +115,15 @@ async function main() {
   check('warehouse_manager CAN read stock alerts', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
   check('customer CANNOT read stock alerts', await assertFails(getDoc(doc(customer, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
   check('staff CANNOT write stock alerts', await assertFails(setDoc(doc(owner, 'zarqa_stock_alerts/p1'), { lowest: 0 })).then(() => true, () => false));
+  const bundle = { title: 'Gamis + kerudung', productIds: ['p1', 'p2'], discountPerSet: 20000, isActive: true, updatedAt: serverTimestamp() };
+  check('owner CAN create a bundle', await assertSucceeds(setDoc(doc(owner, 'zarqa_bundles/b1'), bundle)).then(() => true, () => false));
+  check('public CAN read bundles', await assertSucceeds(getDoc(doc(anon, 'zarqa_bundles/b1'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT change bundles', await assertFails(setDoc(doc(warehouse, 'zarqa_bundles/b1'), bundle)).then(() => true, () => false));
+  check('owner CANNOT bundle one product', await assertFails(setDoc(doc(owner, 'zarqa_bundles/b2'), { ...bundle, productIds: ['p1'] })).then(() => true, () => false));
+  check('owner CANNOT repeat a product in a bundle', await assertFails(setDoc(doc(owner, 'zarqa_bundles/b2'), { ...bundle, productIds: ['p1', 'p1'] })).then(() => true, () => false));
+  check('owner CANNOT set a zero saving', await assertFails(setDoc(doc(owner, 'zarqa_bundles/b2'), { ...bundle, discountPerSet: 0 })).then(() => true, () => false));
+  check('customer CANNOT delete a bundle', await assertFails(deleteDoc(doc(customer, 'zarqa_bundles/b1'))).then(() => true, () => false));
+  check('owner CAN delete a bundle', await assertSucceeds(deleteDoc(doc(owner, 'zarqa_bundles/b1'))).then(() => true, () => false));
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 
