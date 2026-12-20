@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'functions'))
-from shared.role_claim import ROLE_CLAIM, STAGING_ROLE_CLAIM, with_zarqa_role
+from shared.role_claim import ROLE_CLAIM, STAGING_ROLE_CLAIM, matches_zarqa_profile, with_zarqa_role
 
 
 VALID_ROLES = {'customer', 'warehouse_manager', 'owner'}
@@ -18,12 +18,10 @@ PROJECT_ID = 'zarqa-erp-system'
 
 def validated_claims(user, profile: dict | None, expected_email: str, expected_role: str,
                      database_id: str = '(default)') -> dict:
-    if user.disabled or not user.email or user.email.casefold() != expected_email.casefold():
+    if not user.email or user.email.casefold() != expected_email.casefold():
         raise ValueError('Auth user is disabled or email does not match.')
-    if not profile or profile.get('uid') != user.uid:
-        raise ValueError('ZARQA profile is missing or UID does not match.')
-    if str(profile.get('email', '')).casefold() != expected_email.casefold():
-        raise ValueError('ZARQA profile email does not match.')
+    if not matches_zarqa_profile(user, profile):
+        raise ValueError('Auth user and ZARQA profile do not match.')
     if expected_role not in VALID_ROLES or profile.get('role') != expected_role:
         raise ValueError('ZARQA profile role does not match the expected role.')
     if database_id not in {'(default)', 'zarqa-staging'}:
