@@ -36,7 +36,7 @@ Shopee advertising network,seller promotion,could,yes,skip,Shopee owned ad inven
 Customer detail and segments,seller customers,should,yes,no,No seller CRM view
 Buyer chat inbox,seller customers,should,yes,no,No inbox
 Opt in broadcast,seller customers,could,yes,no,Requires consent and delivery controls
-Revenue fees and refunds ledger,seller finance,must,yes,partial,GMV exists; full settlement and cost ledger pending
+Revenue fees and refunds ledger,seller finance,must,yes,partial,Owner period summary of paid orders with shipping discount and paid-then-cancelled totals traced to orders; Midtrans fees courier cost return refunds and settlement pending
 Payment reconciliation queue,seller finance,must,yes,yes,Owner only read queue merged; resolution remains manual and belongs to ledger workflow
 Sales traffic and conversion analytics,seller analytics,should,yes,partial,Daily sales metric exists; traffic funnel absent
 Staff roles and audit,seller settings,must,yes,partial,Roles exist; detailed audit and last owner guard pending

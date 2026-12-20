@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "orders",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "payment.paid_at", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "return_requests",
       "queryScope": "COLLECTION",
       "fields": [
