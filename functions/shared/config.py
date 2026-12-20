@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), '..', '.env.local'))
 
 IS_STAGING = os.environ.get('ZARQA_APP_ENVIRONMENT') == 'staging'
+IS_EMULATOR = os.environ.get('FUNCTIONS_EMULATOR', '').lower() == 'true'
 
 # Staging shares the Firebase project, so its provider credentials live in
 # Secret Manager under their own names. They are bound to the staging codebase
@@ -19,11 +20,15 @@ STAGING_PROVIDER_SECRETS = (
 
 
 def _provider_value(name: str) -> str | None:
+    # Local emulators must never create paid shipping quotes or real payments,
+    # even when a developer has provider keys in functions/.env.local.
+    if IS_EMULATOR:
+        return None
     return os.environ.get(f'ZARQA_STAGING_{name}' if IS_STAGING else name) or None
 
 
 MIDTRANS_SERVER_KEY = _provider_value('MIDTRANS_SERVER_KEY')
-MIDTRANS_IS_PRODUCTION = os.environ.get('MIDTRANS_IS_PRODUCTION', 'false').lower() == 'true'
+MIDTRANS_IS_PRODUCTION = not IS_EMULATOR and os.environ.get('MIDTRANS_IS_PRODUCTION', 'false').lower() == 'true'
 
 BITESHIP_API_KEY = _provider_value('BITESHIP_API_KEY')
 BITESHIP_WEBHOOK_SECRET = _provider_value('BITESHIP_WEBHOOK_SECRET')
