@@ -223,7 +223,7 @@ service cloud.firestore {
 
       // base_hpp — owner-only, never exposed to warehouse_manager or customers.
       match /costs/{costId} {
-        allow read: if isOwner() || hasRole('finance');
+        allow read: if isOwner() || hasRole('finance') || hasRole('marketing');
         allow write: if isOwner();
       }
 

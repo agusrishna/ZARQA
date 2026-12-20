@@ -53,14 +53,16 @@ async function main() {
   const owner = testEnv.authenticatedContext('owner-uid', { zarqa_role: 'owner' }).firestore();
   const otherAppOwner = testEnv.authenticatedContext('other-app-owner', { role: 'owner' }).firestore();
   const supportMarketing = testEnv.authenticatedContext('support-marketing', { zarqa_roles: ['customer_support', 'marketing'] }).firestore();
+  const supportOnly = testEnv.authenticatedContext('support-only', { zarqa_roles: ['customer_support'] }).firestore();
   const warehouseStaff = testEnv.authenticatedContext('warehouse-staff', { zarqa_roles: ['warehouse_staff'] }).firestore();
   const marketingOnly = testEnv.authenticatedContext('marketing-only', { zarqa_roles: ['marketing'] }).firestore();
 
   check('anon can read public product', await assertSucceeds(getDoc(doc(anon, 'products/p1'))).then(() => true, () => false));
   check('anon CANNOT read product costs', await assertFails(getDoc(doc(anon, 'products/p1/costs/current'))).then(() => true, () => false));
   check('warehouse_manager CANNOT read product costs', await assertFails(getDoc(doc(warehouse, 'products/p1/costs/current'))).then(() => true, () => false));
-  check('multi-role staff CANNOT read product costs', await assertFails(getDoc(doc(supportMarketing, 'products/p1/costs/current'))).then(() => true, () => false));
+  check('support CANNOT read product costs', await assertFails(getDoc(doc(supportOnly, 'products/p1/costs/current'))).then(() => true, () => false));
   check('owner CAN read product costs', await assertSucceeds(getDoc(doc(owner, 'products/p1/costs/current'))).then(() => true, () => false));
+  check('marketing CAN read product costs for voucher margins', await assertSucceeds(getDoc(doc(marketingOnly, 'products/p1/costs/current'))).then(() => true, () => false));
   check('other app role CANNOT read product costs', await assertFails(getDoc(doc(otherAppOwner, 'products/p1/costs/current'))).then(() => true, () => false));
   check('warehouse_manager CAN set a size guide', await assertSucceeds(updateDoc(doc(warehouse, 'products/p1'), { sizeGuide: 'S: lebar dada 48 cm' })).then(() => true, () => false));
   check('staff CANNOT store a size guide over 2000 characters', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: 'x'.repeat(2001) })).then(() => true, () => false));
