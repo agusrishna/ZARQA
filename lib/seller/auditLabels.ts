@@ -23,6 +23,7 @@ const ACTION_LABEL: Record<string, string> = {
   refund_withdraw: 'Menarik draf refund',
   refund_close: 'Menutup retur tanpa refund',
   shipment_followup: 'Menindaklanjuti pengiriman',
+  parcel_stock: 'Mencatat stok paket kembali',
   payment_review: 'Meninjau pembayaran',
 };
 

@@ -78,6 +78,14 @@ async function main() {
   check('warehouse_manager CAN set a size guide', await assertSucceeds(updateDoc(doc(warehouse, 'products/p1'), { sizeGuide: 'S: lebar dada 48 cm' })).then(() => true, () => false));
   check('staff CANNOT store a size guide over 2000 characters', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: 'x'.repeat(2001) })).then(() => true, () => false));
   check('staff CANNOT store a non-text size guide', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: { S: 48 } })).then(() => true, () => false));
+  check('customer CAN opt in to promotions', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/preferences/promotions'), { zarqaPromotions: true, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT opt in someone else', await assertFails(setDoc(doc(customer, 'users/other-uid/preferences/promotions'), { zarqaPromotions: true, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  const broadcast = { title: 'Koleksi baru', body: 'Lihat sekarang', link: '/kategori', status: 'queued', createdBy: 'owner-uid', createdAt: serverTimestamp() };
+  check('owner CAN queue a broadcast', await assertSucceeds(setDoc(doc(owner, 'zarqa_broadcasts/b1'), broadcast)).then(() => true, () => false));
+  check('owner CANNOT mark a broadcast sent', await assertFails(setDoc(doc(owner, 'zarqa_broadcasts/b2'), { ...broadcast, status: 'sent' })).then(() => true, () => false));
+  check('owner CANNOT link a broadcast off-site', await assertFails(setDoc(doc(owner, 'zarqa_broadcasts/b2'), { ...broadcast, link: '//evil' })).then(() => true, () => false));
+  check('warehouse_manager CANNOT queue a broadcast', await assertFails(setDoc(doc(warehouse, 'zarqa_broadcasts/b3'), { ...broadcast, createdBy: 'wh-uid' })).then(() => true, () => false));
+  check('customer CANNOT read broadcasts', await assertFails(getDoc(doc(customer, 'zarqa_broadcasts/b1'))).then(() => true, () => false));
   const article = { title: 'Cara merawat gamis', excerpt: '', body: 'Isi', coverImage: '', productIds: [], status: 'published', publishAt: Timestamp.fromMillis(Date.now() - 60_000), updatedAt: serverTimestamp() };
   check('owner CAN publish an article', await assertSucceeds(setDoc(doc(owner, 'zarqa_articles/cara-merawat'), article)).then(() => true, () => false));
   check('public CAN read a published article', await assertSucceeds(getDoc(doc(anon, 'zarqa_articles/cara-merawat'))).then(() => true, () => false));
@@ -151,7 +159,25 @@ async function main() {
   check('anon CANNOT read stock history', await assertFails(getDoc(doc(anon, 'products/p1/stock_history/e1-S'))).then(() => true, () => false));
   check('staff CANNOT write stock history', await assertFails(setDoc(doc(owner, 'products/p1/stock_history/fake'), { sku: 'S' })).then(() => true, () => false));
   check('warehouse_manager CAN read stock alerts', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
+  // Removing a role leaves a cutoff; tokens issued before it lose staff access at once.
+  const setMarker = (data: object | null) => testEnv.withSecurityRulesDisabled(async (admin) => {
+    const marker = doc(admin.firestore(), 'zarqa_access_revocations/wh-uid');
+    await (data ? setDoc(marker, data) : deleteDoc(marker));
+  });
+  // Mock tokens default to iat 0, so these contexts set it explicitly.
+  const cutoff = Math.floor(Date.now() / 1000);
+  const staleWarehouse = testEnv.authenticatedContext('wh-uid', { zarqa_role: 'warehouse_manager', iat: cutoff - 60 }).firestore();
+  const freshWarehouse = testEnv.authenticatedContext('wh-uid', { zarqa_role: 'warehouse_manager', iat: cutoff + 60 }).firestore();
+  await setMarker({ uid: 'wh-uid', validAfter: cutoff });
+  check('warehouse_manager with a revoked token CANNOT read stock alerts', await assertFails(getDoc(doc(staleWarehouse, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
+  check('a revocation for one staff member does not block another', await assertSucceeds(getDoc(doc(owner, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
+  check('warehouse_manager with a token newer than the cutoff CAN read stock alerts', await assertSucceeds(getDoc(doc(freshWarehouse, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
+  check('staff CANNOT read session cutoffs', await assertFails(getDoc(doc(owner, 'zarqa_access_revocations/wh-uid'))).then(() => true, () => false));
+  await setMarker(null);
   check('customer CANNOT read stock alerts', await assertFails(getDoc(doc(customer, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
+  check('warehouse_manager CAN set the low-stock threshold', await assertSucceeds(setDoc(doc(warehouse, 'zarqa_settings/stock'), { lowStock: 5, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('owner CANNOT set a low-stock threshold above 50', await assertFails(setDoc(doc(owner, 'zarqa_settings/stock'), { lowStock: 51, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT read the low-stock threshold', await assertFails(getDoc(doc(customer, 'zarqa_settings/stock'))).then(() => true, () => false));
   check('staff CANNOT write stock alerts', await assertFails(setDoc(doc(owner, 'zarqa_stock_alerts/p1'), { lowest: 0 })).then(() => true, () => false));
   const bundle = { title: 'Gamis + kerudung', productIds: ['p1', 'p2'], discountPerSet: 20000, isActive: true, updatedAt: serverTimestamp() };
   check('owner CAN create a bundle', await assertSucceeds(setDoc(doc(owner, 'zarqa_bundles/b1'), bundle)).then(() => true, () => false));
@@ -163,6 +189,23 @@ async function main() {
   check('customer CANNOT delete a bundle', await assertFails(deleteDoc(doc(customer, 'zarqa_bundles/b1'))).then(() => true, () => false));
   check('owner CAN delete a bundle', await assertSucceeds(deleteDoc(doc(owner, 'zarqa_bundles/b1'))).then(() => true, () => false));
 
+  check('customer CAN ask for a restock notice', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/stock_alerts/p1__SKU-RED-M'), { productId: 'p1', sku: 'SKU-RED-M', createdAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT mismatch a restock id', await assertFails(setDoc(doc(customer, 'users/customer-uid/stock_alerts/other'), { productId: 'p1', sku: 'SKU-RED-M', createdAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT ask for restock on a missing product', await assertFails(setDoc(doc(customer, 'users/customer-uid/stock_alerts/nope__X'), { productId: 'nope', sku: 'X', createdAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT read another buyer restock list', await assertFails(getDoc(doc(otherCustomer, 'users/customer-uid/stock_alerts/p1__SKU-RED-M'))).then(() => true, () => false));
+  check('customer CAN mute product notices', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/preferences/notifications'), { muted: ['product'], updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('anyone CAN read loyalty rules', await assertSucceeds(getDoc(doc(anon, 'zarqa_settings/loyalty'))).then(() => true, () => false));
+  check('owner CAN set loyalty rules', await assertSucceeds(setDoc(doc(owner, 'zarqa_settings/loyalty'), { enabled: true, earnPer: 1000, pointValue: 1, maxRedeemPercent: 50, expiryMonths: 12, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('owner CANNOT set a zero point value', await assertFails(setDoc(doc(owner, 'zarqa_settings/loyalty'), { enabled: true, earnPer: 1000, pointValue: 0, maxRedeemPercent: 50, expiryMonths: 12, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT set loyalty rules', await assertFails(setDoc(doc(customer, 'zarqa_settings/loyalty'), { enabled: true, earnPer: 100, pointValue: 10000, maxRedeemPercent: 100, expiryMonths: 60, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CAN read own points', await assertSucceeds(getDoc(doc(customer, 'zarqa_loyalty/customer-uid'))).then(() => true, () => false));
+  check('customer CANNOT read other points', await assertFails(getDoc(doc(otherCustomer, 'zarqa_loyalty/customer-uid'))).then(() => true, () => false));
+  check('customer CANNOT give self points', await assertFails(setDoc(doc(customer, 'zarqa_loyalty/customer-uid'), { balance: 999999 })).then(() => true, () => false));
+  check('owner CAN set a purchase limit', await assertSucceeds(updateDoc(doc(owner, 'products/p1'), { maxPerOrder: 2 })).then(() => true, () => false));
+  check('owner CANNOT set a zero purchase limit', await assertFails(updateDoc(doc(owner, 'products/p1'), { maxPerOrder: 0 })).then(() => true, () => false));
+  check('owner CAN set a per-buyer limit', await assertSucceeds(updateDoc(doc(owner, 'products/p1'), { maxPerBuyer: 2 })).then(() => true, () => false));
+  check('owner CANNOT set a per-buyer limit above 99', await assertFails(updateDoc(doc(owner, 'products/p1'), { maxPerBuyer: 100 })).then(() => true, () => false));
+  check('owner CANNOT set a text purchase limit', await assertFails(updateDoc(doc(owner, 'products/p1'), { maxPerOrder: '2' })).then(() => true, () => false));
   check('customer CAN mute cart reminders', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/preferences/notifications'), { muted: ['cart'], updatedAt: serverTimestamp() })).then(() => true, () => false));
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));

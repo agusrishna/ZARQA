@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { signOut } from 'firebase/auth';
-import { Package, MapPin, Heart, Ticket, LogOut, ChevronRight } from 'lucide-react';
+import { Package, MapPin, Heart, Ticket, Coins, LogOut, ChevronRight } from 'lucide-react';
 import { auth } from '@/lib/firebase/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 
@@ -11,6 +11,7 @@ const menu = [
   { href: '/profile/addresses', label: 'Alamat Saya', icon: MapPin },
   { href: '/wishlist', label: 'Wishlist', icon: Heart },
   { href: '/profile/vouchers', label: 'Voucher Saya', icon: Ticket },
+  { href: '/profile/points', label: 'Poin Saya', icon: Coins },
 ];
 
 export default function ProfilePage() {
