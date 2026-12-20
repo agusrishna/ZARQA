@@ -8,7 +8,7 @@ Dokumen ini mendampingi [grandplan](GRANDPLAN.md). Status di sini membedakan imp
 | 1 Integritas transaksi | Reservasi banyak SKU, webhook idempoten, rekonsiliasi, dan tes emulator tersedia | Validasi provider asli, termasuk cek status sebelum pelepasan stok dan expiry Snap. Keputusan atas pesanan yang ditahan masih manual |
 | 2 Fondasi Rust | Prototipe Axum dan Leptos, SSR katalog, sesi emulator, serta tes Rust tersedia | Mode live Rust belum memilih Firestore bernama dan tidak boleh diarahkan ke project bersama |
 | 3 Pembelian | Keranjang, Beli Sekarang, alamat, ongkir, voucher dengan kuota yang mengikuti siklus pembayaran, dan riwayat tersedia untuk uji lokal | Skenario sandbox pembayaran dan pengiriman, serta pemulihan sesi di perangkat nyata |
-| 4 Operasional | Pickup, status kurir, label, retur, keputusan stok retur, edit stok seller yang menjaga reservasi lewat transaksi, validasi inti produk, daftar voucher seller bertahap, daftar pengguna seller 25 baris per halaman, serta pencegahan demosi owner dari halaman staf tersedia dalam implementasi lokal | Validasi provider asli, refund aktual, impor, rekonsiliasi laporan, prosedur transfer owner dan kebijakan operasi |
+| 4 Operasional | Pickup, status kurir, label, retur, keputusan stok retur, edit stok seller yang menjaga reservasi lewat transaksi, validasi inti produk, daftar voucher seller bertahap, daftar pengguna seller 25 baris per halaman, pencegahan demosi owner dari halaman staf, serta alat transfer owner dry run tersedia dalam implementasi lokal | Validasi provider asli, refund aktual, impor, rekonsiliasi laporan, verifikasi transfer owner nyata dan kebijakan operasi |
 | 5 Peralihan | Workflow verifikasi lulus, 10 indeks Firestore siap, Rules Firestore dan Storage staging terbit, serta konfigurasi isolasi Functions (`zarqa-staging`) dan build Next.js staging sudah disiapkan secara lokal | Workflow CI Functions staging siap tetapi belum dijalankan: menunggu service account runtime `zarqa-staging-functions`, tiga secret `ZARQA_STAGING_*`, dan izin IAM deploy. Pengikatan secret provider dan jalur data gudang sudah disiapkan; nilai data gudang belum diisi. Auth, web App Hosting, observabilitas dan rollback belum siap |
 | 6 Optimasi | Ada pengukuran lokal katalog dan checkout untuk pembanding | Baseline trafik nyata, p75 Core Web Vitals, biaya per order, hipotesis dan eksperimen |
 
@@ -38,6 +38,15 @@ $env:PYTHONPATH='functions'
 
 Tinjau hasil dry run dan identitas akun. Jalankan perintah yang sama dengan `--apply` hanya setelah target benar. Alat menolak profil tanpa UID/email/role yang cocok, akun Auth nonaktif, serta klaim ZARQA yang sudah bertentangan. Klaim aplikasi lain tetap dipertahankan; Firebase membatasi ukuran seluruh custom claims, sehingga penulisan dapat ditolak bila batas tercapai.
 Untuk akun staf staging, pilih `--database-id zarqa-staging` dan profil yang ada di database itu; alat akan menulis `zarqa_staging_role` tanpa memberi akses staf produksi. Operasi penulisan custom claims Firebase tidak atomik terhadap penulis aplikasi lain, jadi koordinasikan waktu migrasi dan periksa ulang klaim setelahnya.
+
+Halaman staf menolak demosi owner. Untuk mengganti owner, promosikan akun pengganti lebih dulu dan verifikasi klaim serta profilnya. `scripts/transfer_zarqa_owner.py` lalu memeriksa dua UID/email owner secara eksplisit dan berjalan sebagai dry run kecuali diberi `--apply`. Contoh setelah semua identitas diverifikasi:
+
+```powershell
+$env:PYTHONPATH='functions'
+.\functions\venv\Scripts\python.exe scripts/transfer_zarqa_owner.py --project-id zarqa-erp-system --database-id '(default)' --old-uid '<UID_OWNER_LAMA>' --old-email '<EMAIL_OWNER_LAMA>' --replacement-uid '<UID_OWNER_BARU>' --replacement-email '<EMAIL_OWNER_BARU>'
+```
+
+Tinjau hasil dry run, lalu ulangi dengan `--apply` dalam jendela operasi terkoordinasi. Skrip menurunkan klaim Auth owner lama lebih dulu, memverifikasi hasilnya, baru memperbarui profil. Setelahnya segarkan token kedua akun dan periksa akses Seller Center. Ini belum dijalankan pada akun nyata.
 
 1. Pastikan tes CI pada commit yang sama lulus dan konfigurasi indeks serta rules staging lolos `scripts/staging-preflight.cjs --ci`.
 2. Database dan bucket staging sudah dibuat. Verifikasi lagi ID, lokasi, rules, dan izin deploy khusus resource tersebut sebelum menjalankan workflow.

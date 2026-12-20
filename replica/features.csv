@@ -39,7 +39,7 @@ Opt in broadcast,seller customers,could,yes,no,Requires consent and delivery con
 Revenue fees and refunds ledger,seller finance,must,yes,partial,GMV exists; full settlement and cost ledger pending
 Payment reconciliation queue,seller finance,must,yes,yes,Owner only read queue merged; resolution remains manual and belongs to ledger workflow
 Sales traffic and conversion analytics,seller analytics,should,yes,partial,Daily sales metric exists; traffic funnel absent
-Staff roles and audit,seller settings,must,yes,partial,Owner demotion blocked; user list uses 25-row pages; transfer procedure and detailed audit pending
+Staff roles and audit,seller settings,must,yes,partial,Owner demotion blocked; user list uses 25-row pages; dry-run transfer tool prepared; live verification and detailed audit pending
 Warehouse and courier settings,seller settings,should,yes,partial,Single origin config exists; settings UI absent
 Shopee wallet and seller balance,seller finance,could,yes,skip,Shopee financial account cannot be reproduced
 Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision
