@@ -46,6 +46,13 @@ npm run seed          # seeds 3 role accounts + 10 sample products (run once, em
 - Seller Center: http://localhost:3000/seller/dashboard
 - Emulator UI (Firestore/Auth/Functions inspector): http://localhost:4000
 
+On Windows, `dev:all` selects an installed JDK if the `java` shim in PATH is
+broken. It runs Next.js dev with Webpack for local stability. If this repo was
+moved after creating `functions/venv`, recreate its activation scripts with
+`py -3.12 -m venv functions/venv` and reinstall `functions-framework` in that
+venv. The Functions emulator forces mock Midtrans and Biteship adapters even
+when local provider keys are present, so local shipping checks remain free.
+
 Seed accounts (password `password123` for all):
 
 | Email | Role |

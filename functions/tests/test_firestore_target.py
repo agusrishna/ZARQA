@@ -229,6 +229,15 @@ def test_default_environment_keeps_existing_provider_names():
     assert result.stdout.split()[0] == 'SB-Mid-server-local'
 
 
+def test_emulator_always_uses_mock_providers_even_with_local_keys():
+    result = load_config(
+        FUNCTIONS_EMULATOR='true', MIDTRANS_SERVER_KEY='SB-Mid-server-local',
+        MIDTRANS_IS_PRODUCTION='true', BITESHIP_API_KEY='biteship_test.local',
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ['None', 'None', 'None']
+
+
 def test_staging_rejects_production_provider_settings():
     for values, message in (
         ({'ZARQA_STAGING_MIDTRANS_SERVER_KEY': 'Mid-server-live'}, 'sandbox server key'),
