@@ -8,6 +8,15 @@ export interface PaymentReconciliation {
   providerStatus?: string;
   checks?: number;
   updatedAt?: Timestamp;
+  // The owner's decision; removed again when the same problem comes back.
+  resolution?: { action: ReconciliationAction; note: string; by: string; at: number };
+}
+
+export type ReconciliationAction = 'close' | 'release';
+
+// The scheduler kept this order's stock because Midtrans was not final.
+export function isHeldReconciliation(id: string, record: PaymentReconciliation) {
+  return record.orderId === id && /^(payment_|status_)/.test(record.reason ?? '');
 }
 
 const reasonLabels: Record<string, string> = {

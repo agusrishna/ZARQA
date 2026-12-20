@@ -29,6 +29,7 @@ from services.shipment_sync import (
 )
 from services.webhook_ledger import apply_webhook, PaymentMismatch
 from services.payment_recovery import settle_expired_order
+from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
 
@@ -170,6 +171,7 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
     except Exception as exc:
         db.collection('payment_reconciliation').document(order_id).set({
             'orderId': order_id, 'reason': 'snap_unconfirmed', 'updatedAt': firestore.SERVER_TIMESTAMP,
+            'resolution': firestore.DELETE_FIELD,
         }, merge=True)
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAVAILABLE,
                                   f'Periksa pesanan {order_id}. Pembayaran belum terkonfirmasi.') from exc
@@ -204,6 +206,7 @@ def midtrans_webhook(req: https_fn.Request) -> https_fn.Response:
     except PaymentMismatch as exc:
         db.collection('payment_reconciliation').document(transaction_id).set({
             'orderId': order_id, 'reason': str(exc), 'updatedAt': firestore.SERVER_TIMESTAMP,
+            'resolution': firestore.DELETE_FIELD,
         }, merge=True)
         return https_fn.Response('Review required', status=409)
     except Exception:
@@ -606,6 +609,32 @@ def resolve_shipment_followup(req: https_fn.CallableRequest) -> dict:
             'invalid': https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
         }.get(error.code, https_fn.FunctionsErrorCode.FAILED_PRECONDITION)
         raise https_fn.HttpsError(code=code, message=str(error)) from None
+
+
+@https_fn.on_call()
+def resolve_payment_reconciliation(req: https_fn.CallableRequest) -> dict:
+    actor = require_role(req, {'owner'})
+    data = req.data if isinstance(req.data, dict) else {}
+    record_id = data.get('recordId')
+    note = data.get('note')
+    if not isinstance(record_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', record_id):
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                  message='ID catatan tidak valid.')
+    if not isinstance(note, str) or not note.strip() or len(note.strip()) > 1000:
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                  message='Keterangan sampai 1000 karakter wajib diisi.')
+    try:
+        return {'result': resolve_payment_review(record_id, actor, data.get('action'), note.strip())}
+    except ReviewError as error:
+        code = {
+            'not_found': https_fn.FunctionsErrorCode.NOT_FOUND,
+            'invalid': https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+        }.get(error.code, https_fn.FunctionsErrorCode.FAILED_PRECONDITION)
+        raise https_fn.HttpsError(code=code, message=str(error)) from None
+    except ValueError:
+        logging.exception('Payment review failed for %s', record_id)
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+                                  message='Stok pesanan tidak konsisten. Periksa pesanan secara manual.') from None
 
 
 @https_fn.on_call(timeout_sec=540)

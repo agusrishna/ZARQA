@@ -15,14 +15,14 @@ class PaymentMismatch(ValueError):
     pass
 
 
-def _apply(transaction, order_id, transaction_id, status, amount, scheduled):
+def _apply(transaction, order_id, transaction_id, status, amount, scheduled, manual=False):
     order_ref = db.collection('orders').document(order_id)
     order = order_ref.get(transaction=transaction).to_dict()
     if not order:
         raise PaymentMismatch('Unknown order')
     paid = status in SETTLED_STATUSES
     if scheduled:
-        if order.get('reservation_expires_at', float('inf')) > time.time():
+        if not manual and order.get('reservation_expires_at', float('inf')) > time.time():
             return
     else:
         try:
@@ -41,7 +41,7 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled):
         if paid and current != 'paid':
             transaction.set(db.collection('payment_reconciliation').document(transaction_id), {
                 'orderId': order_id, 'reason': 'late_payment', 'status': current,
-                'updatedAt': firestore.SERVER_TIMESTAMP,
+                'updatedAt': firestore.SERVER_TIMESTAMP, 'resolution': firestore.DELETE_FIELD,
             }, merge=True)
         return
 
@@ -88,7 +88,7 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled):
         patch['payment.paid_at'] = now
     transaction.update(order_ref, patch)
     transaction.set(ledger, {'transactionId': transaction_id, 'orderId': order_id,
-                             'source': 'scheduler' if scheduled else 'midtrans',
+                             'source': 'owner' if manual else ('scheduler' if scheduled else 'midtrans'),
                              'processedAt': now, 'rawStatus': status})
 
 

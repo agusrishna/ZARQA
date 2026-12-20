@@ -22,7 +22,9 @@ HOLD_RECHECK_SECONDS = 3600
 
 def _hold(order_id: str, reason: str, status: str | None = None, now: float | None = None) -> str:
     record = {'orderId': order_id, 'reason': reason, 'checks': firestore.Increment(1),
-              'updatedAt': firestore.SERVER_TIMESTAMP}
+              'updatedAt': firestore.SERVER_TIMESTAMP,
+              # A case the owner closed opens again when the problem comes back.
+              'resolution': firestore.DELETE_FIELD}
     if status:
         record['providerStatus'] = status
     db.collection('payment_reconciliation').document(order_id).set(record, merge=True)
