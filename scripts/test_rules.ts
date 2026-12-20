@@ -9,7 +9,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { Timestamp, addDoc, collection, deleteDoc, deleteField, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { Timestamp, addDoc, collection, deleteDoc, deleteField, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 
 const PROJECT_ID = 'zarqa-rules-test';
 
@@ -84,6 +84,23 @@ async function main() {
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 
+  const template = 'zarqa_reply_templates/t1';
+  const templateContent = { title: 'Info resi', text: 'Resi pesanan {pesanan}: {resi}.', uses: 0, words: {}, statuses: {}, updatedAt: serverTimestamp() };
+  check('warehouse_manager CAN create a reply template', await assertSucceeds(setDoc(doc(warehouse, template), templateContent)).then(() => true, () => false));
+  check('owner CAN read reply templates', await assertSucceeds(getDoc(doc(owner, template))).then(() => true, () => false));
+  check('customer CANNOT read reply templates', await assertFails(getDoc(doc(customer, template))).then(() => true, () => false));
+  check('other app owner CANNOT read reply templates', await assertFails(getDoc(doc(otherAppOwner, template))).then(() => true, () => false));
+  check('staff CANNOT create a template with fake history', await assertFails(setDoc(doc(owner, 'zarqa_reply_templates/t2'), { ...templateContent, uses: 50 })).then(() => true, () => false));
+  check('staff CANNOT create an oversized template', await assertFails(setDoc(doc(owner, 'zarqa_reply_templates/t2'), { ...templateContent, text: 'x'.repeat(1001) })).then(() => true, () => false));
+  check('staff CAN teach a template one use', await assertSucceeds(updateDoc(doc(owner, template), { uses: increment(1), 'words.resi': increment(1), 'statuses.shipped': increment(1) })).then(() => true, () => false));
+  check('staff CANNOT add several uses at once', await assertFails(updateDoc(doc(owner, template), { uses: increment(5) })).then(() => true, () => false));
+  check('staff CANNOT edit text while learning', await assertFails(updateDoc(doc(owner, template), { uses: increment(1), text: 'Ubah' })).then(() => true, () => false));
+  check('staff CAN edit template text', await assertSucceeds(updateDoc(doc(warehouse, template), { title: 'Resi', text: 'Resi: {resi}', updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('staff CANNOT reset learned history while editing', await assertFails(updateDoc(doc(owner, template), { title: 'Resi', uses: 0, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT teach a template', await assertFails(updateDoc(doc(customer, template), { uses: increment(1) })).then(() => true, () => false));
+  check('customer CANNOT delete a template', await assertFails(deleteDoc(doc(customer, template))).then(() => true, () => false));
+  check('staff CAN delete a template', await assertSucceeds(deleteDoc(doc(warehouse, template))).then(() => true, () => false));
+
   const campaign = 'zarqa_storefront/home/campaigns/c1';
   const nowMs = Date.now();
   const campaignContent = {
@@ -103,6 +120,20 @@ async function main() {
   check('owner CANNOT add extra campaign fields', await assertFails(setDoc(doc(owner, campaign), { ...campaignContent, html: '<script>' })).then(() => true, () => false));
   check('customer CANNOT delete a campaign', await assertFails(deleteDoc(doc(customer, campaign))).then(() => true, () => false));
   check('owner CAN delete a campaign', await assertSucceeds(deleteDoc(doc(owner, campaign))).then(() => true, () => false));
+
+  const staffNotice = 'zarqa_staff_notices/ORD-1-paid';
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), staffNotice), { orderId: 'ORD-1', kind: 'order', title: 'Pesanan baru dibayar', body: 'x', link: '/seller/orders/ORD-1', source: 'zarqa_staff' });
+  });
+  check('warehouse_manager CAN read staff notices', await assertSucceeds(getDoc(doc(warehouse, staffNotice))).then(() => true, () => false));
+  check('customer CANNOT read staff notices', await assertFails(getDoc(doc(customer, staffNotice))).then(() => true, () => false));
+  check('other app owner CANNOT read staff notices', await assertFails(getDoc(doc(otherAppOwner, staffNotice))).then(() => true, () => false));
+  check('staff CANNOT write staff notices', await assertFails(setDoc(doc(owner, 'zarqa_staff_notices/fake'), { title: 'x' })).then(() => true, () => false));
+  check('staff CANNOT delete staff notices', await assertFails(deleteDoc(doc(owner, staffNotice))).then(() => true, () => false));
+  check('staff CAN mark their notices seen', await assertSucceeds(setDoc(doc(owner, 'users/owner-uid/preferences/staff_inbox'), { seenAt: serverTimestamp() })).then(() => true, () => false));
+  check('staff CANNOT mark another staff member seen', await assertFails(setDoc(doc(owner, 'users/wh-uid/preferences/staff_inbox'), { seenAt: serverTimestamp() })).then(() => true, () => false));
+  check('staff CANNOT backdate seen time', await assertFails(setDoc(doc(owner, 'users/owner-uid/preferences/staff_inbox'), { seenAt: new Date(0) })).then(() => true, () => false));
+  check('customer CANNOT write a staff seen time', await assertFails(setDoc(doc(customer, 'users/customer-uid/preferences/staff_inbox'), { seenAt: serverTimestamp() })).then(() => true, () => false));
 
   const storefront = 'zarqa_storefront/home';
   const homeContent = { heroTitle: 'Koleksi ZARQA', heroBody: 'Pilih busana yang tepat.', heroCta: 'Lihat koleksi', heroHref: '/kategori', updatedAt: serverTimestamp() };
@@ -160,7 +191,29 @@ async function main() {
   check('buyer CAN read own order messages', await assertSucceeds(getDoc(doc(customer, 'orders/o1/messages/m1'))).then(() => true, () => false));
   check('other customer CANNOT read order messages', await assertFails(getDoc(doc(otherCustomer, 'orders/o1/messages/m1'))).then(() => true, () => false));
   check('warehouse_manager CAN read order messages', await assertSucceeds(getDoc(doc(warehouse, 'orders/o1/messages/m1'))).then(() => true, () => false));
-  check('buyer CAN send a message on own order', await assertSucceeds(addDoc(collection(customer, 'orders/o1/messages'), message('buyer', 'customer-uid'))).then(() => true, () => false));
+  // A buyer message and its counter are written together.
+  const buyerSend = (db: typeof customer, id: string, counter: Record<string, unknown> | null, body = message('buyer', 'customer-uid')) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, `orders/o1/messages/${id}`), body);
+    if (counter) batch.set(doc(db, 'orders/o1/chat_limits/buyer'), { lastMessageId: id, ...counter });
+    return batch.commit();
+  };
+  check('buyer CAN send a message on own order', await assertSucceeds(buyerSend(customer, 'b1', { windowStart: serverTimestamp(), count: 1 })).then(() => true, () => false));
+  check('buyer CANNOT send without the counter', await assertFails(addDoc(collection(customer, 'orders/o1/messages'), message('buyer', 'customer-uid'))).then(() => true, () => false));
+  check('buyer CAN send within the hourly limit', await assertSucceeds(buyerSend(customer, 'b2', { windowStart: (await getDoc(doc(customer, 'orders/o1/chat_limits/buyer'))).data()?.windowStart, count: 2 })).then(() => true, () => false));
+  check('buyer CANNOT skip the count', await assertFails(buyerSend(customer, 'b3', { windowStart: (await getDoc(doc(customer, 'orders/o1/chat_limits/buyer'))).data()?.windowStart, count: 2 })).then(() => true, () => false));
+  check('buyer CANNOT restart the window early', await assertFails(buyerSend(customer, 'b3', { windowStart: serverTimestamp(), count: 1 })).then(() => true, () => false));
+  check('buyer CANNOT edit the counter alone', await assertFails(setDoc(doc(customer, 'orders/o1/chat_limits/buyer'), { windowStart: serverTimestamp(), count: 1, lastMessageId: 'm1' })).then(() => true, () => false));
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), 'orders/o1/chat_limits/buyer'), { windowStart: Timestamp.fromMillis(Date.now() - 5 * 60_000), count: 10, lastMessageId: 'b2' });
+  });
+  check('buyer CANNOT send an eleventh message in the hour', await assertFails(buyerSend(customer, 'b4', { windowStart: (await getDoc(doc(customer, 'orders/o1/chat_limits/buyer'))).data()?.windowStart, count: 11 })).then(() => true, () => false));
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), 'orders/o1/chat_limits/buyer'), { windowStart: Timestamp.fromMillis(Date.now() - 61 * 60_000), count: 10, lastMessageId: 'b2' });
+  });
+  check('buyer CAN start a new window after an hour', await assertSucceeds(buyerSend(customer, 'b5', { windowStart: serverTimestamp(), count: 1 })).then(() => true, () => false));
+  check('other customer CANNOT read the buyer counter', await assertFails(getDoc(doc(otherCustomer, 'orders/o1/chat_limits/buyer'))).then(() => true, () => false));
+  check('staff CAN reply without a counter', await assertSucceeds(addDoc(collection(owner, 'orders/o1/messages'), message('staff', 'owner-uid'))).then(() => true, () => false));
   check('other customer CANNOT send on someone else order', await assertFails(addDoc(collection(otherCustomer, 'orders/o1/messages'), message('buyer', 'other-uid'))).then(() => true, () => false));
   check('buyer CANNOT pose as staff', await assertFails(addDoc(collection(customer, 'orders/o1/messages'), message('staff', 'customer-uid'))).then(() => true, () => false));
   check('buyer CANNOT write under another author', await assertFails(addDoc(collection(customer, 'orders/o1/messages'), message('buyer', 'owner-uid'))).then(() => true, () => false));
