@@ -26,12 +26,13 @@ function toProduct(id: string, data: FirebaseFirestore.DocumentData): Product {
   };
 }
 
-export async function getActiveProducts(): Promise<Product[]> {
-  const snap = await adminDb
+export async function getActiveProducts(maxResults?: number): Promise<Product[]> {
+  let query = adminDb
     .collection('products')
     .where('isActive', '==', true)
-    .orderBy('createdAt', 'desc')
-    .get();
+    .orderBy('createdAt', 'desc');
+  if (maxResults !== undefined) query = query.limit(maxResults);
+  const snap = await query.get();
 
   return snap.docs.map((d) => toProduct(d.id, d.data()));
 }

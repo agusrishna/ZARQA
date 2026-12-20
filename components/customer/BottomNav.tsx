@@ -28,7 +28,7 @@ export function BottomNav() {
   if (hiddenPrefixes.some((prefix) => pathname.startsWith(prefix))) return null;
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-30 mx-auto flex w-full max-w-3xl items-stretch border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)]">
+    <nav className="fixed bottom-0 left-0 right-0 z-30 mx-auto flex w-full max-w-3xl items-stretch border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
       {tabs.map(({ href, label, icon: Icon, match }) => {
         const active = match(pathname);
         return (

@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --webpack",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "dev:emulators": "firebase emulators:start --import=./.emulator-data --export-on-exit",
-    "dev:all": "concurrently -k -n NEXT,FIREBASE \"npm:dev\" \"npm:dev:emulators\"",
+    "dev:all": "node scripts/dev-all.cjs",
     "seed": "tsx scripts/seed_emulator.ts",
     "test:rules": "tsx scripts/test_rules.ts"
   },
