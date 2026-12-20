@@ -9,7 +9,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 
 const PROJECT_ID = 'zarqa-rules-test';
 
@@ -40,6 +40,8 @@ async function main() {
     await db.doc('products/p1/costs/current').set({ base_hpp: 40000 });
     await db.doc('orders/o1').set({ userId: 'customer-uid', financials: { total: 100000 } });
     await db.doc('orders/o1/internal/financials').set({ net_profit: 60000 });
+    await db.doc('orders/o1/messages/m1').set({ sender: 'buyer', authorId: 'customer-uid', text: 'Halo', createdAt: new Date() });
+    await db.doc('order_chats/o1').set({ orderId: 'o1', lastSender: 'buyer' });
     await db.doc('payment_reconciliation/o1').set({ orderId: 'o1', reason: 'late_payment' });
     await db.doc('users/customer-uid/notifications/o1-paid').set({ orderId: 'o1', title: 'Pembayaran diterima', read: false });
   });
@@ -102,6 +104,36 @@ async function main() {
   check('other customer CANNOT mark a notification read', await assertFails(updateDoc(doc(otherCustomer, notice), { read: true })).then(() => true, () => false));
   check('customer CAN mark own notification read', await assertSucceeds(updateDoc(doc(customer, notice), { read: true })).then(() => true, () => false));
   check('customer CANNOT delete a notification', await assertFails(deleteDoc(doc(customer, notice))).then(() => true, () => false));
+
+  const message = (sender: string, authorId: string, text = 'Ukuran M masih ada?') => ({ sender, authorId, text, createdAt: serverTimestamp() });
+  check('buyer CAN read own order messages', await assertSucceeds(getDoc(doc(customer, 'orders/o1/messages/m1'))).then(() => true, () => false));
+  check('other customer CANNOT read order messages', await assertFails(getDoc(doc(otherCustomer, 'orders/o1/messages/m1'))).then(() => true, () => false));
+  check('warehouse_manager CAN read order messages', await assertSucceeds(getDoc(doc(warehouse, 'orders/o1/messages/m1'))).then(() => true, () => false));
+  check('buyer CAN send a message on own order', await assertSucceeds(addDoc(collection(customer, 'orders/o1/messages'), message('buyer', 'customer-uid'))).then(() => true, () => false));
+  check('other customer CANNOT send on someone else order', await assertFails(addDoc(collection(otherCustomer, 'orders/o1/messages'), message('buyer', 'other-uid'))).then(() => true, () => false));
+  check('buyer CANNOT pose as staff', await assertFails(addDoc(collection(customer, 'orders/o1/messages'), message('staff', 'customer-uid'))).then(() => true, () => false));
+  check('buyer CANNOT write under another author', await assertFails(addDoc(collection(customer, 'orders/o1/messages'), message('buyer', 'owner-uid'))).then(() => true, () => false));
+  check('buyer CANNOT send an empty message', await assertFails(addDoc(collection(customer, 'orders/o1/messages'), message('buyer', 'customer-uid', '   '))).then(() => true, () => false));
+  check('buyer CANNOT send over 1000 characters', await assertFails(addDoc(collection(customer, 'orders/o1/messages'), message('buyer', 'customer-uid', 'x'.repeat(1001)))).then(() => true, () => false));
+  check('buyer CANNOT backdate a message', await assertFails(addDoc(collection(customer, 'orders/o1/messages'), { sender: 'buyer', authorId: 'customer-uid', text: 'x', createdAt: new Date(0) })).then(() => true, () => false));
+  check('buyer CANNOT add extra fields', await assertFails(addDoc(collection(customer, 'orders/o1/messages'), { ...message('buyer', 'customer-uid'), pinned: true })).then(() => true, () => false));
+  check('warehouse_manager CAN reply as staff', await assertSucceeds(addDoc(collection(warehouse, 'orders/o1/messages'), message('staff', 'wh-uid'))).then(() => true, () => false));
+  check('staff CANNOT post as the buyer', await assertFails(addDoc(collection(owner, 'orders/o1/messages'), message('buyer', 'owner-uid'))).then(() => true, () => false));
+  check('nobody CAN edit a message', await assertFails(updateDoc(doc(customer, 'orders/o1/messages/m1'), { text: 'ubah' })).then(() => true, () => false));
+  check('nobody CAN delete a message', await assertFails(deleteDoc(doc(owner, 'orders/o1/messages/m1'))).then(() => true, () => false));
+  check('staff CAN read the chat inbox', await assertSucceeds(getDoc(doc(warehouse, 'order_chats/o1'))).then(() => true, () => false));
+  check('buyer CANNOT read the chat inbox', await assertFails(getDoc(doc(customer, 'order_chats/o1'))).then(() => true, () => false));
+  check('staff CANNOT write the chat inbox', await assertFails(setDoc(doc(owner, 'order_chats/o1'), { lastSender: 'staff' })).then(() => true, () => false));
+
+  const prefs = 'users/customer-uid/preferences/notifications';
+  check('buyer CAN mute notice kinds', await assertSucceeds(setDoc(doc(customer, prefs), { muted: ['shipping', 'chat'], updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('buyer CAN read own notice preferences', await assertSucceeds(getDoc(doc(customer, prefs))).then(() => true, () => false));
+  check('buyer CAN unmute everything', await assertSucceeds(setDoc(doc(customer, prefs), { muted: [], updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('buyer CANNOT mute an unknown kind', await assertFails(setDoc(doc(customer, prefs), { muted: ['marketing'], updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('buyer CANNOT store extra preference fields', await assertFails(setDoc(doc(customer, prefs), { muted: [], email: true, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('other customer CANNOT read notice preferences', await assertFails(getDoc(doc(otherCustomer, prefs))).then(() => true, () => false));
+  check('other customer CANNOT change notice preferences', await assertFails(setDoc(doc(otherCustomer, prefs), { muted: ['payment'], updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('buyer CANNOT write other preference docs', await assertFails(setDoc(doc(customer, 'users/customer-uid/preferences/privacy'), { muted: [], updatedAt: serverTimestamp() })).then(() => true, () => false));
 
   await testEnv.cleanup();
 

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { NotificationSettings } from '@/components/customer/NotificationSettings';
 import { NOTIFICATION_PAGE_SIZE, markNotificationRead, markNotificationsRead, useNotifications } from '@/lib/data/notifications';
 
 export default function NotificationsPage() {
@@ -40,6 +41,7 @@ export default function NotificationsPage() {
           </button>
         )}
       </div>
+      <NotificationSettings uid={uid} />
       {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
       {error ? (
         <p role="alert" className="text-sm text-red-700">{error}</p>
