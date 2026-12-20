@@ -12,6 +12,7 @@ import { OrderChat } from '@/components/OrderChat';
 import { ShipmentFollowup } from '@/components/seller/ShipmentFollowup';
 import { ParcelStock } from '@/components/seller/ParcelStock';
 import { formatShippingTime, shippingHistory, shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
+import { OrderAmounts } from '@/components/OrderAmounts';
 
 function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
@@ -87,10 +88,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
             <span>{formatRupiah(item.price_at_purchase * item.quantity)}</span>
           </div>
         ))}
-        <div className="flex justify-between border-t border-neutral-200 pt-2 font-semibold">
-          <span>Total</span>
-          <span>{formatRupiah(order.financials.total)}</span>
-        </div>
+        <OrderAmounts financials={order.financials} />
       </div>
 
       <div className="rounded-lg border border-neutral-200 bg-white p-3 text-sm text-neutral-600">

@@ -79,13 +79,15 @@ export async function checkoutPayment(
   shipping: { customer_name: string; phone: string; address: CheckoutAddress },
   courier: CourierOption,
   expectedTotal: number,
-  voucherCode?: string
+  voucherCode?: string,
+  points?: number
 ) {
   if (!auth.currentUser) throw new Error('Silakan masuk terlebih dahulu.');
   // The server compares this quoted price with a fresh provider rate.
   const res = await submitCheckout(auth.currentUser.uid, {
     items, shipping, courier, expectedTotal, destination_district_id: shipping.address.district_id,
     voucherCode: voucherCode ?? null,
+    ...(points ? { points } : {}),
   // The touch is left out of the retry key so a new touch never makes a second order.
   }, (request) => checkoutPaymentFn({ ...request, attribution: currentTouch() }));
   return res.data;

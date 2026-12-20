@@ -15,6 +15,7 @@ from shared.auth_guard import require_role
 from shared.role_claim import assign_zarqa_roles, validate_roles, ROLES_CLAIM
 from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
+from services.loyalty import earn_for_order, expire_inactive
 from services.cart_reminders import send_cart_reminders
 from services.attribution import record_order_attribution
 from services.visit_analytics import AnalyticsError, record_events
@@ -38,7 +39,7 @@ from services.payment_recovery import settle_expired_order
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.order_chat import record_message
 from services.audit_log import purge_old_audit, record_action, record_write
-from services.stock_history import purge_old_stock_history, record_stock_changes
+from services.stock_history import purge_old_stock_history, record_stock_changes, refresh_low_stock
 from services.customer_summary import apply_customer_events
 from services.staff_notifications import deliver_staff_order_notices, purge_old_staff_notices
 from services.shipping_settings import load_shipping_settings
@@ -152,7 +153,8 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
     try:
         result = run_checkout(
             req.auth.uid, items, shipping, courier, req.data.get('destination_district_id'), voucher_code,
-            req.data.get('requestId'), req.data.get('expectedTotal'), timing=timing
+            req.data.get('requestId'), req.data.get('expectedTotal'), timing=timing,
+            points=req.data.get('points') or None,
         )
     except InsufficientStockError as exc:
         raise https_fn.HttpsError(
@@ -272,6 +274,13 @@ def on_order_message_created(event: firestore_fn.Event) -> None:
 
 
 @firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
+def on_order_loyalty(event: firestore_fn.Event) -> None:
+    before = (event.data.before.to_dict() if event.data.before else None) or {}
+    after = (event.data.after.to_dict() if event.data.after else None) or {}
+    earn_for_order(db, event.params['orderId'], before, after)
+
+
+@firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
 def on_order_notify_buyer(event: firestore_fn.Event) -> None:
     before = (event.data.before.to_dict() if event.data.before else None) or {}
     after = (event.data.after.to_dict() if event.data.after else None) or {}
@@ -314,6 +323,12 @@ def on_product_stock_history(event: firestore_fn.AuthEvent) -> None:
     before = (event.data.before.to_dict() if event.data and event.data.before else None) or {}
     after = (event.data.after.to_dict() if event.data and event.data.after else None) or {}
     record_stock_changes(event.params['productId'], before, after, event.id, staff_actor(event))
+
+
+@firestore_fn.on_document_written(document='zarqa_settings/stock', database=database_id)
+def on_stock_settings(event: firestore_fn.Event) -> None:
+    # A new threshold applies to every product now, not at its next stock change.
+    refresh_low_stock(db)
 
 
 @firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
@@ -952,9 +967,14 @@ def purge_old_buyer_notices(event: scheduler_fn.ScheduledEvent) -> None:
     audit_deleted = purge_old_audit()
     if audit_deleted:
         logging.info('Deleted %s audit entries past retention', audit_deleted)
+    kept = refresh_low_stock(db)
+    logging.info('Refreshed %s low-stock alerts', kept)
     history_deleted = purge_old_stock_history()
     if history_deleted:
         logging.info('Deleted %s stock history entries past retention', history_deleted)
     staff_deleted = purge_old_staff_notices()
     if staff_deleted:
         logging.info('Deleted %s staff notices past retention', staff_deleted)
+    expired = expire_inactive(db)
+    if expired:
+        logging.info('Cleared %s inactive loyalty balances', expired)

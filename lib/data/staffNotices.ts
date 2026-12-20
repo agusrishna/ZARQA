@@ -10,11 +10,13 @@ import { db } from '@/lib/firebase/client';
 export const STAFF_NOTICES_PAGE = 25;
 export const UNREAD_CAP = 99;
 
-export type StaffNoticeKind = 'order' | 'chat' | 'return' | 'shipping';
+export type StaffNoticeKind = 'order' | 'chat' | 'return' | 'shipping' | 'stock';
 
 export interface StaffNotice {
   id: string;
-  orderId: string;
+  // Order notices carry orderId; stock notices carry productId.
+  orderId?: string;
+  productId?: string;
   kind: StaffNoticeKind;
   title: string;
   body: string;
