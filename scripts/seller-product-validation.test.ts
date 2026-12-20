@@ -31,3 +31,14 @@ test('price comparison and stock cannot mislead or oversell', () => {
   assert.match(validateProductForSale({ ...valid, compareAtPrice: 150000 }) ?? '', /Harga coret/);
   assert.match(validateProductForSale({ ...valid, variants: [{ ...valid.variants[0], stock: -1 }] }) ?? '', /Stok/);
 });
+
+test('purchase limit is a whole number from 1 to 99 or absent', () => {
+  assert.equal(validateProductForSale({ ...valid, maxPerOrder: 2 }), null);
+  assert.equal(validateProductForSale({ ...valid, maxPerBuyer: 5 }), null);
+  for (const maxPerBuyer of [0, 100, 1.5]) {
+    assert.match(validateProductForSale({ ...valid, maxPerBuyer }) ?? '', /per pembeli/);
+  }
+  for (const maxPerOrder of [0, 100, 1.5]) {
+    assert.match(validateProductForSale({ ...valid, maxPerOrder }) ?? '', /Batas beli/);
+  }
+});

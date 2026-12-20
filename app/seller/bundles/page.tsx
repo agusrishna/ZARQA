@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import {
-  addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where,
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import { useRole } from '@/lib/auth/useRole';
 import { formatRupiah } from '@/lib/format';
+import { bundleBelowCost } from '@/lib/product/margin';
 import { BUNDLE_MAX_ACTIVE, BUNDLE_MAX_PRODUCTS, validateBundleDraft } from '@/lib/product/bundles';
 
 interface Row { id: string; title: string; productIds: string[]; discountPerSet: number; isActive: boolean }
@@ -24,6 +25,8 @@ export default function SellerBundlesPage() {
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // HPP per picked product (owner-only reads), for the below-cost warning.
+  const [costs, setCosts] = useState<Record<string, number>>({});
 
   useEffect(() => onSnapshot(query(bundlesRef, orderBy('updatedAt', 'desc'), limit(100)),
     (snap) => setRows(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Row, 'id'>) }))),
@@ -36,10 +39,22 @@ export default function SellerBundlesPage() {
       .catch(() => setMessage({ ok: false, text: 'Daftar produk belum dapat dimuat.' }));
   }, []);
 
+  const pickedKey = picked.join(',');
+  useEffect(() => {
+    if (!isOwner) return;
+    const missing = pickedKey ? pickedKey.split(',').filter((id) => !(id in costs)) : [];
+    if (!missing.length) return;
+    Promise.all(missing.map((id) => getDoc(doc(db, 'products', id, 'costs', 'current'))
+      .then((snap) => [id, Number(snap.data()?.base_hpp ?? 0)] as const).catch(() => [id, 0] as const)))
+      .then((loaded) => setCosts((prev) => ({ ...prev, ...Object.fromEntries(loaded) })));
+  }, [isOwner, pickedKey, costs]);
+
   if (!isOwner) return <p className="text-sm text-neutral-700">Paket hemat hanya untuk owner.</p>;
 
   const prices = Object.fromEntries(products.map((p) => [p.id, p.price]));
   const names = Object.fromEntries(products.map((p) => [p.id, p.name]));
+  // Wait for every picked cost so the warning does not flash while loading.
+  const margin = picked.every((id) => id in costs) ? bundleBelowCost(picked, prices, costs, Number(saving)) : null;
   const activeCount = rows?.filter((r) => r.isActive).length ?? 0;
   const shown = products.filter((p) => !filter.trim() || p.name.toLowerCase().includes(filter.trim().toLowerCase())).slice(0, 30);
 
@@ -109,6 +124,8 @@ export default function SellerBundlesPage() {
         <label className="grid gap-1 text-sm"><span className="text-xs text-neutral-600">Potongan per paket (Rp)</span>
           <input type="number" min="1" step="1" value={saving || ''} onChange={(e) => setSaving(Number(e.target.value))} className="rounded-md border border-neutral-300 p-2" />
           {picked.length > 1 && <span className="text-xs text-neutral-500">Harga satu paket {formatRupiah(picked.reduce((s, id) => s + (prices[id] ?? 0), 0))}</span>}
+          {margin?.text && <span role="status" className="text-xs text-amber-800">{margin.text}</span>}
+          {margin && margin.missing.length > 0 && <span className="text-xs text-neutral-500">HPP belum diisi untuk {margin.missing.map((id) => names[id] ?? id).join(', ')}, jadi pengecekan rugi belum lengkap.</span>}
         </label>
         {message && <p role={message.ok ? 'status' : 'alert'} className={`text-sm ${message.ok ? 'text-emerald-700' : 'text-red-700'}`}>{message.text}</p>}
         <button type="submit" disabled={busy} className="justify-self-start rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40">Buat paket</button>

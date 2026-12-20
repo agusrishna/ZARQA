@@ -1,10 +1,11 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { onIdTokenChanged, type User } from 'firebase/auth';
-import { auth } from '@/lib/firebase/client';
+import { onIdTokenChanged, signOut, type User } from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase/client';
 import type { UserRole } from '@/lib/types/stats';
-import { effectiveRoles } from '@/lib/auth/roleClaim';
+import { effectiveRoles, profileRolesChanged } from '@/lib/auth/roleClaim';
 
 interface AuthState {
   user: User | null;
@@ -40,6 +41,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setState({ user, role, roles, loading: false });
     });
   }, []);
+
+  // When the owner changes this user's roles, refresh the token now instead of within the hour.
+  // Removing a role also revokes the session, so the refresh fails and the user signs in again.
+  const uid = state.user?.uid;
+  const tokenRoles = state.roles.join(',');
+  useEffect(() => {
+    if (!uid) return;
+    return onSnapshot(doc(db, 'users', uid), (snapshot) => {
+      const current = auth.currentUser;
+      if (!current || current.uid !== uid) return;
+      if (!profileRolesChanged(snapshot.get('roles'), tokenRoles ? tokenRoles.split(',') as UserRole[] : [])) return;
+      current.getIdToken(true).catch(() => signOut(auth));
+    }, () => {});
+  }, [uid, tokenRoles]);
 
   return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>;
 }

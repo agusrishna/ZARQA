@@ -10,7 +10,9 @@ import { useRole } from '@/lib/auth/useRole';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { OrderChat } from '@/components/OrderChat';
 import { ShipmentFollowup } from '@/components/seller/ShipmentFollowup';
+import { ParcelStock } from '@/components/seller/ParcelStock';
 import { formatShippingTime, shippingHistory, shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
+import { OrderAmounts } from '@/components/OrderAmounts';
 
 function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
@@ -21,6 +23,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
   const [result, setResult] = useState<{ id: string; order: Order | null; error: string }>();
   const { hasRole } = useRole();
   const canFollowup = hasRole('operations', 'returns_manager');
+  const canRestockParcel = hasRole('returns_manager', 'warehouse_manager');
   const canChat = hasRole('operations', 'customer_support');
   const { user } = useAuth();
 
@@ -65,6 +68,9 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
             <span className="block text-xs text-neutral-600">{order.shipping.followup.note}</span>
           </p>
         )}
+        {order.shipping.parcel_stock && (
+          <p className="mt-1 text-sm">Paket kembali: {order.shipping.parcel_stock === 'restocked' ? 'barang layak jual sudah kembali ke stok' : 'tidak ada barang yang kembali ke stok'}</p>
+        )}
         {(order.shipping.previous_shipments ?? []).length > 0 && (
           <p className="mt-1 text-xs text-neutral-500">
             Resi sebelumnya: {(order.shipping.previous_shipments ?? []).map((item) => item.waybill_number || item.biteship_order_id || '-').join(', ')}
@@ -73,6 +79,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
       </div>
 
       {canFollowup && <ShipmentFollowup order={order} />}
+      {canRestockParcel && <ParcelStock order={order} />}
 
       <div className="space-y-2 rounded-lg border border-neutral-200 bg-white p-3">
         {order.items.map((item) => (
@@ -81,10 +88,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
             <span>{formatRupiah(item.price_at_purchase * item.quantity)}</span>
           </div>
         ))}
-        <div className="flex justify-between border-t border-neutral-200 pt-2 font-semibold">
-          <span>Total</span>
-          <span>{formatRupiah(order.financials.total)}</span>
-        </div>
+        <OrderAmounts financials={order.financials} />
       </div>
 
       <div className="rounded-lg border border-neutral-200 bg-white p-3 text-sm text-neutral-600">
