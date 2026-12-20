@@ -211,22 +211,22 @@ def refresh_low_stock(db, limit=REFRESH_LIMIT):
     """Recompute every alert with the current threshold and fresh sales. Returns alerts kept."""
     _threshold_cache.update(value=None, at=0.0)
     threshold = read_threshold(db)
-    kept, seen = 0, set()
+    alerts = {alert.id: alert.reference for alert in db.collection(ALERTS).limit(limit).get()}
     products = db.collection('products').where(filter=FieldFilter('isActive', '==', True)).limit(limit).get()
+    kept, scanned = 0, set()
     for doc in products:
+        scanned.add(doc.id)
         low = low_variants(doc.to_dict() or {}, threshold)
-        if not low:
-            continue
-        seen.add(doc.id)
-        sync_alert(db, doc.id, doc.to_dict(), low, recent_sales(db, doc.id))
-        kept += 1
-    if len(products) >= limit:
-        # Some products were not scanned; their alerts stay as they are.
-        return kept
-    # Alerts for products no longer low, inactive or deleted.
-    for alert in db.collection(ALERTS).limit(limit).get():
-        if alert.id not in seen:
-            alert.reference.delete()
+        if low:
+            sync_alert(db, doc.id, doc.to_dict(), low, recent_sales(db, doc.id))
+            kept += 1
+        elif doc.id in alerts:
+            alerts[doc.id].delete()
+    if len(products) < limit:
+        # Every active product was scanned: the rest are inactive or deleted.
+        for product_id, reference in alerts.items():
+            if product_id not in scanned:
+                reference.delete()
     return kept
 
 

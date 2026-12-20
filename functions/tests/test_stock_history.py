@@ -130,7 +130,8 @@ def test_threshold_sales_and_bestseller_notice():
         assert db.collection(ALERTS).document(pid).get().to_dict()['sales30'] == {'A': 3}
         # Lowering the threshold below what is left clears the alert on refresh.
         settings.set({'lowStock': 2, 'updatedAt': firestore.SERVER_TIMESTAMP})
-        refresh_low_stock(db)
+        # Scan every product, however many earlier tests left in a shared emulator.
+        refresh_low_stock(db, limit=100000)
         assert not db.collection(ALERTS).document(pid).get().exists
     finally:
         settings.delete()
@@ -140,3 +141,26 @@ def test_threshold_sales_and_bestseller_notice():
         for doc in ref.collection('stock_history').list_documents():
             doc.delete()
         ref.delete()
+
+
+def test_refresh_keeps_alerts_of_products_it_did_not_scan():
+    from unittest.mock import MagicMock
+    from services import stock_history
+
+    def doc(doc_id, data=None):
+        d = MagicMock()
+        d.id, d.reference = doc_id, MagicMock()
+        d.to_dict.return_value = data or {}
+        return d
+    alerts = [doc('scanned-ok'), doc('unscanned')]
+    products = [doc('scanned-ok', product(('A', 9, 0))), doc('other', product(('A', 9, 0)))]
+    db = MagicMock()
+    db.collection.side_effect = lambda name: MagicMock(**{
+        'limit.return_value.get.return_value': alerts,
+        'where.return_value.limit.return_value.get.return_value': products,
+        'document.return_value.get.return_value.exists': False,
+    })
+    assert stock_history.refresh_low_stock(db, limit=2) == 0
+    # Scanned and not low: its alert goes. Scan was cut short: the other alert stays.
+    alerts[0].reference.delete.assert_called_once()
+    alerts[1].reference.delete.assert_not_called()
