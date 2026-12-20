@@ -10,6 +10,7 @@ from adapters import biteship
 from services.checkout_timing import CheckoutTiming
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
+from services.shipping_settings import load_shipping_settings
 from shared.transactions import transact
 from services.stock_service import InsufficientStockError, find_variant, with_reserved_delta
 
@@ -91,7 +92,9 @@ def validate_courier(courier: dict, destination_district_id: str, packages: list
     if not isinstance(courier_code, str) or not courier_code.strip():
         raise CheckoutError('Ekspedisi tidak valid')
 
-    rates = biteship.get_rates(destination_district_id, packages)
+    settings = load_shipping_settings(db=db)
+    # Passed only when the owner saved settings, so the call stays the same otherwise.
+    rates = biteship.get_rates(destination_district_id, packages, *([settings] if settings else []))
     matching = next(
         (
             rate

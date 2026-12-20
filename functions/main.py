@@ -31,6 +31,7 @@ from services.webhook_ledger import apply_webhook, PaymentMismatch
 from services.payment_recovery import settle_expired_order
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.order_chat import record_message
+from services.shipping_settings import load_shipping_settings
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
@@ -69,7 +70,8 @@ def calculate_shipping(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
 
     try:
-        couriers = biteship.get_rates(destination_district_id, packages)
+        settings = load_shipping_settings(db=db)
+        couriers = biteship.get_rates(destination_district_id, packages, *([settings] if settings else []))
     except biteship.BiteshipError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(exc)) from exc
     return {'couriers': couriers}

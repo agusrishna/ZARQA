@@ -50,6 +50,6 @@ Seller settlement and transaction history,seller finance,should,yes,partial,Orde
 Seller assistant,seller settings,could,yes,no,Documentation and safe task-aware assistance not implemented
 Newsletter opt in,buyer retention,could,yes,no,Requires consent record unsubscribe and delivery provider
 Staff roles and audit,seller settings,must,yes,partial,Roles exist; detailed audit and last owner guard pending
-Warehouse and courier settings,seller settings,should,yes,partial,Single origin config exists; settings UI absent
+Warehouse and courier settings,seller settings,should,yes,yes,Owner sets warehouse contact address origin area and enabled couriers; rates checkout and pickups use them with the server config as fallback; multiple warehouses remain open
 Shopee wallet and seller balance,seller finance,could,yes,skip,Shopee financial account cannot be reproduced
 Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision
