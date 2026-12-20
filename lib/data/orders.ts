@@ -7,7 +7,8 @@ import type { Order } from '@/lib/types/order';
 import { orderQueueKey, type OrderQueueFilter } from '@/lib/seller/orderFilters';
 
 export const SELLER_ORDER_PAGE_SIZE = 25;
-function filterConstraint(filter: OrderQueueFilter): QueryConstraint[] {
+
+export function filterConstraint(filter: OrderQueueFilter): QueryConstraint[] {
   const constraints: QueryConstraint[] = [];
   if (filter.payment !== 'all') constraints.push(where('payment.status', '==', filter.payment));
   if (filter.shipping !== 'all') constraints.push(where('shipping.status', '==', filter.shipping));
