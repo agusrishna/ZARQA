@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Bell, MessageCircle, PackageCheck, RotateCcw, Truck } from 'lucide-react';
+import { Bell, Boxes, MessageCircle, PackageCheck, RotateCcw, Truck } from 'lucide-react';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { markStaffNoticesSeen, useStaffNotices, useStaffSeenAt, type StaffNoticeKind } from '@/lib/data/staffNotices';
 
-const ICONS: Record<StaffNoticeKind, typeof Bell> = { order: PackageCheck, chat: MessageCircle, return: RotateCcw, shipping: Truck };
-const KIND_LABEL: Record<StaffNoticeKind, string> = { order: 'Pesanan', chat: 'Pesan', return: 'Retur', shipping: 'Pengiriman' };
+const ICONS: Record<StaffNoticeKind, typeof Bell> = { order: PackageCheck, chat: MessageCircle, return: RotateCcw, shipping: Truck, stock: Boxes };
+const KIND_LABEL: Record<StaffNoticeKind, string> = { order: 'Pesanan', chat: 'Pesan', return: 'Retur', shipping: 'Pengiriman', stock: 'Stok' };
 
 export default function SellerNotificationsPage() {
   const { user } = useAuth();
@@ -58,7 +58,7 @@ export default function SellerNotificationsPage() {
                     </span>
                     <span className="break-words text-sm text-neutral-700">{notice.body}</span>
                     <span className="text-xs text-neutral-500">
-                      {KIND_LABEL[notice.kind] ?? 'Info'} · {notice.orderId}
+                      {KIND_LABEL[notice.kind] ?? 'Info'}{notice.orderId ? <> · {notice.orderId}</> : null}
                       {notice.createdAt && <> · {notice.createdAt.toDate().toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })}</>}
                     </span>
                   </span>
