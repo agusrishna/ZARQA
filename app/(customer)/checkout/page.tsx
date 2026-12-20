@@ -20,7 +20,7 @@ import { availableStock } from '@/lib/types/product';
 import { formatRupiah } from '@/lib/format';
 import { liveFlash } from '@/lib/product/flashSale';
 import { useActiveBundles } from '@/lib/data/bundles';
-import { bundleSavings, quantitiesOf } from '@/lib/product/bundles';
+import { FLASH_NOT_IN_BUNDLES, bundleQuantitiesOf, bundleSavings, quantitiesOf } from '@/lib/product/bundles';
 import { useLoyaltySettings, usePointBalance } from '@/lib/data/loyalty';
 import { redeemLimit } from '@/lib/loyalty/points';
 
@@ -119,7 +119,9 @@ function CheckoutPageInner() {
   const canOrder = !tooManyItems && lineItems.length > 0 && lineItems.every(item => !item.issue);
   const subtotal = lineItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const { bundles } = useActiveBundles();
-  const bundleSaving = Math.min(bundleSavings(bundles, quantitiesOf(lineItems)).total, subtotal);
+  const bundleSaving = Math.min(bundleSavings(bundles, bundleQuantitiesOf(lineItems)).total, subtotal);
+  // Tell the buyer when flash sale units would have completed a bundle.
+  const flashSkippedBundle = bundleSavings(bundles, quantitiesOf(lineItems)).total > bundleSavings(bundles, bundleQuantitiesOf(lineItems)).total;
   const voucherBase = subtotal - bundleSaving;
   const selectedAddress = useMemo(() => {
     if (selectedAddressId) return addresses.find((a) => a.id === selectedAddressId) ?? defaultAddress;
@@ -396,6 +398,7 @@ function CheckoutPageInner() {
         bundleDiscount={bundleSaving}
         pointsDiscount={pointsDiscount}
       />
+      {flashSkippedBundle && <p role="status" className="text-xs text-neutral-600">{FLASH_NOT_IN_BUNDLES}</p>}
 
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 

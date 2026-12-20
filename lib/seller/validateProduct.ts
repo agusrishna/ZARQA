@@ -7,6 +7,8 @@ type ProductDraft = {
   compareAtPrice: number;
   weight: number;
   baseHpp?: number;
+  maxPerOrder?: number;
+  maxPerBuyer?: number;
   variants: ProductVariant[];
 };
 
@@ -22,6 +24,12 @@ export function validateProductForSale(draft: ProductDraft): string | null {
     return 'Harga coret harus lebih tinggi dari harga jual.';
   }
   if (draft.baseHpp !== undefined && !nonnegativeInteger(draft.baseHpp)) return 'HPP harus berupa rupiah bulat atau nol.';
+  if (draft.maxPerBuyer !== undefined && (!Number.isSafeInteger(draft.maxPerBuyer) || draft.maxPerBuyer < 1 || draft.maxPerBuyer > 99)) {
+    return 'Batas beli per pembeli harus 1–99 atau dikosongkan.';
+  }
+  if (draft.maxPerOrder !== undefined && (!Number.isSafeInteger(draft.maxPerOrder) || draft.maxPerOrder < 1 || draft.maxPerOrder > 99)) {
+    return 'Batas beli per pesanan harus bilangan bulat 1 sampai 99, atau kosong.';
+  }
   if (draft.variants.length === 0) return 'Tambahkan paling sedikit satu varian.';
   const skus = new Set<string>();
   for (const variant of draft.variants) {

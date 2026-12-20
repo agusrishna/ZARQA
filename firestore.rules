@@ -30,6 +30,14 @@ service cloud.firestore {
     // Free-text size guide on a product; the store page shows how to measure when it is absent.
     // Scheduled flash price. Only the owner may change it; the same sale
     // (same id) keeps the quota Functions used, a new sale starts at zero.
+    // Optional caps on units of one product, per order and per buyer; checkout enforces them.
+    function validPurchaseLimit() {
+      let cap = request.resource.data.get('maxPerOrder', null);
+      let buyerCap = request.resource.data.get('maxPerBuyer', null);
+      return (cap == null || (cap is int && cap >= 1 && cap <= 99))
+        && (buyerCap == null || (buyerCap is int && buyerCap >= 1 && buyerCap <= 99));
+    }
+
     function validFlashSale() {
       let next = request.resource.data.get('flashSale', null);
       let prev = resource == null ? null : resource.data.get('flashSale', null);
@@ -212,7 +220,7 @@ service cloud.firestore {
     match /products/{productId} {
       allow read: if true;
       allow update, create: if (isOwner() || hasRole('catalog_manager') || isWarehouse())
-        && validSizeGuide() && validFlashSale();
+        && validSizeGuide() && validFlashSale() && validPurchaseLimit();
       allow delete: if isOwner();
 
       // Stock changes per SKU, written by Cloud Functions.

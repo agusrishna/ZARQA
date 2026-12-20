@@ -164,6 +164,11 @@ async function main() {
   check('customer CAN read own points', await assertSucceeds(getDoc(doc(customer, 'zarqa_loyalty/customer-uid'))).then(() => true, () => false));
   check('customer CANNOT read other points', await assertFails(getDoc(doc(otherCustomer, 'zarqa_loyalty/customer-uid'))).then(() => true, () => false));
   check('customer CANNOT give self points', await assertFails(setDoc(doc(customer, 'zarqa_loyalty/customer-uid'), { balance: 999999 })).then(() => true, () => false));
+  check('owner CAN set a purchase limit', await assertSucceeds(updateDoc(doc(owner, 'products/p1'), { maxPerOrder: 2 })).then(() => true, () => false));
+  check('owner CANNOT set a zero purchase limit', await assertFails(updateDoc(doc(owner, 'products/p1'), { maxPerOrder: 0 })).then(() => true, () => false));
+  check('owner CAN set a per-buyer limit', await assertSucceeds(updateDoc(doc(owner, 'products/p1'), { maxPerBuyer: 2 })).then(() => true, () => false));
+  check('owner CANNOT set a per-buyer limit above 99', await assertFails(updateDoc(doc(owner, 'products/p1'), { maxPerBuyer: 100 })).then(() => true, () => false));
+  check('owner CANNOT set a text purchase limit', await assertFails(updateDoc(doc(owner, 'products/p1'), { maxPerOrder: '2' })).then(() => true, () => false));
   check('customer CAN mute cart reminders', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/preferences/notifications'), { muted: ['cart'], updatedAt: serverTimestamp() })).then(() => true, () => false));
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
