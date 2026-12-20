@@ -81,6 +81,14 @@ async function main() {
   check('owner CAN change price of the same sale', await assertSucceeds(updateDoc(doc(owner, 'products/flash1'), { flashSale: flash({ sold: 3, price: 75000 }) })).then(() => true, () => false));
   check('owner CANNOT start a new sale with used quota', await assertFails(updateDoc(doc(owner, 'products/flash1'), { flashSale: flash({ id: 'fs-rules-3', sold: 3 }) })).then(() => true, () => false));
   check('owner CAN remove a flash sale', await assertSucceeds(updateDoc(doc(owner, 'products/flash1'), { flashSale: deleteField() })).then(() => true, () => false));
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), 'zarqa_audit/a1'), { actorUid: 'wh-uid', action: 'updated', targetType: 'product', targetId: 'p1' });
+  });
+  check('owner CAN read the audit log', await assertSucceeds(getDoc(doc(owner, 'zarqa_audit/a1'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT read the audit log', await assertFails(getDoc(doc(warehouse, 'zarqa_audit/a1'))).then(() => true, () => false));
+  check('other app owner CANNOT read the audit log', await assertFails(getDoc(doc(otherAppOwner, 'zarqa_audit/a1'))).then(() => true, () => false));
+  check('owner CANNOT write the audit log', await assertFails(setDoc(doc(owner, 'zarqa_audit/a2'), { action: 'fake' })).then(() => true, () => false));
+  check('owner CANNOT delete audit entries', await assertFails(deleteDoc(doc(owner, 'zarqa_audit/a1'))).then(() => true, () => false));
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 

@@ -291,6 +291,12 @@ service cloud.firestore {
       }
     }
 
+    // Audit log of staff actions, written by Cloud Functions. Owner only.
+    match /zarqa_audit/{entryId} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
     // Staff inbox summary per order conversation, written by Cloud Functions.
     match /order_chats/{orderId} {
       allow read: if isStaff();
