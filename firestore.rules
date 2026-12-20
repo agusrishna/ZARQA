@@ -166,6 +166,16 @@ service cloud.firestore {
 
       // Order notices written by Cloud Functions. The buyer may only mark
       // their own notice as read.
+      // Opt-in for owner broadcasts; updatedAt records the consent change.
+      match /preferences/promotions {
+        allow read: if isSignedIn() && request.auth.uid == uid;
+        allow create, update: if isSignedIn() && request.auth.uid == uid
+                              && request.resource.data.keys().hasOnly(['zarqaPromotions', 'updatedAt'])
+                              && request.resource.data.zarqaPromotions is bool
+                              && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
       match /notifications/{noticeId} {
         allow read: if isSignedIn() && request.auth.uid == uid;
         allow update: if isSignedIn() && request.auth.uid == uid
@@ -269,6 +279,27 @@ service cloud.firestore {
               || (resource.data.windowStart <= request.time - duration.value(1, 'h') && startsWindow()));
         allow delete: if false;
       }
+    }
+
+    // Owner broadcasts. Created as queued; the trigger sends or rejects them.
+    match /zarqa_broadcasts/{broadcastId} {
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['title', 'body', 'link', 'status', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasAll(['title', 'body', 'link', 'status', 'createdBy', 'createdAt'])
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
+        && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 300
+        && request.resource.data.link is string && request.resource.data.link.size() <= 120
+        && (request.resource.data.link == '' || request.resource.data.link.matches('^/([a-z0-9_?=&-][a-z0-9/_?=&-]*)?$'))
+        && request.resource.data.status == 'queued'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /zarqa_settings/broadcast_state {
+      allow read: if isOwner();
+      allow write: if false;
     }
 
     // Staff inbox summary per order conversation, written by Cloud Functions.

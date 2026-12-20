@@ -61,6 +61,15 @@ async function main() {
   check('warehouse_manager CAN set a size guide', await assertSucceeds(updateDoc(doc(warehouse, 'products/p1'), { sizeGuide: 'S: lebar dada 48 cm' })).then(() => true, () => false));
   check('staff CANNOT store a size guide over 2000 characters', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: 'x'.repeat(2001) })).then(() => true, () => false));
   check('staff CANNOT store a non-text size guide', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: { S: 48 } })).then(() => true, () => false));
+  check('customer CAN opt in to promotions', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/preferences/promotions'), { zarqaPromotions: true, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT opt in someone else', await assertFails(setDoc(doc(customer, 'users/other-uid/preferences/promotions'), { zarqaPromotions: true, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  const broadcast = { title: 'Koleksi baru', body: 'Lihat sekarang', link: '/kategori', status: 'queued', createdBy: 'owner-uid', createdAt: serverTimestamp() };
+  check('owner CAN queue a broadcast', await assertSucceeds(setDoc(doc(owner, 'zarqa_broadcasts/b1'), broadcast)).then(() => true, () => false));
+  check('owner CANNOT mark a broadcast sent', await assertFails(setDoc(doc(owner, 'zarqa_broadcasts/b2'), { ...broadcast, status: 'sent' })).then(() => true, () => false));
+  check('owner CANNOT link a broadcast off-site', await assertFails(setDoc(doc(owner, 'zarqa_broadcasts/b2'), { ...broadcast, link: '//evil' })).then(() => true, () => false));
+  check('warehouse_manager CANNOT queue a broadcast', await assertFails(setDoc(doc(warehouse, 'zarqa_broadcasts/b3'), { ...broadcast, createdBy: 'wh-uid' })).then(() => true, () => false));
+  check('customer CANNOT read broadcasts', await assertFails(getDoc(doc(customer, 'zarqa_broadcasts/b1'))).then(() => true, () => false));
+
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 
   const template = 'zarqa_reply_templates/t1';

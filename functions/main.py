@@ -13,6 +13,7 @@ from shared.auth_guard import require_role
 from shared.role_claim import assign_zarqa_role
 from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
+from services.broadcasts import send_broadcast
 from adapters import biteship, midtrans
 from services.checkout_timing import CheckoutTiming
 from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items, snap_items
@@ -253,6 +254,12 @@ def on_order_notify_staff(event: firestore_fn.Event) -> None:
     before = (event.data.before.to_dict() if event.data.before else None) or {}
     after = (event.data.after.to_dict() if event.data.after else None) or {}
     deliver_staff_order_notices(event.params['orderId'], before, after)
+
+
+@firestore_fn.on_document_created(document='zarqa_broadcasts/{broadcastId}', database=database_id, timeout_sec=540)
+def on_broadcast_created(event: firestore_fn.Event) -> None:
+    sent = send_broadcast(db, event.params['broadcastId'])
+    logging.info('Broadcast %s reached %s buyers', event.params['broadcastId'], sent)
 
 
 @firestore_fn.on_document_created(document='products/{productId}/reviews/{reviewId}', database=database_id)

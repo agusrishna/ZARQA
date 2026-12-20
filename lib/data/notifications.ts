@@ -11,7 +11,7 @@ const UNREAD_BADGE_LIMIT = 10;
 export interface BuyerNotification {
   id: string;
   orderId: string;
-  kind: 'payment' | 'shipping' | 'return' | 'chat';
+  kind: 'payment' | 'shipping' | 'return' | 'chat' | 'promo';
   title: string;
   body: string;
   link: string;
@@ -91,6 +91,26 @@ export function useMutedNoticeKinds(uid: string | undefined) {
     );
   }, [uid]);
   return state.uid === uid ? state : {};
+}
+
+function promotionsDoc(uid: string) {
+  return doc(db, 'users', uid, 'preferences', 'promotions');
+}
+
+// Whether the buyer agreed to receive owner broadcasts; undefined while loading.
+export function usePromotionsOptIn(uid: string | undefined) {
+  const [state, setState] = useState<{ uid?: string; optedIn?: boolean }>({});
+  useEffect(() => {
+    if (!uid) return;
+    return onSnapshot(promotionsDoc(uid), (snapshot) => setState({ uid, optedIn: snapshot.get('zarqaPromotions') === true }),
+      () => setState({ uid, optedIn: false }));
+  }, [uid]);
+  return state.uid === uid ? state.optedIn : undefined;
+}
+
+// updatedAt records when the buyer gave or withdrew consent.
+export function savePromotionsOptIn(uid: string, optedIn: boolean) {
+  return setDoc(promotionsDoc(uid), { zarqaPromotions: optedIn, updatedAt: serverTimestamp() });
 }
 
 export function saveMutedNoticeKinds(uid: string, muted: string[]) {
