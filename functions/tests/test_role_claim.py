@@ -1,4 +1,8 @@
-from shared.role_claim import ROLE_CLAIM, STAGING_ROLE_CLAIM, role_claim_for_environment, with_zarqa_role
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+from shared.role_claim import (ROLE_CLAIM, STAGING_ROLE_CLAIM, assign_zarqa_role, matches_zarqa_profile,
+                               role_claim_for_environment, with_zarqa_role)
 
 
 def test_zarqa_role_preserves_unrelated_claims():
@@ -18,3 +22,47 @@ def test_staging_claim_is_separate():
     assert with_zarqa_role({'role': 'admin'}, 'owner', STAGING_ROLE_CLAIM) == {
         'role': 'admin', STAGING_ROLE_CLAIM: 'owner',
     }
+
+
+def test_role_target_requires_matching_profile():
+    user = SimpleNamespace(uid='zarqa-uid', email='Owner@zarqa.test', disabled=False)
+    assert matches_zarqa_profile(user, {'uid': 'zarqa-uid', 'email': 'owner@zarqa.test'})
+    assert not matches_zarqa_profile(user, {'uid': 'another-uid', 'email': 'owner@zarqa.test'})
+    assert not matches_zarqa_profile(user, {'uid': 'zarqa-uid', 'email': 'other@zarqa.test'})
+    assert not matches_zarqa_profile(user, None)
+
+
+def test_role_assignment_does_not_touch_auth_for_other_app_user():
+    auth_client = MagicMock()
+    auth_client.get_user.return_value = SimpleNamespace(
+        uid='other-uid', email='owner@other.test', disabled=False, custom_claims={'role': 'admin'},
+    )
+    db = MagicMock()
+    snapshot = db.collection.return_value.document.return_value.get.return_value
+    snapshot.exists = False
+    try:
+        assign_zarqa_role(auth_client, db, 'other-uid', 'owner', object())
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('A matching ZARQA profile is required')
+    auth_client.set_custom_user_claims.assert_not_called()
+    db.collection.return_value.document.return_value.update.assert_not_called()
+
+
+def test_role_assignment_preserves_other_claims_for_matching_user():
+    auth_client = MagicMock()
+    auth_client.get_user.return_value = SimpleNamespace(
+        uid='zarqa-uid', email='owner@zarqa.test', disabled=False, custom_claims={'role': 'admin'},
+    )
+    db = MagicMock()
+    profile_ref = db.collection.return_value.document.return_value
+    profile_ref.get.return_value.exists = True
+    profile_ref.get.return_value.to_dict.return_value = {
+        'uid': 'zarqa-uid', 'email': 'owner@zarqa.test', 'role': 'customer',
+    }
+    assign_zarqa_role(auth_client, db, 'zarqa-uid', 'owner', 'now')
+    auth_client.set_custom_user_claims.assert_called_once_with(
+        'zarqa-uid', {'role': 'admin', 'zarqa_role': 'owner'},
+    )
+    profile_ref.update.assert_called_once_with({'role': 'owner', 'updatedAt': 'now'})

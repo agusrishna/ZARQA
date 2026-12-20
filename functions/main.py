@@ -10,7 +10,7 @@ from firebase_admin import auth as admin_auth
 from google.cloud import firestore
 
 from shared.auth_guard import require_role
-from shared.role_claim import with_zarqa_role
+from shared.role_claim import assign_zarqa_role
 from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
 from adapters import biteship, midtrans
@@ -655,21 +655,20 @@ if not is_staging:
 
         target_uid = req.data.get('uid')
         new_role = req.data.get('role')
-        if not target_uid or new_role not in VALID_ROLES:
+        if not isinstance(target_uid, str) or not target_uid.strip() or \
+                not isinstance(new_role, str) or new_role not in VALID_ROLES:
             raise https_fn.HttpsError(
                 code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                 message=f'role must be one of {sorted(VALID_ROLES)}',
             )
 
-        target_user = admin_auth.get_user(target_uid)
-        admin_auth.set_custom_user_claims(
-            target_uid,
-            with_zarqa_role(target_user.custom_claims, new_role),
-        )
-        db.collection('users').document(target_uid).update({
-            'role': new_role,
-            'updatedAt': firestore.SERVER_TIMESTAMP,
-        })
+        try:
+            assign_zarqa_role(admin_auth, db, target_uid, new_role, firestore.SERVER_TIMESTAMP)
+        except ValueError as exc:
+            raise https_fn.HttpsError(
+                code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+                message=str(exc),
+            ) from exc
         return {'ok': True}
 
 
