@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, orderBy, query, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, orderBy, query, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Voucher } from '@/lib/types/voucher';
 import { formatRupiah } from '@/lib/format';
@@ -15,14 +15,15 @@ const emptyForm = {
   expiresAt: '',
 };
 
-function withToggledActive(voucher: Voucher): Voucher {
-  return { ...voucher, isActive: !voucher.isActive, updatedAt: Date.now() };
+function toggledFields(voucher: Voucher) {
+  return { isActive: !voucher.isActive, updatedAt: Date.now() };
 }
 
 export default function SellerVouchersPage() {
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const q = query(collection(db, 'vouchers'), orderBy('createdAt', 'desc'));
@@ -31,47 +32,71 @@ export default function SellerVouchersPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.code || !form.expiresAt) return;
-    setSaving(true);
     const code = form.code.trim().toUpperCase();
+    const expiresAt = Date.parse(`${form.expiresAt}T23:59:59.999+07:00`);
+    if (!code || code.includes('/') || !Number.isFinite(expiresAt) || expiresAt <= Date.now()
+      || !Number.isSafeInteger(form.discountValue) || form.discountValue <= 0
+      || (form.discountType === 'percentage' && form.discountValue > 100)
+      || !Number.isSafeInteger(form.minSpend) || form.minSpend < 0
+      || !Number.isSafeInteger(form.maxDiscount) || form.maxDiscount < 0) {
+      setError('Periksa kode, nilai diskon, dan tanggal kedaluwarsa voucher.');
+      return;
+    }
+    setSaving(true);
+    setError('');
     const now = Date.now();
-    await setDoc(doc(db, 'vouchers', code), {
-      code,
-      discountType: form.discountType,
-      discountValue: Number(form.discountValue),
-      minSpend: Number(form.minSpend),
-      ...(form.maxDiscount ? { maxDiscount: Number(form.maxDiscount) } : {}),
-      isActive: true,
-      expiresAt: new Date(form.expiresAt).getTime(),
-      createdAt: now,
-      updatedAt: now,
-    });
-    setForm(emptyForm);
-    setSaving(false);
+    try {
+      await setDoc(doc(db, 'vouchers', code), {
+        code,
+        discountType: form.discountType,
+        discountValue: Number(form.discountValue),
+        minSpend: Number(form.minSpend),
+        ...(form.maxDiscount ? { maxDiscount: Number(form.maxDiscount) } : {}),
+        isActive: true,
+        expiresAt,
+        createdAt: now,
+        updatedAt: now,
+      });
+      setForm(emptyForm);
+    } catch {
+      setError('Voucher gagal disimpan. Coba lagi.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function toggleActive(voucher: Voucher) {
-    await setDoc(doc(db, 'vouchers', voucher.code), withToggledActive(voucher));
+    try {
+      await updateDoc(doc(db, 'vouchers', voucher.code), toggledFields(voucher));
+    } catch {
+      setError('Status voucher gagal diubah. Coba lagi.');
+    }
   }
 
   async function handleDelete(code: string) {
-    await deleteDoc(doc(db, 'vouchers', code));
+    try {
+      await deleteDoc(doc(db, 'vouchers', code));
+    } catch {
+      setError('Voucher gagal dihapus. Periksa izin akun.');
+    }
   }
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="mb-3 text-lg font-semibold text-neutral-900">Voucher</h1>
+        {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
         <form onSubmit={handleSubmit} className="grid max-w-xl grid-cols-2 gap-2">
           <input required placeholder="Kode Voucher" className="col-span-2 rounded-md border border-neutral-300 p-2 text-sm" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
           <select className="rounded-md border border-neutral-300 p-2 text-sm" value={form.discountType} onChange={(e) => setForm({ ...form, discountType: e.target.value as 'percentage' | 'fixed' })}>
             <option value="percentage">Persentase (%)</option>
             <option value="fixed">Nominal (Rp)</option>
           </select>
-          <input required type="number" placeholder="Nilai Diskon" className="rounded-md border border-neutral-300 p-2 text-sm" value={form.discountValue} onChange={(e) => setForm({ ...form, discountValue: Number(e.target.value) })} />
-          <input type="number" placeholder="Min. Belanja" className="rounded-md border border-neutral-300 p-2 text-sm" value={form.minSpend} onChange={(e) => setForm({ ...form, minSpend: Number(e.target.value) })} />
-          <input type="number" placeholder="Maks. Diskon (opsional)" className="rounded-md border border-neutral-300 p-2 text-sm" value={form.maxDiscount} onChange={(e) => setForm({ ...form, maxDiscount: Number(e.target.value) })} />
+          <input required type="number" min="1" max={form.discountType === 'percentage' ? 100 : undefined} step="1" placeholder="Nilai Diskon" className="rounded-md border border-neutral-300 p-2 text-sm" value={form.discountValue} onChange={(e) => setForm({ ...form, discountValue: Number(e.target.value) })} />
+          <input type="number" min="0" step="1" placeholder="Min. Belanja" className="rounded-md border border-neutral-300 p-2 text-sm" value={form.minSpend} onChange={(e) => setForm({ ...form, minSpend: Number(e.target.value) })} />
+          <input type="number" min="0" step="1" placeholder="Maks. Diskon (opsional)" className="rounded-md border border-neutral-300 p-2 text-sm" value={form.maxDiscount} onChange={(e) => setForm({ ...form, maxDiscount: Number(e.target.value) })} />
           <input required type="date" className="col-span-2 rounded-md border border-neutral-300 p-2 text-sm" value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} />
+          <p className="col-span-2 text-xs text-neutral-500">Berlaku sampai 23.59 WIB pada tanggal yang dipilih.</p>
           <button type="submit" disabled={saving} className="col-span-2 rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
             {saving ? 'Menyimpan...' : 'Simpan Voucher'}
           </button>

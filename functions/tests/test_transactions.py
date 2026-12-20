@@ -50,6 +50,39 @@ def test_weight_and_total(shop):
     assert sum(i['price']*i['quantity'] for i in checkout.snap_items(result))==195000
 
 
+@pytest.mark.parametrize('invalid', [
+    {'discountType': 'percentage', 'discountValue': 101},
+    {'discountType': 'percentage', 'discountValue': 0},
+    {'discountType': 'fixed', 'discountValue': -1},
+    {'discountType': 'fixed', 'discountValue': True},
+    {'discountType': 'unknown', 'discountValue': 1000},
+    {'discountType': 'fixed', 'discountValue': 1000, 'minSpend': -1},
+    {'discountType': 'percentage', 'discountValue': 10, 'maxDiscount': -1},
+])
+def test_invalid_voucher_cannot_reserve_stock(shop, invalid):
+    ref, buy, _ = shop
+    code = uuid.uuid4().hex.upper()
+    db.collection('vouchers').document(code).set({
+        'isActive': True, 'expiresAt': 4102444800000, **invalid,
+    })
+    with pytest.raises(checkout.CheckoutError, match='Nilai voucher tidak valid'):
+        buy(voucher_code=code)
+    assert stock(ref) == [(1, 0), (1, 0)]
+
+
+def test_expired_voucher_cannot_reserve_stock(shop, monkeypatch):
+    ref, buy, _ = shop
+    code = uuid.uuid4().hex.upper()
+    db.collection('vouchers').document(code).set({
+        'isActive': True, 'expiresAt': 2000000000000,
+        'discountType': 'percentage', 'discountValue': 10,
+    })
+    monkeypatch.setattr(checkout.time, 'time', lambda: 2000000000)
+    with pytest.raises(checkout.CheckoutError, match='kedaluwarsa'):
+        buy(voucher_code=code)
+    assert stock(ref) == [(1, 0), (1, 0)]
+
+
 def test_duplicate(shop):
     ref,buy,_=shop
     with pytest.raises(InsufficientStockError):
