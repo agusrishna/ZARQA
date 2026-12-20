@@ -38,6 +38,13 @@ export function bundleSavings(bundles: Bundle[], quantities: Record<string, numb
   return { total, applied };
 }
 
+export const FLASH_NOT_IN_BUNDLES = 'Barang flash sale tidak dihitung untuk paket hemat.';
+
+// Same as bundle_quantities on the server: flash sale units are already discounted.
+export function bundleQuantitiesOf(lines: { productId: string; quantity: number; flashApplied?: boolean }[]) {
+  return quantitiesOf(lines.filter((line) => !line.flashApplied));
+}
+
 export function quantitiesOf(lines: { productId: string; quantity: number }[]) {
   const out: Record<string, number> = {};
   for (const line of lines) out[line.productId] = (out[line.productId] ?? 0) + line.quantity;
