@@ -49,7 +49,7 @@ Seven-day sales performance,seller analytics,should,yes,yes,Bounded seven-day tr
 Seller settlement and transaction history,seller finance,should,yes,partial,Order and finance views exist; provider settlement ledger absent
 Seller assistant,seller settings,could,yes,no,Documentation and safe task-aware assistance not implemented
 Newsletter opt in,buyer retention,could,yes,no,Requires consent record unsubscribe and delivery provider
-Staff roles and audit,seller settings,must,yes,partial,Roles exist; detailed audit and last owner guard pending
+Staff roles and audit,seller settings,must,yes,partial,Roles exist; owner audit log records staff writes to products HPP vouchers and storefront plus role return payment and shipment actions; last owner guard pending
 Warehouse and courier settings,seller settings,should,yes,partial,Single origin config exists; settings UI absent
 Shopee wallet and seller balance,seller finance,could,yes,skip,Shopee financial account cannot be reproduced
 Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision

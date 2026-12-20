@@ -67,6 +67,14 @@ async function main() {
   check('anyone CANNOT inflate traffic', await assertFails(setDoc(doc(anon, 'zarqa_traffic_daily/2026-12-20'), { sessions: 999 })).then(() => true, () => false));
   check('owner CANNOT edit traffic', await assertFails(setDoc(doc(owner, 'zarqa_traffic_daily/2026-12-20'), { sessions: 1 })).then(() => true, () => false));
   check('owner CANNOT read visit sessions', await assertFails(getDoc(doc(owner, 'zarqa_visit_sessions/2026-12-20_abc'))).then(() => true, () => false));
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), 'zarqa_audit/a1'), { actorUid: 'wh-uid', action: 'updated', targetType: 'product', targetId: 'p1' });
+  });
+  check('owner CAN read the audit log', await assertSucceeds(getDoc(doc(owner, 'zarqa_audit/a1'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT read the audit log', await assertFails(getDoc(doc(warehouse, 'zarqa_audit/a1'))).then(() => true, () => false));
+  check('other app owner CANNOT read the audit log', await assertFails(getDoc(doc(otherAppOwner, 'zarqa_audit/a1'))).then(() => true, () => false));
+  check('owner CANNOT write the audit log', await assertFails(setDoc(doc(owner, 'zarqa_audit/a2'), { action: 'fake' })).then(() => true, () => false));
+  check('owner CANNOT delete audit entries', await assertFails(deleteDoc(doc(owner, 'zarqa_audit/a1'))).then(() => true, () => false));
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 
