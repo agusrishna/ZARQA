@@ -66,6 +66,7 @@ export interface Order {
     history?: Array<{ status: ShippingStatus; provider_status: string; at: number }>;
     // Owner decision after a failed or returned shipment; `at` is in seconds.
     followup?: { action: 'reship' | 'refund'; note: string; by: string; at: number };
+    parcel_stock?: 'restocked' | 'no_restock';
     previous_shipments?: Array<{ biteship_order_id: string; waybill_number: string; provider_status: string; closed_at: number }>;
     customer_name: string;
     phone: string;

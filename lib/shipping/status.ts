@@ -55,6 +55,13 @@ export function canRefundShipment(order: Pick<Order, 'status' | 'payment' | 'shi
   return canReshipShipment(order) || (followupOpen(order) && order.shipping.provider_status === 'disposed');
 }
 
+// Mirrors ready_for_stock in functions/services/parcel_return.py.
+export function canDecideParcelStock(order: Pick<Order, 'status' | 'payment' | 'shipping'>) {
+  return order.status === 'cancelled' && order.payment.status === 'paid'
+    && order.shipping.followup?.action === 'refund' && RESHIPPABLE.has(order.shipping.provider_status ?? '')
+    && !order.shipping.parcel_stock;
+}
+
 export function shippingHistory(order: Pick<Order, 'shipping'>) {
   const history = order.shipping.history;
   if (!Array.isArray(history)) return [];

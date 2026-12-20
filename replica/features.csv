@@ -23,7 +23,7 @@ Seller task dashboard,seller dashboard,must,yes,partial,GMV order count task sho
 Seller order queue and filters,seller orders,must,yes,partial,Bounded filters exact ID lookup saved views and mobile order cards exist; staging validation remains open
 Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and labels exist; live provider unverified
 Bulk shipment and label print,seller logistics,must,yes,partial,Bulk pickup and label selection have separate eligibility counts and partial response feedback; live provider recovery remains open
-Shipment exception handling,seller logistics,must,yes,partial,Open PR 15 proposes returned shipment actions
+Shipment exception handling,seller logistics,must,yes,partial,Staff reship or cancel for refund a failed or returned parcel with buyer notices and record which returned units go back to stock; actual refund transfer stays manual
 Return and refund review,seller aftersales,must,yes,partial,Return review exists; money movement manual
 Product CRUD with SKU matrix,seller catalog,must,yes,partial,Product pages and core publish validation exist; media workflow gaps
 Product media management,seller catalog,must,yes,partial,Storage integration needs production verification
