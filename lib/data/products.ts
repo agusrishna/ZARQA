@@ -1,7 +1,17 @@
 import 'server-only';
 
 import { adminDb } from '@/lib/firebase/admin';
-import type { Product } from '@/lib/types/product';
+import type { FlashSale, Product } from '@/lib/types/product';
+
+// Plain numbers so the product can be passed to client components.
+function toFlashSale(value: unknown): FlashSale | undefined {
+  const flash = value as Record<string, unknown> | null;
+  const starts = (flash?.startsAt as { toMillis?: () => number } | undefined)?.toMillis?.();
+  const ends = (flash?.endsAt as { toMillis?: () => number } | undefined)?.toMillis?.();
+  if (!flash || starts === undefined || ends === undefined) return undefined;
+  if (typeof flash.id !== 'string' || typeof flash.price !== 'number' || typeof flash.quota !== 'number' || typeof flash.sold !== 'number') return undefined;
+  return { id: flash.id, price: flash.price, startsAt: starts, endsAt: ends, quota: flash.quota, sold: flash.sold };
+}
 
 function toProduct(id: string, data: FirebaseFirestore.DocumentData): Product {
   return {
@@ -13,6 +23,7 @@ function toProduct(id: string, data: FirebaseFirestore.DocumentData): Product {
     category: data.category,
     price: data.price,
     compareAtPrice: data.compareAtPrice ?? undefined,
+    flashSale: toFlashSale(data.flashSale),
     weight_grams: data.weight_grams,
     variants: data.variants ?? [],
     images: data.images ?? [],

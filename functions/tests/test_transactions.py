@@ -374,3 +374,41 @@ def test_biteship_contract(shop,monkeypatch):
     payload=post.call_args.kwargs['json']
     assert payload['origin_area_id'] and payload['destination_area_id']=='AREA'
     assert payload['items']==[{'name':'Baju','value':100000,'weight':600,'quantity':2}]
+
+
+def test_flash_sale_price_claims_and_returns_quota(shop):
+    import datetime
+    ref, buy, _ = shop
+    now = datetime.datetime.now(datetime.timezone.utc)
+    ref.update({'variants': [{'sku': sku, 'size': sku, 'color': 'blue', 'stock': 5, 'reserved': 0} for sku in 'SM'],
+                'flashSale': {'id': 'fs-test-1', 'price': 80000, 'startsAt': now - datetime.timedelta(hours=1),
+                              'endsAt': now + datetime.timedelta(hours=1), 'quota': 2, 'sold': 0}})
+    # Two units fit the quota at the flash price.
+    first = buy('SM')
+    assert first['total'] == 2 * 80000 + 15000
+    order = db.collection('orders').document(first['order_id']).get().to_dict()
+    assert [i.get('flash_sale_id') for i in order['items']] == ['fs-test-1', 'fs-test-1']
+    assert order['items'][0]['regular_price'] == 100000
+    assert ref.get().get('flashSale')['sold'] == 2
+    # Quota used up: the regular price applies.
+    second = buy('S')
+    assert second['total'] == 100000 + 15000
+    # An expired order gives its flash quota back; a paid one keeps it.
+    ledger.apply_webhook(first['order_id'], first['order_id'], 'expire', first['total'])
+    assert ref.get().get('flashSale')['sold'] == 0
+    ledger.apply_webhook(second['order_id'], second['order_id'], 'expire', second['total'])
+    assert ref.get().get('flashSale')['sold'] == 0
+    third = buy('S')
+    assert third['total'] == 80000 + 15000
+    ledger.apply_webhook(third['order_id'], third['order_id'], 'settlement', third['total'])
+    assert ref.get().get('flashSale')['sold'] == 1
+
+
+def test_flash_sale_outside_its_window_is_ignored(shop):
+    import datetime
+    ref, buy, _ = shop
+    now = datetime.datetime.now(datetime.timezone.utc)
+    ref.update({'flashSale': {'id': 'fs-later', 'price': 80000, 'startsAt': now + datetime.timedelta(hours=1),
+                              'endsAt': now + datetime.timedelta(hours=2), 'quota': 5, 'sold': 0}})
+    assert buy('S')['total'] == 100000 + 15000
+    assert ref.get().get('flashSale')['sold'] == 0

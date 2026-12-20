@@ -9,7 +9,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { Timestamp, addDoc, collection, deleteDoc, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { Timestamp, addDoc, collection, deleteDoc, deleteField, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 
 const PROJECT_ID = 'zarqa-rules-test';
 
@@ -61,6 +61,26 @@ async function main() {
   check('warehouse_manager CAN set a size guide', await assertSucceeds(updateDoc(doc(warehouse, 'products/p1'), { sizeGuide: 'S: lebar dada 48 cm' })).then(() => true, () => false));
   check('staff CANNOT store a size guide over 2000 characters', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: 'x'.repeat(2001) })).then(() => true, () => false));
   check('staff CANNOT store a non-text size guide', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: { S: 48 } })).then(() => true, () => false));
+  const flash = (extra: Record<string, unknown> = {}) => ({
+    id: 'fs-rules-1', price: 80000, startsAt: Timestamp.fromMillis(Date.now()), endsAt: Timestamp.fromMillis(Date.now() + 3600_000), quota: 5, sold: 0, ...extra,
+  });
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), 'products/flash1'), { name: 'Gamis', price: 100000, variants: [] });
+  });
+  check('owner CAN schedule a flash sale', await assertSucceeds(updateDoc(doc(owner, 'products/flash1'), { flashSale: flash() })).then(() => true, () => false));
+  check('warehouse_manager CANNOT change a flash sale', await assertFails(updateDoc(doc(warehouse, 'products/flash1'), { flashSale: flash({ price: 70000 }) })).then(() => true, () => false));
+  check('warehouse_manager CAN edit a product with a flash sale', await assertSucceeds(updateDoc(doc(warehouse, 'products/flash1'), { name: 'Gamis Baru' })).then(() => true, () => false));
+  check('staff CANNOT drop the price below the flash price', await assertFails(updateDoc(doc(owner, 'products/flash1'), { price: 80000 })).then(() => true, () => false));
+  check('owner CANNOT set a flash price at or above the price', await assertFails(updateDoc(doc(owner, 'products/flash1'), { flashSale: flash({ id: 'fs-rules-2', price: 100000 }) })).then(() => true, () => false));
+  check('owner CANNOT run a flash sale over 7 days', await assertFails(updateDoc(doc(owner, 'products/flash1'), { flashSale: flash({ id: 'fs-rules-2', endsAt: Timestamp.fromMillis(Date.now() + 8 * 86400_000) }) })).then(() => true, () => false));
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await updateDoc(doc(admin.firestore(), 'products/flash1'), { 'flashSale.sold': 3 });
+  });
+  check('owner CANNOT reset used quota on the same sale', await assertFails(updateDoc(doc(owner, 'products/flash1'), { flashSale: flash({ sold: 0 }) })).then(() => true, () => false));
+  check('owner CANNOT set quota below used', await assertFails(updateDoc(doc(owner, 'products/flash1'), { flashSale: flash({ sold: 3, quota: 2 }) })).then(() => true, () => false));
+  check('owner CAN change price of the same sale', await assertSucceeds(updateDoc(doc(owner, 'products/flash1'), { flashSale: flash({ sold: 3, price: 75000 }) })).then(() => true, () => false));
+  check('owner CANNOT start a new sale with used quota', await assertFails(updateDoc(doc(owner, 'products/flash1'), { flashSale: flash({ id: 'fs-rules-3', sold: 3 }) })).then(() => true, () => false));
+  check('owner CAN remove a flash sale', await assertSucceeds(updateDoc(doc(owner, 'products/flash1'), { flashSale: deleteField() })).then(() => true, () => false));
   await testEnv.withSecurityRulesDisabled(async (admin) => {
     await setDoc(doc(admin.firestore(), 'zarqa_audit/a1'), { actorUid: 'wh-uid', action: 'updated', targetType: 'product', targetId: 'p1' });
   });

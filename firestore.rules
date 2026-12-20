@@ -18,6 +18,26 @@ service cloud.firestore {
     }
 
     // Free-text size guide on a product; the store page shows how to measure when it is absent.
+    // Scheduled flash price. Only the owner may change it; the same sale
+    // (same id) keeps the quota Functions used, a new sale starts at zero.
+    function validFlashSale() {
+      let next = request.resource.data.get('flashSale', null);
+      let prev = resource == null ? null : resource.data.get('flashSale', null);
+      return next == null || (
+        next.price is int && request.resource.data.price is int && next.price < request.resource.data.price
+        && (next == prev || (isOwner()
+          && next.keys().hasOnly(['id', 'price', 'startsAt', 'endsAt', 'quota', 'sold'])
+          && next.keys().hasAll(['id', 'price', 'startsAt', 'endsAt', 'quota', 'sold'])
+          && next.id is string && next.id.size() >= 8 && next.id.size() <= 40
+          && next.price > 0
+          && next.startsAt is timestamp && next.endsAt is timestamp
+          && next.endsAt > next.startsAt && next.endsAt <= next.startsAt + duration.value(7, 'd')
+          && next.quota is int && next.quota >= 1 && next.quota <= 10000
+          && next.sold is int
+          && ((prev != null && next.id == prev.id && next.sold == prev.sold && next.quota >= prev.sold)
+              || (next.sold == 0 && (prev == null || next.id != prev.id))))));
+    }
+
     function validSizeGuide() {
       return !('sizeGuide' in request.resource.data)
         || (request.resource.data.sizeGuide is string && request.resource.data.sizeGuide.size() <= 2000);
@@ -179,7 +199,7 @@ service cloud.firestore {
     // never on this document, so it can be public-read without leaking HPP.
     match /products/{productId} {
       allow read: if true;
-      allow update, create: if isStaff() && validSizeGuide();
+      allow update, create: if isStaff() && validSizeGuide() && validFlashSale();
       allow delete: if isOwner();
 
       // base_hpp — owner-only, never exposed to warehouse_manager or customers.
