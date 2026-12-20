@@ -16,7 +16,9 @@ function lastSevenUtcDays() {
 }
 
 export default function SellerPerformancePage() {
-  const { isStaff, isOwner, loading: roleLoading } = useRole();
+  const { hasRole, loading: roleLoading } = useRole();
+  const isStaff = hasRole('operations', 'marketing', 'finance');
+  const isOwner = hasRole('finance');
   const [days, setDays] = useState<Array<Pick<DailyStats, 'date' | 'gmv' | 'orders_count' | 'items_sold'>>>([]);
   const [topProducts, setTopProducts] = useState<Array<{ id: string; name: string; soldCount: number }>>([]);
   const [loading, setLoading] = useState(true);

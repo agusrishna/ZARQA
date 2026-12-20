@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from google.cloud import firestore
 from shared.firestore_client import db
 from shared.transactions import transact
+from services.flash_sale import released_sold
 from services.stock_service import find_variant, with_permanent_deduction, with_reserved_delta
 
 SETTLED_STATUSES = {'settlement', 'capture'}
@@ -55,12 +56,18 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
             raise ValueError('Inconsistent voucher reservation')
 
     changes = {}
+    flash_back = {}
     for item in order['items']:
         pid, sku, qty = item['productId'], item['sku'], item['quantity']
         if pid not in changes:
             ref = db.collection('products').document(pid)
             product = ref.get(transaction=transaction).to_dict() or {}
             changes[pid] = ref, product.get('variants', []), 0
+            if not paid:
+                # A released reservation gives its flash sale quota back.
+                sold = released_sold(product, [i for i in order['items'] if i['productId'] == pid])
+                if sold is not None:
+                    flash_back[pid] = sold
         ref, variants, count = changes[pid]
         variant = find_variant(variants, sku)
         if not variant or not 0 < qty <= variant['reserved'] <= variant['stock']:
@@ -70,8 +77,10 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
         changes[pid] = ref, updated, count + qty
 
     now = firestore.SERVER_TIMESTAMP
-    for ref, variants, count in changes.values():
+    for pid, (ref, variants, count) in changes.items():
         patch = {'variants': variants}
+        if pid in flash_back:
+            patch['flashSale.sold'] = flash_back[pid]
         if paid:
             patch['soldCount'] = firestore.Increment(count)
         transaction.update(ref, patch)

@@ -1,3 +1,4 @@
+import datetime
 import time
 import uuid
 import hashlib
@@ -10,7 +11,10 @@ from adapters import biteship
 from services.checkout_timing import CheckoutTiming
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
+from services.shipping_settings import load_shipping_settings
+from services.bundles import active_bundles, bundle_savings
 from shared.transactions import transact
+from services.flash_sale import flash_price
 from services.stock_service import InsufficientStockError, find_variant, with_reserved_delta
 
 
@@ -91,7 +95,9 @@ def validate_courier(courier: dict, destination_district_id: str, packages: list
     if not isinstance(courier_code, str) or not courier_code.strip():
         raise CheckoutError('Ekspedisi tidak valid')
 
-    rates = biteship.get_rates(destination_district_id, packages)
+    settings = load_shipping_settings(db=db)
+    # Passed only when the owner saved settings, so the call stays the same otherwise.
+    rates = biteship.get_rates(destination_district_id, packages, *([settings] if settings else []))
     matching = next(
         (
             rate
@@ -173,7 +179,8 @@ def snap_items(result):
     lines = [{'id': item['sku'], 'price': item['price_at_purchase'],
               'quantity': item['quantity'], 'name': item['name'][:50]}
              for item in result['order_items']]
-    for name, price in [('Ongkir', result['shipping_fee']), ('Voucher', -result['discount'])]:
+    for name, price in [('Ongkir', result['shipping_fee']), ('Voucher', -result['discount']),
+                        ('Paket hemat', -result.get('bundle_discount', 0))]:
         if price:
             lines.append({'id': name, 'name': name, 'quantity': 1, 'price': price})
     if sum(line['price'] * line['quantity'] for line in lines) != result['total']:
@@ -207,6 +214,8 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     hpp_total = 0
     packages = []
     staged_variant_updates: dict = {}
+    flash_claims: dict = {}
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
 
     for item in items_input:
         pid = item['productId']
@@ -231,9 +240,12 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
 
         # Server is the only source of truth for price — any client-sent
         # price is ignored entirely, preventing checkout price manipulation.
-        price = data.get('price')
+        # A live flash sale lowers the price while its quota lasts.
+        price, flash_id = flash_price(data, qty, flash_claims.get(product_ref, 0), now_utc)
         if type(price) is not int or price <= 0:
             raise CheckoutError('Harga produk tidak valid')
+        if flash_id:
+            flash_claims[product_ref] = flash_claims.get(product_ref, 0) + qty
         hpp = cost_snap.to_dict().get('base_hpp', 0) if cost_snap else 0
 
         subtotal += price * qty
@@ -247,6 +259,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
             'color': variant['color'],
             'quantity': qty,
             'price_at_purchase': price,
+            **({'flash_sale_id': flash_id, 'regular_price': data['price']} if flash_id else {}),
             'weight_grams': shipping_item['weight'],
             'image': (data.get('images') or [''])[0],
         })
@@ -258,14 +271,22 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     # Voucher lookup also happens in the read phase (Firestore transactions
     # require all reads before any write) — discount is server-computed,
     # never taken from the client.
-    _, discount = _resolve_voucher(transaction, voucher_code, subtotal)
+    quantities = {}
+    for line in order_items:
+        quantities[line['productId']] = quantities.get(line['productId'], 0) + line['quantity']
+    bundle_discount, bundles_applied = bundle_savings(active_bundles(db, transaction), quantities)
+    bundle_discount = min(bundle_discount, subtotal)
+    # Bundle savings lower the voucher-eligible goods total, including its
+    # minimum spend. Both decisions are made inside the same transaction.
+    voucher_base = subtotal - bundle_discount
+    _, discount = _resolve_voucher(transaction, voucher_code, voucher_base)
 
     # Shipping fee is validated server-side against live Biteship rates —
     # the client-provided price is never used directly.
     if packages != quoted_packages:
         raise ShippingQuoteChangedError('Produk berubah. Hitung ulang ongkir.')
     shipping_fee = courier['price']
-    total = subtotal + shipping_fee - discount
+    total = subtotal + shipping_fee - discount - bundle_discount
     if type(total) is not int or total <= 0:
         raise CheckoutError('Total pembayaran tidak valid')
     if expected_total is not None and (type(expected_total) is not int or expected_total != total):
@@ -277,7 +298,10 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
 
     # --- WRITE PHASE ---
     for product_ref, new_variants in staged_variant_updates.items():
-        transaction.update(product_ref, {'variants': new_variants})
+        patch = {'variants': new_variants}
+        if flash_claims.get(product_ref):
+            patch['flashSale.sold'] = firestore.Increment(flash_claims[product_ref])
+        transaction.update(product_ref, patch)
     if voucher_code:
         transaction.update(db.collection('vouchers').document(voucher_code.upper()), {
             'reservedCount': firestore.Increment(1),
@@ -286,6 +310,8 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     financials = {'subtotal': subtotal, 'shipping_fee': shipping_fee, 'total': total}
     if discount:
         financials['discount'] = discount
+    if bundle_discount:
+        financials['bundle_discount'] = bundle_discount
 
     transaction.set(order_ref, {
         'id': order_id,
@@ -294,6 +320,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         'items': order_items,
         'productIds': product_ids,
         **({'voucherCode': voucher_code.upper()} if voucher_code else {}),
+        **({'bundles': bundles_applied} if bundles_applied else {}),
         'financials': financials,
         'shipping': {
             'courier': courier['courier_code'],
@@ -324,6 +351,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         'total': total,
         'shipping_fee': shipping_fee,
         'discount': discount,
+        'bundle_discount': bundle_discount,
         'order_items': order_items,
         'customer_name': shipping['customer_name'],
         'phone': shipping['phone'],
