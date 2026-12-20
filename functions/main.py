@@ -31,6 +31,7 @@ from services.webhook_ledger import apply_webhook, PaymentMismatch
 from services.payment_recovery import settle_expired_order
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.order_chat import record_message
+from services.customer_summary import apply_customer_events
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
@@ -245,6 +246,13 @@ def on_order_notify_buyer(event: firestore_fn.Event) -> None:
     before = (event.data.before.to_dict() if event.data.before else None) or {}
     after = (event.data.after.to_dict() if event.data.after else None) or {}
     deliver_order_notices(event.params['orderId'], before, after)
+
+
+@firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
+def on_order_customer_summary(event: firestore_fn.Event) -> None:
+    before = (event.data.before.to_dict() if event.data.before else None) or {}
+    after = (event.data.after.to_dict() if event.data.after else None) or {}
+    apply_customer_events(event.params['orderId'], before, after)
 
 
 @firestore_fn.on_document_created(document='products/{productId}/reviews/{reviewId}', database=database_id)

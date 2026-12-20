@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { use, useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
@@ -86,6 +88,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
       <div className="rounded-lg border border-neutral-200 bg-white p-3 text-sm text-neutral-600">
         <p className="font-medium text-neutral-900">Alamat Pengiriman</p>
         <p>{order.shipping.customer_name} · {order.shipping.phone}</p>
+        {isStaff && <Link href={`/seller/customers/${order.userId}`} className="text-xs underline">Lihat profil pelanggan</Link>}
         <p>{order.shipping.address.detail}, {order.shipping.address.district}, {order.shipping.address.city}, {order.shipping.address.province} {order.shipping.address.postalCode}</p>
       </div>
 

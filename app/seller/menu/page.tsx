@@ -8,6 +8,7 @@ export default function SellerMenuPage() {
   const links = [
     ['Produk dan stok', '/seller/products'],
     ['Retur dan pembatalan', '/seller/returns'],
+    ['Pelanggan', '/seller/customers'],
     ['Voucher toko', '/seller/vouchers'],
     ['Performa penjualan', '/seller/performance'],
     ...(isOwner ? [
