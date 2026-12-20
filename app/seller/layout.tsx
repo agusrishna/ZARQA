@@ -35,6 +35,7 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
           <Link href="/seller/products">Produk</Link>
           <Link href="/seller/vouchers">Voucher</Link>
           {isOwner && <Link href="/seller/payments">Pembayaran</Link>}
+          {isOwner && <Link href="/seller/finance">Keuangan</Link>}
           {isOwner && <Link href="/seller/users">Pengguna</Link>}
         </nav>
       </header>
