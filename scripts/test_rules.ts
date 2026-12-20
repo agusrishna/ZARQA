@@ -125,6 +125,16 @@ async function main() {
   check('buyer CANNOT read the chat inbox', await assertFails(getDoc(doc(customer, 'order_chats/o1'))).then(() => true, () => false));
   check('staff CANNOT write the chat inbox', await assertFails(setDoc(doc(owner, 'order_chats/o1'), { lastSender: 'staff' })).then(() => true, () => false));
 
+  const prefs = 'users/customer-uid/preferences/notifications';
+  check('buyer CAN mute notice kinds', await assertSucceeds(setDoc(doc(customer, prefs), { muted: ['shipping', 'chat'], updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('buyer CAN read own notice preferences', await assertSucceeds(getDoc(doc(customer, prefs))).then(() => true, () => false));
+  check('buyer CAN unmute everything', await assertSucceeds(setDoc(doc(customer, prefs), { muted: [], updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('buyer CANNOT mute an unknown kind', await assertFails(setDoc(doc(customer, prefs), { muted: ['marketing'], updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('buyer CANNOT store extra preference fields', await assertFails(setDoc(doc(customer, prefs), { muted: [], email: true, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('other customer CANNOT read notice preferences', await assertFails(getDoc(doc(otherCustomer, prefs))).then(() => true, () => false));
+  check('other customer CANNOT change notice preferences', await assertFails(setDoc(doc(otherCustomer, prefs), { muted: ['payment'], updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('buyer CANNOT write other preference docs', await assertFails(setDoc(doc(customer, 'users/customer-uid/preferences/privacy'), { muted: [], updatedAt: serverTimestamp() })).then(() => true, () => false));
+
   await testEnv.cleanup();
 
   if (failures > 0) {

@@ -53,6 +53,18 @@ service cloud.firestore {
         allow read, write: if isSignedIn() && request.auth.uid == uid;
       }
 
+      // Which notice kinds the buyer has turned off. Functions read it
+      // before writing a notice.
+      match /preferences/notifications {
+        allow read: if isSignedIn() && request.auth.uid == uid;
+        allow create, update: if isSignedIn() && request.auth.uid == uid
+                              && request.resource.data.keys().hasOnly(['muted', 'updatedAt'])
+                              && request.resource.data.muted is list
+                              && request.resource.data.muted.hasOnly(['payment', 'shipping', 'return', 'chat'])
+                              && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
       // Order notices written by Cloud Functions. The buyer may only mark
       // their own notice as read.
       match /notifications/{noticeId} {

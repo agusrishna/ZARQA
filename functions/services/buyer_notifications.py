@@ -82,6 +82,16 @@ def order_notices(order_id, before, after):
     return notices
 
 
+NOTICE_KINDS = ('payment', 'shipping', 'return', 'chat')
+
+
+def muted_kinds(db, uid):
+    """Notice kinds the buyer turned off in users/{uid}/preferences/notifications."""
+    snapshot = db.collection('users').document(uid).collection('preferences').document('notifications').get()
+    muted = (snapshot.to_dict() or {}).get('muted') if snapshot.exists else None
+    return {kind for kind in muted if kind in NOTICE_KINDS} if isinstance(muted, list) else set()
+
+
 def deliver_order_notices(order_id, before, after):
     # Imported here so order_notices stays testable without Firestore credentials.
     from shared.firestore_client import db
@@ -89,9 +99,15 @@ def deliver_order_notices(order_id, before, after):
     uid = (after or {}).get('userId')
     if not isinstance(uid, str) or not uid:
         return 0
+    notices = order_notices(order_id, before, after)
+    if not notices:
+        return 0
+    muted = muted_kinds(db, uid)
     inbox = db.collection('users').document(uid).collection('notifications')
     created = 0
-    for notice_id, fields in order_notices(order_id, before, after):
+    for notice_id, fields in notices:
+        if fields['kind'] in muted:
+            continue
         try:
             inbox.document(notice_id).create({**fields, 'source': NOTICE_SOURCE, 'read': False, 'createdAt': firestore.SERVER_TIMESTAMP})
             created += 1
