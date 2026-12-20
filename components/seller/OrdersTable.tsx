@@ -22,7 +22,29 @@ export function OrdersTable({
   const allSelected = eligible.length > 0 && eligible.every((order) => selected.has(order.id));
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-neutral-200">
+    <>
+    <div className="space-y-3 lg:hidden">
+      {orders.map((order) => {
+        const actionable = canRequestPickup(order) || canPrintLabel(order);
+        return <article key={order.id} className="rounded-xl border border-neutral-200 bg-white p-4 text-sm shadow-sm">
+          <div className="flex items-start justify-between gap-3 border-b border-neutral-100 pb-3">
+            <div className="min-w-0"><p className="text-xs text-neutral-600">Pesanan</p><Link href={`/seller/orders/${order.id}`} className="break-all font-mono text-xs font-semibold text-accent underline">{order.id}</Link></div>
+            <input type="checkbox" aria-label={`Pilih pesanan ${order.id}`} checked={selected.has(order.id)} onChange={() => onToggle(order.id)} disabled={!actionable} className="mt-1 size-5 shrink-0" />
+          </div>
+          <div className="grid gap-2 py-3">
+            <div className="flex justify-between gap-3"><span className="text-neutral-600">Pelanggan</span><span className="max-w-[60%] truncate font-medium text-neutral-900">{order.shipping.customer_name}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-neutral-600">Total</span><span className="font-semibold text-neutral-900">{formatRupiah(order.financials.total)}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-neutral-600">Pembayaran</span><span className="font-medium text-neutral-900">{order.payment.status}</span></div>
+            <div className="flex justify-between gap-3"><span className="text-neutral-600">Pengiriman</span><span className="text-right font-medium text-neutral-900">{shippingLabel(order.shipping)}</span></div>
+          </div>
+          {shippingNeedsAttention(order.shipping) && <p className="rounded bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">Perlu tindakan</p>}
+          {order.shipping.waybill_number && <p className="mt-2 break-all font-mono text-xs text-neutral-600">Resi {order.shipping.waybill_number}</p>}
+          <Link href={`/seller/orders/${order.id}`} className="mt-3 inline-flex min-h-10 items-center font-semibold text-accent underline">Lihat detail dan tindakan</Link>
+        </article>;
+      })}
+      {orders.length === 0 && <p className="rounded-lg border border-neutral-200 bg-white p-6 text-center text-neutral-600">Belum ada pesanan.</p>}
+    </div>
+    <div className="hidden overflow-x-auto rounded-lg border border-neutral-200 lg:block">
       <table className="w-full text-sm">
         <thead className="bg-neutral-50 text-left text-xs text-neutral-500">
           <tr>
@@ -77,5 +99,6 @@ export function OrdersTable({
         </tbody>
       </table>
     </div>
+    </>
   );
 }
