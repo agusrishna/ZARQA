@@ -3,10 +3,14 @@
 Every product write that changes a variant's stock or reserved units adds
 products/{id}/stock_history/{eventId}-{sku}, with who made the change when
 a staff member did. zarqa_stock_alerts/{productId} lists the active
-variants with LOW_STOCK units or fewer available, and is removed when
-none are left.
+variants with the low-stock threshold or fewer units available, and is
+removed when none are left. The owner sets the threshold in
+zarqa_settings/stock (LOW_STOCK until then). Each alert keeps units sold
+per SKU over the last SALES_DAYS days, counted when a variant first runs
+low and refreshed daily, so the report can rank what sells.
 """
 import datetime
+import time
 
 from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
@@ -15,6 +19,16 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 HISTORY_SOURCE = 'zarqa_stock'
 ALERTS = 'zarqa_stock_alerts'
 LOW_STOCK = 3
+MAX_LOW_STOCK = 50
+SALES_DAYS = 30
+SALES_SCAN_LIMIT = 1000
+# A variant that sold at least this many units in SALES_DAYS tells staff when it runs low.
+BESTSELLER_UNITS = 3
+SETTINGS_DOC = ('zarqa_settings', 'stock')
+STAFF_NOTICES = 'zarqa_staff_notices'
+REFRESH_LIMIT = 2000
+_THRESHOLD_TTL = 300
+_threshold_cache = {'value': None, 'at': 0.0}
 RETENTION_DAYS = 180
 PURGE_BATCH = 400
 PURGE_MAX_BATCHES = 10
@@ -44,7 +58,15 @@ def reason(d_stock, d_reserved, by_staff):
     return 'system'
 
 
-def stock_changes(before, after, by_staff):
+def counted_by(before, after):
+    """The counter's uid when this write applied a new stock count, else None."""
+    count = (after or {}).get('lastStockCount')
+    if not isinstance(count, dict) or count.get('id') == ((before or {}).get('lastStockCount') or {}).get('id'):
+        return None
+    return count.get('by') if isinstance(count.get('by'), str) else ''
+
+
+def stock_changes(before, after, by_staff, counted=False):
     """One entry per SKU whose stock or reserved units changed (or that is new)."""
     old, new = _variants(before), _variants(after)
     entries = []
@@ -59,7 +81,7 @@ def stock_changes(before, after, by_staff):
             'sku': sku, 'size': str(v.get('size') or ''), 'color': str(v.get('color') or ''),
             'stockBefore': stock_before, 'stockAfter': v['stock'],
             'reservedBefore': reserved_before, 'reservedAfter': v['reserved'],
-            'reason': 'added' if not prev else reason(d_stock, d_reserved, by_staff),
+            'reason': 'added' if not prev else 'count' if counted and d_stock else reason(d_stock, d_reserved, by_staff),
         })
     for sku, v in old.items():
         if sku not in new:
@@ -67,6 +89,65 @@ def stock_changes(before, after, by_staff):
                             'stockBefore': v['stock'], 'stockAfter': 0, 'reservedBefore': v['reserved'],
                             'reservedAfter': 0, 'reason': 'removed'})
     return entries
+
+
+def clean_threshold(value):
+    """The owner's threshold, or LOW_STOCK when unset or invalid."""
+    return value if type(value) is int and 0 <= value <= MAX_LOW_STOCK else LOW_STOCK
+
+
+def read_threshold(db, now=None):
+    """The current threshold, cached for a few minutes per instance."""
+    now = time.monotonic() if now is None else now
+    if _threshold_cache['value'] is not None and now - _threshold_cache['at'] < _THRESHOLD_TTL:
+        return _threshold_cache['value']
+    snapshot = db.collection(SETTINGS_DOC[0]).document(SETTINGS_DOC[1]).get()
+    value = clean_threshold((snapshot.to_dict() or {}).get('lowStock') if snapshot.exists else None)
+    _threshold_cache.update(value=value, at=now)
+    return value
+
+
+def sold_units(entries):
+    """Units sold per SKU from stock history entries."""
+    sold = {}
+    for entry in entries:
+        if entry.get('reason') != 'sold':
+            continue
+        units = entry.get('stockBefore', 0) - entry.get('stockAfter', 0)
+        if type(units) is int and units > 0 and isinstance(entry.get('sku'), str):
+            sold[entry['sku']] = sold.get(entry['sku'], 0) + units
+    return sold
+
+
+def recent_sales(db, product_id, now=None):
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    cutoff = now - datetime.timedelta(days=SALES_DAYS)
+    docs = (db.collection('products').document(product_id).collection('stock_history')
+            .where(filter=FieldFilter('createdAt', '>=', cutoff)).limit(SALES_SCAN_LIMIT).get())
+    return sold_units(doc.to_dict() or {} for doc in docs)
+
+
+def newly_low(low_before, low_after):
+    """SKUs that ran low in this write."""
+    was_low = {v['sku'] for v in low_before}
+    return [v for v in low_after if v['sku'] not in was_low]
+
+
+def bestseller_notices(product_id, name, event_id, variants, sales):
+    """Staff notices for variants that sell well and just ran low, as (notice_id, fields)."""
+    notices = []
+    for v in variants:
+        units = sales.get(v['sku'], 0)
+        if units < BESTSELLER_UNITS:
+            continue
+        label = ' '.join(part for part in (v.get('color'), v.get('size')) if part) or v['sku']
+        product_name = name or product_id
+        notices.append((f'stock-{product_id}-{v["sku"]}-{event_id}'[:1500], {
+            'productId': product_id, 'kind': 'stock', 'title': 'Varian laris hampir habis',
+            'body': f'{product_name} {label} tersisa {v["available"]} unit; terjual {units} dalam {SALES_DAYS} hari.',
+            'link': f'/seller/products/{product_id}/edit',
+        }))
+    return notices
 
 
 def low_variants(product, threshold=LOW_STOCK):
@@ -85,7 +166,11 @@ def record_stock_changes(product_id, before, after, event_id, actor_uid=None):
     """Returns (history entries written, alert changed)."""
     from shared.firestore_client import db
 
-    entries = stock_changes(before, after, by_staff=bool(actor_uid))
+    counter = counted_by(before, after)
+    if counter is not None:
+        # Counts are applied by a callable, so the counter comes from the product, not the write.
+        actor_uid = counter or actor_uid
+    entries = stock_changes(before, after, by_staff=bool(actor_uid), counted=counter is not None)
     written = 0
     history = db.collection('products').document(product_id).collection('stock_history')
     for entry in entries:
@@ -98,16 +183,63 @@ def record_stock_changes(product_id, before, after, event_id, actor_uid=None):
         except AlreadyExists:
             pass
 
-    low_before, low_after = low_variants(before), low_variants(after)
+    threshold = read_threshold(db)
+    low_before, low_after = low_variants(before, threshold), low_variants(after, threshold)
     if low_before == low_after and (after or {}).get('name') == (before or {}).get('name'):
         return written, False
-    alert = db.collection(ALERTS).document(product_id)
-    if low_after:
-        alert.set({'productId': product_id, 'name': str((after or {}).get('name') or ''), 'variants': low_after,
-                   'lowest': low_after[0]['available'], 'updatedAt': firestore.SERVER_TIMESTAMP})
-    else:
-        alert.delete()
+    fresh = newly_low(low_before, low_after)
+    # Sales are counted only when a variant first runs low; the daily refresh keeps them current.
+    sales = recent_sales(db, product_id) if fresh else None
+    sync_alert(db, product_id, after, low_after, sales)
+    if fresh:
+        _write_notices(db, bestseller_notices(product_id, str((after or {}).get('name') or ''), event_id, fresh, sales))
     return written, True
+
+
+def sync_alert(db, product_id, product, low, sales=None):
+    alert = db.collection(ALERTS).document(product_id)
+    if not low:
+        alert.delete()
+        return
+    fields = {'productId': product_id, 'name': str((product or {}).get('name') or ''), 'variants': low,
+              'lowest': low[0]['available'], 'updatedAt': firestore.SERVER_TIMESTAMP}
+    if sales is not None:
+        fields['sales30'] = {v['sku']: sales.get(v['sku'], 0) for v in low}
+        fields['sold30'] = sum(fields['sales30'].values())
+    # Merge keeps the last sales counts when this write did not recount them.
+    alert.set(fields, merge=True)
+
+
+def _write_notices(db, notices):
+    for notice_id, fields in notices:
+        try:
+            db.collection(STAFF_NOTICES).document(notice_id).create(
+                {**fields, 'source': 'zarqa_staff', 'createdAt': firestore.SERVER_TIMESTAMP})
+        except AlreadyExists:
+            pass
+
+
+def refresh_low_stock(db, limit=REFRESH_LIMIT):
+    """Recompute every alert with the current threshold and fresh sales. Returns alerts kept."""
+    _threshold_cache.update(value=None, at=0.0)
+    threshold = read_threshold(db)
+    alerts = {alert.id: alert.reference for alert in db.collection(ALERTS).limit(limit).get()}
+    products = db.collection('products').where(filter=FieldFilter('isActive', '==', True)).limit(limit).get()
+    kept, scanned = 0, set()
+    for doc in products:
+        scanned.add(doc.id)
+        low = low_variants(doc.to_dict() or {}, threshold)
+        if low:
+            sync_alert(db, doc.id, doc.to_dict(), low, recent_sales(db, doc.id))
+            kept += 1
+        elif doc.id in alerts:
+            alerts[doc.id].delete()
+    if len(products) < limit:
+        # Every active product was scanned: the rest are inactive or deleted.
+        for product_id, reference in alerts.items():
+            if product_id not in scanned:
+                reference.delete()
+    return kept
 
 
 def remove_stock_alert(product_id):

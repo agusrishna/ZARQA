@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Timestamp, deleteField, doc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Product } from '@/lib/types/product';
+import { flashBelowCost } from '@/lib/product/margin';
 import { formatWibTime, liveFlash, toMs, validateFlashDraft } from '@/lib/product/flashSale';
 import { fromWibInput, toWibInput } from '@/lib/storefront/campaigns';
 
@@ -17,7 +18,8 @@ function newId() {
 
 // Owner-only scheduled price. The server applies it at checkout while the
 // window is open and the quota lasts.
-export function FlashSaleEditor({ product }: { product: Product }) {
+// hpp: the product's cost (0 when not recorded), for the below-cost warning.
+export function FlashSaleEditor({ product, hpp = 0 }: { product: Product; hpp?: number }) {
   const current = product.flashSale;
   const [nowMs] = useState(() => Date.now());
   const [price, setPrice] = useState(current?.price ?? 0);
@@ -90,7 +92,8 @@ export function FlashSaleEditor({ product }: { product: Product }) {
       </div>
       <div className="grid grid-cols-2 gap-2 text-sm">
         <label className="space-y-1"><span className="block text-xs text-neutral-600">Harga flash (Rp)</span>
-          <input required type="number" min="1" step="1" value={price || ''} onChange={(e) => setPrice(Number(e.target.value))} className="w-full rounded-md border border-neutral-300 p-2" /></label>
+          <input required type="number" min="1" step="1" value={price || ''} onChange={(e) => setPrice(Number(e.target.value))} className="w-full rounded-md border border-neutral-300 p-2" />
+          {flashBelowCost(Number(price), hpp) && <span role="status" className="block text-xs text-amber-800">{flashBelowCost(Number(price), hpp)}</span>}</label>
         <label className="space-y-1"><span className="block text-xs text-neutral-600">Kuota (unit)</span>
           <input required type="number" min="1" step="1" value={quota || ''} onChange={(e) => setQuota(Number(e.target.value))} className="w-full rounded-md border border-neutral-300 p-2" /></label>
         <label className="space-y-1"><span className="block text-xs text-neutral-600">Mulai (WIB)</span>

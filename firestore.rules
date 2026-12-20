@@ -19,8 +19,16 @@ service cloud.firestore {
         : request.auth.token.get('zarqa_roles', []);
     }
 
+    // A staff token issued before the owner removed one of the user's roles
+    // is refused, so old access ends now instead of when the token expires.
+    // Evaluated only after a role matched, so customers pay no extra read.
+    function tokenCurrent() {
+      let marker = /databases/$(database)/documents/zarqa_access_revocations/$(request.auth.uid);
+      return !exists(marker) || request.auth.token.iat > get(marker).data.validAfter;
+    }
+
     function hasRole(name) {
-      return isSignedIn() && (name in roles() || (roles().size() == 0 && role() == name));
+      return isSignedIn() && (name in roles() || (roles().size() == 0 && role() == name)) && tokenCurrent();
     }
 
     function isOwner() {
@@ -30,10 +38,12 @@ service cloud.firestore {
     // Free-text size guide on a product; the store page shows how to measure when it is absent.
     // Scheduled flash price. Only the owner may change it; the same sale
     // (same id) keeps the quota Functions used, a new sale starts at zero.
-    // Optional cap on units of one product per order; checkout enforces it.
+    // Optional caps on units of one product, per order and per buyer; checkout enforces them.
     function validPurchaseLimit() {
       let cap = request.resource.data.get('maxPerOrder', null);
-      return cap == null || (cap is int && cap >= 1 && cap <= 99);
+      let buyerCap = request.resource.data.get('maxPerBuyer', null);
+      return (cap == null || (cap is int && cap >= 1 && cap <= 99))
+        && (buyerCap == null || (buyerCap is int && buyerCap >= 1 && buyerCap <= 99));
     }
 
     function validFlashSale() {
@@ -161,6 +171,11 @@ service cloud.firestore {
     // Profile documents. `role` mirrors the JWT custom claim for display only —
     // it can never be set/changed by a direct client write, only by the
     // set_user_role Cloud Function (Admin SDK, bypasses these rules).
+    // Session cutoffs written by Functions when roles are removed; TTL deletes them.
+    match /zarqa_access_revocations/{uid} {
+      allow read, write: if false;
+    }
+
     match /users/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isOwner());
 
@@ -180,6 +195,19 @@ service cloud.firestore {
         allow read, write: if isSignedIn() && request.auth.uid == uid;
       }
 
+      // Restock requests, removed by Functions once the buyer is told.
+      match /stock_alerts/{alertId} {
+        allow read, delete: if isSignedIn() && request.auth.uid == uid;
+        allow create: if isSignedIn() && request.auth.uid == uid
+                      && request.resource.data.keys().hasOnly(['productId', 'sku', 'createdAt'])
+                      && request.resource.data.productId is string && request.resource.data.sku is string
+                      && request.resource.data.sku.size() > 0 && request.resource.data.sku.size() <= 64
+                      && alertId == request.resource.data.productId + '__' + request.resource.data.sku
+                      && exists(/databases/$(database)/documents/products/$(request.resource.data.productId))
+                      && request.resource.data.createdAt == request.time;
+        allow update: if false;
+      }
+
       // Which notice kinds the buyer has turned off. Functions read it
       // before writing a notice.
       // When this staff member last opened the staff notices; unread counts
@@ -197,7 +225,17 @@ service cloud.firestore {
         allow create, update: if isSignedIn() && request.auth.uid == uid
                               && request.resource.data.keys().hasOnly(['muted', 'updatedAt'])
                               && request.resource.data.muted is list
-                              && request.resource.data.muted.hasOnly(['payment', 'shipping', 'return', 'chat', 'cart'])
+                              && request.resource.data.muted.hasOnly(['payment', 'shipping', 'return', 'chat', 'cart', 'product'])
+                              && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // Opt-in for owner broadcasts; updatedAt records the consent change.
+      match /preferences/promotions {
+        allow read: if isSignedIn() && request.auth.uid == uid;
+        allow create, update: if isSignedIn() && request.auth.uid == uid
+                              && request.resource.data.keys().hasOnly(['zarqaPromotions', 'updatedAt'])
+                              && request.resource.data.zarqaPromotions is bool
                               && request.resource.data.updatedAt == request.time;
         allow delete: if false;
       }
@@ -218,8 +256,16 @@ service cloud.firestore {
     match /products/{productId} {
       allow read: if true;
       allow update, create: if (isOwner() || hasRole('catalog_manager') || isWarehouse())
-        && validSizeGuide() && validFlashSale() && validPurchaseLimit();
+        && validSizeGuide() && validFlashSale() && validPurchaseLimit()
+        // Only the stock count callable sets this; it labels the change in the stock history.
+        && request.resource.data.get('lastStockCount', null) == (resource == null ? null : resource.data.get('lastStockCount', null));
       allow delete: if isOwner();
+
+      // Stock counts (stock opname), written by the stock count callable.
+      match /stock_counts/{countId} {
+        allow read: if isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff');
+        allow write: if false;
+      }
 
       // Stock changes per SKU, written by Cloud Functions.
       match /stock_history/{entryId} {
@@ -320,6 +366,27 @@ service cloud.firestore {
       }
     }
 
+    // Owner broadcasts. Created as queued; the trigger sends or rejects them.
+    match /zarqa_broadcasts/{broadcastId} {
+      allow read: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['title', 'body', 'link', 'status', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasAll(['title', 'body', 'link', 'status', 'createdBy', 'createdAt'])
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
+        && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 300
+        && request.resource.data.link is string && request.resource.data.link.size() <= 120
+        && (request.resource.data.link == '' || request.resource.data.link.matches('^/([a-z0-9_?=&-][a-z0-9/_?=&-]*)?$'))
+        && request.resource.data.status == 'queued'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /zarqa_settings/broadcast_state {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
     // Owner articles. Anyone can read a published article once its time has
     // come; drafts and scheduled ones stay with the owner.
     match /zarqa_articles/{slug} {
@@ -365,6 +432,17 @@ service cloud.firestore {
     }
 
     // Products with few units left, kept by Cloud Functions.
+    // Low-stock threshold, 0–50 units. Functions apply it to every product.
+    match /zarqa_settings/stock {
+      allow read: if isStaff();
+      allow create, update: if (isOwner() || isWarehouse())
+        && request.resource.data.keys().hasOnly(['lowStock', 'updatedAt'])
+        && request.resource.data.lowStock is int
+        && request.resource.data.lowStock >= 0 && request.resource.data.lowStock <= 50
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /zarqa_stock_alerts/{productId} {
       allow read: if isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff') || hasRole('catalog_manager');
       allow write: if false;
@@ -410,6 +488,31 @@ service cloud.firestore {
     // Vouchers — public read (customers browse/apply at checkout), staff
     // manage. Discount amounts are always recomputed server-side in
     // checkout_payment, never trusted from the client.
+    // Loyalty rules: anyone can read them (checkout shows the offer), owner edits.
+    match /zarqa_settings/loyalty {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['enabled', 'earnPer', 'pointValue', 'maxRedeemPercent', 'expiryMonths', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['enabled', 'earnPer', 'pointValue', 'maxRedeemPercent', 'expiryMonths'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.earnPer is int && request.resource.data.earnPer >= 100 && request.resource.data.earnPer <= 1000000
+        && request.resource.data.pointValue is int && request.resource.data.pointValue >= 1 && request.resource.data.pointValue <= 10000
+        && request.resource.data.maxRedeemPercent is int && request.resource.data.maxRedeemPercent >= 1 && request.resource.data.maxRedeemPercent <= 100
+        && request.resource.data.expiryMonths is int && request.resource.data.expiryMonths >= 1 && request.resource.data.expiryMonths <= 60
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Point balances and history: written only by Functions.
+    match /zarqa_loyalty/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isOwner());
+      allow write: if false;
+      match /ledger/{entryId} {
+        allow read: if isSignedIn() && (request.auth.uid == uid || isOwner());
+        allow write: if false;
+      }
+    }
+
     match /vouchers/{code} {
       allow read: if true;
       allow create: if (isOwner() || hasRole('marketing'))
@@ -453,6 +556,11 @@ service cloud.firestore {
         allow read: if isStaff();
         allow write: if false;
       }
+    }
+
+    // Stock count history across products (collection group query).
+    match /{path=**}/stock_counts/{countId} {
+      allow read: if isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff');
     }
 
     match /zarqa_visit_sessions/{sessionId} {

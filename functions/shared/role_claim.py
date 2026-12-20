@@ -74,9 +74,37 @@ def assign_zarqa_role(auth_client, db, uid: str, role: str, updated_at) -> None:
     profile_ref.update({'role': role, 'updatedAt': updated_at})
 
 
+REVOCATIONS = 'zarqa_access_revocations'
+# Firebase ID tokens live an hour; the marker outlives the last old token a little.
+REVOCATION_TTL_SECONDS = 65 * 60
+
+
+def revoke_old_sessions(auth_client, db, uid: str, now=None) -> int:
+    """End the user's sessions and mark tokens issued before now as stale.
+
+    Refresh tokens and session cookies stop working at once. ID tokens already
+    issued stay valid for up to an hour, so Rules and callables also compare a
+    token's issue time with this marker. Returns the cutoff in seconds.
+    """
+    import datetime
+    auth_client.revoke_refresh_tokens(uid)
+    after_ms = getattr(auth_client.get_user(uid), 'tokens_valid_after_timestamp', None)
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    cutoff = int(after_ms // 1000) if isinstance(after_ms, (int, float)) and after_ms else int(now.timestamp())
+    db.collection(REVOCATIONS).document(uid).set({
+        'uid': uid, 'validAfter': cutoff,
+        'expiresAt': now + datetime.timedelta(seconds=REVOCATION_TTL_SECONDS),
+    })
+    return cutoff
+
+
 def assign_zarqa_roles(auth_client, db, uid: str, roles: list[str], updated_at,
                        environment: str | None = None) -> None:
-    """Change only ZARQA-scoped claims after checking the matching profile."""
+    """Change only ZARQA-scoped claims after checking the matching profile.
+
+    Removing any role also ends the user's current sessions, so the old
+    access does not outlive the change by up to an hour.
+    """
     roles = validate_roles(roles)
     user = auth_client.get_user(uid)
     profile_ref = db.collection('users').document(uid)
@@ -88,6 +116,7 @@ def assign_zarqa_roles(auth_client, db, uid: str, roles: list[str], updated_at,
                  or profile.get('role') == 'owner' or 'owner' in (profile.get('roles') or []))
     if was_owner and 'owner' not in roles:
         raise ValueError('Role owner tidak dapat diturunkan di halaman staf.')
+    previous = effective_roles(user.custom_claims or {}, environment)
     claims = dict(user.custom_claims or {})
     claims[roles_claim_for_environment(environment)] = roles
     # Remove only this environment's legacy claim; other apps and the other
@@ -95,3 +124,5 @@ def assign_zarqa_roles(auth_client, db, uid: str, roles: list[str], updated_at,
     claims.pop(role_claim_for_environment(environment), None)
     auth_client.set_custom_user_claims(uid, claims)
     profile_ref.update({'roles': roles, 'role': roles[0] if roles else 'customer', 'updatedAt': updated_at})
+    if previous - set(roles):
+        revoke_old_sessions(auth_client, db, uid)

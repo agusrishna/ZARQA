@@ -41,11 +41,17 @@ export interface Order {
   id: string;
   userId: string;
   items: OrderItem[];
+  // Upper-case code of the voucher used at checkout, if any.
+  voucherCode?: string;
   productIds: string[];
   financials: {
     subtotal: number;
     shipping_fee: number;
     discount?: number;
+    // Bundle savings, taken before the voucher.
+    bundle_discount?: number;
+    // Loyalty points redeemed, in rupiah, taken after the voucher.
+    points_discount?: number;
     total: number;
   };
   shipping: {
@@ -60,6 +66,7 @@ export interface Order {
     history?: Array<{ status: ShippingStatus; provider_status: string; at: number }>;
     // Owner decision after a failed or returned shipment; `at` is in seconds.
     followup?: { action: 'reship' | 'refund'; note: string; by: string; at: number };
+    parcel_stock?: 'restocked' | 'no_restock';
     previous_shipments?: Array<{ biteship_order_id: string; waybill_number: string; provider_status: string; closed_at: number }>;
     customer_name: string;
     phone: string;

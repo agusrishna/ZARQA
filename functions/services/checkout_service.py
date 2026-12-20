@@ -6,12 +6,15 @@ import json
 
 from google.api_core.exceptions import Aborted
 from google.cloud import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from adapters import biteship
 from services.checkout_timing import CheckoutTiming
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
-from services.purchase_limit import PurchaseLimitError, check_purchase_limits
+from services.loyalty import LoyaltyError, points_below_cost, read_redeem, stage_redeem
+from services.purchase_limit import (BUYER_ORDERS_SCANNED, PurchaseLimitError, buyer_limit, check_buyer_limits,
+                                     check_purchase_limits, units_bought)
 from services.shipping_settings import load_shipping_settings
 from services.bundles import active_bundles, below_cost_with_voucher, bundle_quantities, bundle_savings
 from shared.transactions import transact
@@ -181,7 +184,8 @@ def snap_items(result):
               'quantity': item['quantity'], 'name': item['name'][:50]}
              for item in result['order_items']]
     for name, price in [('Ongkir', result['shipping_fee']), ('Voucher', -result['discount']),
-                        ('Paket hemat', -result.get('bundle_discount', 0))]:
+                        ('Paket hemat', -result.get('bundle_discount', 0)),
+                        ('Poin', -result.get('points_discount', 0))]:
         if price:
             lines.append({'id': name, 'name': name, 'quantity': 1, 'price': price})
     if sum(line['price'] * line['quantity'] for line in lines) != result['total']:
@@ -198,8 +202,20 @@ def replay(order, fingerprint):
     return {'order_id': order['id'], 'snap_token': token}
 
 
+def _buyer_units(transaction, uid, product_ids):
+    """Units of each product in the buyer's earlier orders, read inside the checkout transaction."""
+    bought = {}
+    for pid in product_ids:
+        orders = (db.collection('orders')
+                  .where(filter=FieldFilter('userId', '==', uid))
+                  .where(filter=FieldFilter('productIds', 'array_contains', pid))
+                  .limit(BUYER_ORDERS_SCANNED))
+        bought[pid] = units_bought((doc.to_dict() for doc in transaction.get(orders)), pid)
+    return bought
+
+
 def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
-                              quoted_packages, voucher_code, order_ref, fingerprint, expected_total):
+                              quoted_packages, voucher_code, order_ref, fingerprint, expected_total, points=None):
     order_id = order_ref.id
     existing = order_ref.get(transaction=transaction)
     if existing.exists:
@@ -218,9 +234,12 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     flash_claims: dict = {}
     now_utc = datetime.datetime.now(datetime.timezone.utc)
 
+    product_data = {pid: (by_path[ref.path].to_dict() if ref.path in by_path else {}) for pid, ref in products.items()}
     try:
-        check_purchase_limits(items_input, {pid: (by_path[ref.path].to_dict() if ref.path in by_path else {})
-                                            for pid, ref in products.items()})
+        check_purchase_limits(items_input, product_data)
+        capped = [pid for pid, data in product_data.items() if buyer_limit(data) is not None]
+        if capped:
+            check_buyer_limits(items_input, product_data, _buyer_units(transaction, uid, capped))
     except PurchaseLimitError as exc:
         raise CheckoutError(str(exc)) from exc
     for item in items_input:
@@ -286,13 +305,20 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     _, discount = _resolve_voucher(transaction, voucher_code, voucher_base)
     if below_cost_with_voucher(subtotal, bundle_discount, discount, hpp_total):
         raise CheckoutError('Voucher ini tidak dapat dipakai untuk barang di keranjang. Hapus voucher untuk melanjutkan.')
+    # Points come off what is left of the goods after bundles and the voucher.
+    try:
+        redeem_points, points_discount = read_redeem(db, transaction, uid, points, voucher_base - discount)
+    except LoyaltyError as exc:
+        raise CheckoutError(str(exc)) from exc
+    if points_below_cost(voucher_base - discount, points_discount, hpp_total):
+        raise CheckoutError('Poin sebanyak ini tidak dapat dipakai untuk barang di keranjang. Kurangi poin untuk melanjutkan.')
 
     # Shipping fee is validated server-side against live Biteship rates —
     # the client-provided price is never used directly.
     if packages != quoted_packages:
         raise ShippingQuoteChangedError('Produk berubah. Hitung ulang ongkir.')
     shipping_fee = courier['price']
-    total = subtotal + shipping_fee - discount - bundle_discount
+    total = subtotal + shipping_fee - discount - bundle_discount - points_discount
     if type(total) is not int or total <= 0:
         raise CheckoutError('Total pembayaran tidak valid')
     if expected_total is not None and (type(expected_total) is not int or expected_total != total):
@@ -312,12 +338,15 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         transaction.update(db.collection('vouchers').document(voucher_code.upper()), {
             'reservedCount': firestore.Increment(1),
         })
+    stage_redeem(db, transaction, uid, order_id, redeem_points, points_discount)
 
     financials = {'subtotal': subtotal, 'shipping_fee': shipping_fee, 'total': total}
     if discount:
         financials['discount'] = discount
     if bundle_discount:
         financials['bundle_discount'] = bundle_discount
+    if points_discount:
+        financials['points_discount'] = points_discount
 
     transaction.set(order_ref, {
         'id': order_id,
@@ -327,6 +356,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         'productIds': product_ids,
         **({'voucherCode': voucher_code.upper()} if voucher_code else {}),
         **({'bundles': bundles_applied} if bundles_applied else {}),
+        **({'loyalty': {'points': redeem_points, 'value': points_discount}} if redeem_points else {}),
         'financials': financials,
         'shipping': {
             'courier': courier['courier_code'],
@@ -358,6 +388,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         'shipping_fee': shipping_fee,
         'discount': discount,
         'bundle_discount': bundle_discount,
+        'points_discount': points_discount,
         'order_items': order_items,
         'customer_name': shipping['customer_name'],
         'phone': shipping['phone'],
@@ -375,6 +406,7 @@ def run_checkout(
     request_id: str | None = None,
     expected_total: int | None = None,
     timing: CheckoutTiming | None = None,
+    points: int | None = None,
 ) -> dict:
     timing = timing or CheckoutTiming()
     with timing.measure('validate_input'):
@@ -394,7 +426,10 @@ def run_checkout(
             raise CheckoutError('ID checkout tidak valid')
         digest = hashlib.sha256(json.dumps([uid, request_id]).encode()).hexdigest()
         ref = db.collection('orders').document('ORD-' + digest[:32].upper())
-        payload = json.dumps([uid, items, shipping, courier, voucher_code, expected_total], sort_keys=True)
+        fields = [uid, items, shipping, courier, voucher_code, expected_total]
+        if points:
+            fields.append({'points': points})
+        payload = json.dumps(fields, sort_keys=True)
         fingerprint = hashlib.sha256(payload.encode()).hexdigest()
     with timing.measure('order_lookup'):
         existing = ref.get()
@@ -407,6 +442,6 @@ def run_checkout(
     try:
         with timing.measure('firestore_transaction'):
             return transact(_run_checkout_transaction, uid, items, shipping, validated, packages,
-                            voucher_code, ref, fingerprint, expected_total)
+                            voucher_code, ref, fingerprint, expected_total, points)
     except Aborted as exc:
         raise CheckoutError('Stok sedang diperbarui. Silakan coba lagi.') from exc

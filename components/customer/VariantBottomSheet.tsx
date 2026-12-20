@@ -4,10 +4,10 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Drawer } from 'vaul';
 import { effectivePrice } from '@/lib/product/flashSale';
-import type { Product } from '@/lib/types/product';
-import { availableStock } from '@/lib/types/product';
+import { availableStock, type Product } from '@/lib/types/product';
 import { useCart } from '@/lib/data/cart';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { RestockAlerts } from '@/components/customer/RestockAlerts';
 
 export function VariantBottomSheet({
   product,
@@ -43,7 +43,9 @@ export function VariantBottomSheet({
   };
 
   // The owner may cap units per order; the server checks it again at checkout.
-  const cap = product.maxPerOrder && product.maxPerOrder > 0 ? product.maxPerOrder : Infinity;
+  // The server also counts what this buyer already ordered against maxPerBuyer.
+  const cap = Math.min(product.maxPerOrder && product.maxPerOrder > 0 ? product.maxPerOrder : Infinity,
+    product.maxPerBuyer && product.maxPerBuyer > 0 ? product.maxPerBuyer : Infinity);
   const canConfirm = selectedVariant !== null && availableStock(selectedVariant) >= qty && qty <= cap;
 
   async function handleConfirm() {
@@ -131,6 +133,11 @@ export function VariantBottomSheet({
               })}
             </div>
 
+            {color !== null && (
+              <RestockAlerts uid={user?.uid} productId={product.id}
+                soldOut={product.variants.filter((v) => v.color === color && availableStock(v) <= 0).map((v) => ({ sku: v.sku, size: v.size }))} />
+            )}
+
             <div className="mb-2 flex items-center justify-between">
               <p className="text-xs font-medium text-neutral-500">Jumlah</p>
               <div className="flex items-center gap-3">
@@ -151,7 +158,7 @@ export function VariantBottomSheet({
             </div>
 
             {selectedVariant && (
-              <p className="text-xs text-neutral-500">Stok tersedia: {availableStock(selectedVariant)}{cap !== Infinity && ` · Maks. ${cap} per pesanan`}</p>
+              <p className="text-xs text-neutral-500">Stok tersedia: {availableStock(selectedVariant)}{cap !== Infinity && ` · Maks. ${cap} per ${product.maxPerBuyer && product.maxPerBuyer <= (product.maxPerOrder || Infinity) ? 'pembeli' : 'pesanan'}`}</p>
             )}
           </div>
 

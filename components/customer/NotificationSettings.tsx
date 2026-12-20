@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { NOTICE_KIND_OPTIONS, saveMutedNoticeKinds, useMutedNoticeKinds } from '@/lib/data/notifications';
+import { NOTICE_KIND_OPTIONS, saveMutedNoticeKinds, savePromotionsOptIn, useMutedNoticeKinds, usePromotionsOptIn } from '@/lib/data/notifications';
 
 export function NotificationSettings({ uid }: { uid: string }) {
   const { muted, error } = useMutedNoticeKinds(uid);
+  const promotions = usePromotionsOptIn(uid);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
@@ -15,6 +16,18 @@ export function NotificationSettings({ uid }: { uid: string }) {
     setSaveError('');
     try {
       await saveMutedNoticeKinds(uid, next);
+    } catch {
+      setSaveError('Pengaturan belum tersimpan. Coba lagi.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function togglePromotions(enabled: boolean) {
+    setSaving(true);
+    setSaveError('');
+    try {
+      await savePromotionsOptIn(uid, enabled);
     } catch {
       setSaveError('Pengaturan belum tersimpan. Coba lagi.');
     } finally {
@@ -42,6 +55,14 @@ export function NotificationSettings({ uid }: { uid: string }) {
               </span>
             </label>
           ))}
+          <label className="flex items-start gap-2 border-t border-neutral-200 pt-2">
+            <input type="checkbox" className="mt-1" checked={promotions === true} disabled={promotions === undefined}
+              onChange={(event) => togglePromotions(event.target.checked)} />
+            <span>
+              <span className="font-medium text-neutral-900">Promosi dan kabar koleksi</span>
+              <span className="block text-xs text-neutral-500">Pengumuman dari ZARQA, paling banyak sekali sehari. Matikan kapan saja.</span>
+            </span>
+          </label>
           <p className="text-xs text-neutral-500">Berlaku untuk notifikasi baru. Status pesanan tetap terlihat di halaman pesanan.</p>
         </fieldset>
       )}
