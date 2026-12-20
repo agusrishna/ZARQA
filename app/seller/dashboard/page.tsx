@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRole } from '@/lib/auth/useRole';
 import { useTodayFinancials, useTodayStats } from '@/lib/data/stats';
 import { StatTile } from '@/components/seller/StatTile';
+import { LowStockCard } from '@/components/seller/LowStockCard';
 import { useDashboardQueueCounts } from '@/lib/data/queueCounts';
 import { DASHBOARD_ORDER_QUEUES, orderQueueHref, queueCountLabel } from '@/lib/seller/dashboardQueues';
 
@@ -13,6 +14,7 @@ export default function SellerDashboardPage() {
   const canReturns = hasRole('operations', 'warehouse_manager', 'warehouse_staff', 'returns_manager');
   const canStats = hasRole('operations', 'marketing', 'finance');
   const canFinance = hasRole('finance');
+  const canStock = hasRole('operations', 'warehouse_manager', 'warehouse_staff', 'catalog_manager');
   const counts = useDashboardQueueCounts(canOrders, canReturns);
   const { data: stats } = useTodayStats(canStats);
   // `enabled: isOwner` keeps private HPP-derived figures out of staff reads.
@@ -34,6 +36,7 @@ export default function SellerDashboardPage() {
           Selisih subtotal dan HPP belum memperhitungkan diskon, ongkir, biaya provider, atau retur.
         </p>
       )}
+      {canStock && <LowStockCard />}
       {(canOrders || canReturns || canFinance) && <section aria-labelledby="seller-tasks-title" className="space-y-3 pt-2">
         <div>
           <h2 id="seller-tasks-title" className="text-lg font-semibold text-neutral-900">Antrean kerja</h2>

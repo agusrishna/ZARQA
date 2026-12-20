@@ -53,14 +53,16 @@ async function main() {
   const owner = testEnv.authenticatedContext('owner-uid', { zarqa_role: 'owner' }).firestore();
   const otherAppOwner = testEnv.authenticatedContext('other-app-owner', { role: 'owner' }).firestore();
   const supportMarketing = testEnv.authenticatedContext('support-marketing', { zarqa_roles: ['customer_support', 'marketing'] }).firestore();
+  const supportOnly = testEnv.authenticatedContext('support-only', { zarqa_roles: ['customer_support'] }).firestore();
   const warehouseStaff = testEnv.authenticatedContext('warehouse-staff', { zarqa_roles: ['warehouse_staff'] }).firestore();
   const marketingOnly = testEnv.authenticatedContext('marketing-only', { zarqa_roles: ['marketing'] }).firestore();
 
   check('anon can read public product', await assertSucceeds(getDoc(doc(anon, 'products/p1'))).then(() => true, () => false));
   check('anon CANNOT read product costs', await assertFails(getDoc(doc(anon, 'products/p1/costs/current'))).then(() => true, () => false));
   check('warehouse_manager CANNOT read product costs', await assertFails(getDoc(doc(warehouse, 'products/p1/costs/current'))).then(() => true, () => false));
-  check('multi-role staff CANNOT read product costs', await assertFails(getDoc(doc(supportMarketing, 'products/p1/costs/current'))).then(() => true, () => false));
+  check('support CANNOT read product costs', await assertFails(getDoc(doc(supportOnly, 'products/p1/costs/current'))).then(() => true, () => false));
   check('owner CAN read product costs', await assertSucceeds(getDoc(doc(owner, 'products/p1/costs/current'))).then(() => true, () => false));
+  check('marketing CAN read product costs for voucher margins', await assertSucceeds(getDoc(doc(marketingOnly, 'products/p1/costs/current'))).then(() => true, () => false));
   check('other app role CANNOT read product costs', await assertFails(getDoc(doc(otherAppOwner, 'products/p1/costs/current'))).then(() => true, () => false));
   check('warehouse_manager CAN set a size guide', await assertSucceeds(updateDoc(doc(warehouse, 'products/p1'), { sizeGuide: 'S: lebar dada 48 cm' })).then(() => true, () => false));
   check('staff CANNOT store a size guide over 2000 characters', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: 'x'.repeat(2001) })).then(() => true, () => false));
@@ -93,6 +95,26 @@ async function main() {
   check('other app owner CANNOT read the audit log', await assertFails(getDoc(doc(otherAppOwner, 'zarqa_audit/a1'))).then(() => true, () => false));
   check('owner CANNOT write the audit log', await assertFails(setDoc(doc(owner, 'zarqa_audit/a2'), { action: 'fake' })).then(() => true, () => false));
   check('owner CANNOT delete audit entries', await assertFails(deleteDoc(doc(owner, 'zarqa_audit/a1'))).then(() => true, () => false));
+  const shippingSettings = { originName: 'Gudang ZARQA', originPhone: '08123456789', originAddress: 'Jl. Mawar 1', originAreaId: 'IDNP6', originAreaLabel: 'Bogor', couriers: ['jne', 'sicepat'], updatedAt: serverTimestamp() };
+  check('owner CAN save shipping settings', await assertSucceeds(setDoc(doc(owner, 'zarqa_settings/shipping'), shippingSettings)).then(() => true, () => false));
+  check('warehouse_manager CAN read shipping settings', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_settings/shipping'))).then(() => true, () => false));
+  check('customer CANNOT read shipping settings', await assertFails(getDoc(doc(customer, 'zarqa_settings/shipping'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT change shipping settings', await assertFails(setDoc(doc(warehouse, 'zarqa_settings/shipping'), shippingSettings)).then(() => true, () => false));
+  check('owner CANNOT enable an unknown courier', await assertFails(setDoc(doc(owner, 'zarqa_settings/shipping'), { ...shippingSettings, couriers: ['ups'] })).then(() => true, () => false));
+  check('owner CANNOT disable every courier', await assertFails(setDoc(doc(owner, 'zarqa_settings/shipping'), { ...shippingSettings, couriers: [] })).then(() => true, () => false));
+  check('owner CANNOT add extra settings fields', await assertFails(setDoc(doc(owner, 'zarqa_settings/shipping'), { ...shippingSettings, apiKey: 'x' })).then(() => true, () => false));
+  check('owner CANNOT delete shipping settings', await assertFails(deleteDoc(doc(owner, 'zarqa_settings/shipping'))).then(() => true, () => false));
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), 'products/p1/stock_history/e1-S'), { sku: 'S', stockBefore: 5, stockAfter: 3, source: 'zarqa_stock' });
+    await setDoc(doc(admin.firestore(), 'zarqa_stock_alerts/p1'), { productId: 'p1', lowest: 1, variants: [] });
+  });
+  check('warehouse_manager CAN read stock history', await assertSucceeds(getDoc(doc(warehouse, 'products/p1/stock_history/e1-S'))).then(() => true, () => false));
+  check('customer CANNOT read stock history', await assertFails(getDoc(doc(customer, 'products/p1/stock_history/e1-S'))).then(() => true, () => false));
+  check('anon CANNOT read stock history', await assertFails(getDoc(doc(anon, 'products/p1/stock_history/e1-S'))).then(() => true, () => false));
+  check('staff CANNOT write stock history', await assertFails(setDoc(doc(owner, 'products/p1/stock_history/fake'), { sku: 'S' })).then(() => true, () => false));
+  check('warehouse_manager CAN read stock alerts', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
+  check('customer CANNOT read stock alerts', await assertFails(getDoc(doc(customer, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
+  check('staff CANNOT write stock alerts', await assertFails(setDoc(doc(owner, 'zarqa_stock_alerts/p1'), { lowest: 0 })).then(() => true, () => false));
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 

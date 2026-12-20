@@ -6,6 +6,7 @@ import { db } from '@/lib/firebase/client';
 import { useRole } from '@/lib/auth/useRole';
 import { ProductForm } from '@/components/seller/ProductForm';
 import { FlashSaleEditor } from '@/components/seller/FlashSaleEditor';
+import { StockHistory } from '@/components/seller/StockHistory';
 import type { Product } from '@/lib/types/product';
 
 export default function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
@@ -36,6 +37,7 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
       <h1 className="text-lg font-semibold text-neutral-900">Edit Produk</h1>
       <ProductForm initial={product} />
       {isOwner && <FlashSaleEditor product={product} />}
+      <StockHistory productId={product.id} />
     </div>
   );
 }
