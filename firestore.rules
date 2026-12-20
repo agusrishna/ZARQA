@@ -110,6 +110,31 @@ service cloud.firestore {
       match /internal/{docId} {
         allow read, write: if isOwner();
       }
+
+      // Order messages between the buyer and staff. Append-only: a message
+      // is never edited or deleted, and its time is the server time.
+      match /messages/{messageId} {
+        function orderBuyer() {
+          return get(/databases/$(database)/documents/orders/$(orderId)).data.userId;
+        }
+        allow read: if isSignedIn() && (isStaff() || orderBuyer() == request.auth.uid);
+        allow create: if isSignedIn()
+                      && request.resource.data.keys().hasOnly(['sender', 'authorId', 'text', 'createdAt'])
+                      && request.resource.data.authorId == request.auth.uid
+                      && request.resource.data.text is string
+                      && request.resource.data.text.trim().size() > 0
+                      && request.resource.data.text.size() <= 1000
+                      && request.resource.data.createdAt == request.time
+                      && ((request.resource.data.sender == 'staff' && isStaff())
+                          || (request.resource.data.sender == 'buyer' && orderBuyer() == request.auth.uid));
+        allow update, delete: if false;
+      }
+    }
+
+    // Staff inbox summary per order conversation, written by Cloud Functions.
+    match /order_chats/{orderId} {
+      allow read: if isStaff();
+      allow write: if false;
     }
 
     // Persistent shopping cart — client-authored (not a financial record;

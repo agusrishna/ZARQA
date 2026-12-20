@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "order_chats",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "awaitingReply", "order": "ASCENDING" },
+        { "fieldPath": "lastMessageAt", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "orders",
       "queryScope": "COLLECTION",
       "fields": [
