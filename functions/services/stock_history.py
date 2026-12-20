@@ -44,7 +44,15 @@ def reason(d_stock, d_reserved, by_staff):
     return 'system'
 
 
-def stock_changes(before, after, by_staff):
+def counted_by(before, after):
+    """The counter's uid when this write applied a new stock count, else None."""
+    count = (after or {}).get('lastStockCount')
+    if not isinstance(count, dict) or count.get('id') == ((before or {}).get('lastStockCount') or {}).get('id'):
+        return None
+    return count.get('by') if isinstance(count.get('by'), str) else ''
+
+
+def stock_changes(before, after, by_staff, counted=False):
     """One entry per SKU whose stock or reserved units changed (or that is new)."""
     old, new = _variants(before), _variants(after)
     entries = []
@@ -59,7 +67,7 @@ def stock_changes(before, after, by_staff):
             'sku': sku, 'size': str(v.get('size') or ''), 'color': str(v.get('color') or ''),
             'stockBefore': stock_before, 'stockAfter': v['stock'],
             'reservedBefore': reserved_before, 'reservedAfter': v['reserved'],
-            'reason': 'added' if not prev else reason(d_stock, d_reserved, by_staff),
+            'reason': 'added' if not prev else 'count' if counted and d_stock else reason(d_stock, d_reserved, by_staff),
         })
     for sku, v in old.items():
         if sku not in new:
@@ -85,7 +93,11 @@ def record_stock_changes(product_id, before, after, event_id, actor_uid=None):
     """Returns (history entries written, alert changed)."""
     from shared.firestore_client import db
 
-    entries = stock_changes(before, after, by_staff=bool(actor_uid))
+    counter = counted_by(before, after)
+    if counter is not None:
+        # Counts are applied by a callable, so the counter comes from the product, not the write.
+        actor_uid = counter or actor_uid
+    entries = stock_changes(before, after, by_staff=bool(actor_uid), counted=counter is not None)
     written = 0
     history = db.collection('products').document(product_id).collection('stock_history')
     for entry in entries:

@@ -212,8 +212,16 @@ service cloud.firestore {
     match /products/{productId} {
       allow read: if true;
       allow update, create: if (isOwner() || hasRole('catalog_manager') || isWarehouse())
-        && validSizeGuide() && validFlashSale();
+        && validSizeGuide() && validFlashSale()
+        // Only the stock count callable sets this; it labels the change in the stock history.
+        && request.resource.data.get('lastStockCount', null) == (resource == null ? null : resource.data.get('lastStockCount', null));
       allow delete: if isOwner();
+
+      // Stock counts (stock opname), written by the stock count callable.
+      match /stock_counts/{countId} {
+        allow read: if isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff');
+        allow write: if false;
+      }
 
       // Stock changes per SKU, written by Cloud Functions.
       match /stock_history/{entryId} {

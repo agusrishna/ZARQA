@@ -60,3 +60,13 @@ def test_history_is_idempotent_and_alert_follows_stock():
     future = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=181)
     purge_old_stock_history(now=future)
     assert not db.collection('products').document(pid).collection('stock_history').document('ev1-A').get().exists
+
+
+def test_a_new_stock_count_labels_changes_and_credits_the_counter():
+    from services.stock_history import counted_by
+    before = {**product(('A', 10, 2), ('B', 5, 0)), 'lastStockCount': {'id': 'c1', 'by': 'old'}}
+    after = {**product(('A', 8, 2), ('B', 5, 0)), 'lastStockCount': {'id': 'c2', 'by': 'wh-1'}}
+    assert counted_by(before, after) == 'wh-1'
+    assert counted_by(after, after) is None
+    entries = stock_changes(before, after, by_staff=True, counted=True)
+    assert [(e['sku'], e['reason'], e['stockAfter']) for e in entries] == [('A', 'count', 8)]
