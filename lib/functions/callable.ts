@@ -5,6 +5,7 @@ import { functionName } from './name';
 import { submitCheckout } from './checkout-request';
 import { auth, functions } from '@/lib/firebase/client';
 import { processPickupBatch, type PickupResponse } from '@/lib/shipping/pickupBatch';
+import { currentTouch, type Touch } from '@/lib/analytics/attribution';
 
 export interface CourierOption {
   courier_code: string;
@@ -68,6 +69,7 @@ const checkoutPaymentFn = httpsCallable<
     requestId: string;
     expectedTotal: number;
     voucherCode?: string | null;
+    attribution?: Touch | null;
   },
   { orderId: string; snap_token: string }
 >(functions, functionName('checkout_payment'));
@@ -86,7 +88,8 @@ export async function checkoutPayment(
     items, shipping, courier, expectedTotal, destination_district_id: shipping.address.district_id,
     voucherCode: voucherCode ?? null,
     ...(points ? { points } : {}),
-  }, checkoutPaymentFn);
+  // The touch is left out of the retry key so a new touch never makes a second order.
+  }, (request) => checkoutPaymentFn({ ...request, attribution: currentTouch() }));
   return res.data;
 }
 

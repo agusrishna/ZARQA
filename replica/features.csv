@@ -7,7 +7,7 @@ Product media and variant selection,buyer product,must,yes,partial,Gallery and S
 Size guide and care details,buyer product,should,yes,partial,Size guide display and seller editing merged; production validation pending
 Ratings and verified reviews,buyer product,should,yes,partial,Review flow exists but production validation pending
 Wishlist,buyer retention,should,yes,yes,Wishlist route exists
-Cart selection and quantity,buyer checkout,must,yes,yes,Cart route and selected items exist
+Cart selection and quantity,buyer checkout,must,yes,yes,Cart route and selected items exist; one in-app reminder (can be muted) for a cart idle for a day
 Buy now separate from cart,buyer checkout,must,yes,yes,Separate purchase intent tested locally
 Address book and area picker,buyer checkout,must,yes,partial,Local and optional provider area lookup exist
 Shipping quote and delivery estimate,buyer checkout,must,yes,partial,Mock flow works; provider validation pending
@@ -27,6 +27,11 @@ Shipment exception handling,seller logistics,must,yes,partial,Open PR 15 propose
 Return and refund review,seller aftersales,must,yes,partial,Return review exists; money movement manual
 Product CRUD with SKU matrix,seller catalog,must,yes,partial,Product pages and core publish validation exist; media workflow gaps
 Product media management,seller catalog,must,yes,partial,Storage integration needs production verification
+Bulk product import export,seller catalog,should,yes,no,No preview and per row result flow
+Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; stock tools limited
+Store vouchers,seller promotion,must,yes,partial,Bounded admin pages and atomic payment-aware quota exist; margin guard and campaign rules pending
+Bundles and flash sales,seller promotion,should,yes,no,No campaign engine
+Internal promotion attribution,seller promotion,should,yes,yes,Orders keep the last non-direct touch (30 days) and paid orders roll up per channel utm campaign and voucher on an owner report; no multi-touch model
 Bulk product import export,seller catalog,should,yes,yes,Owner exports products as CSV (one row per variant) and imports with a per-product preview and per-row results; stock is checked against reserved units and concurrent sales
 Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; per-SKU stock history with actor and a low-stock dashboard card exist; multi-warehouse and stock counts remain open
 Store vouchers,seller promotion,must,yes,partial,Bounded admin pages atomic payment-aware quota and an owner margin guard warn about products a voucher could sell below HPP; promotion stacking rules remain open

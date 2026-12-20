@@ -78,6 +78,10 @@ async function main() {
   check('warehouse_manager CAN set a size guide', await assertSucceeds(updateDoc(doc(warehouse, 'products/p1'), { sizeGuide: 'S: lebar dada 48 cm' })).then(() => true, () => false));
   check('staff CANNOT store a size guide over 2000 characters', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: 'x'.repeat(2001) })).then(() => true, () => false));
   check('staff CANNOT store a non-text size guide', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: { S: 48 } })).then(() => true, () => false));
+  check('owner CAN read attribution', await assertSucceeds(getDoc(doc(owner, 'zarqa_attribution_daily/2026-12-20'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT read attribution', await assertFails(getDoc(doc(warehouse, 'zarqa_attribution_daily/2026-12-20'))).then(() => true, () => false));
+  check('customer CANNOT read attribution', await assertFails(getDoc(doc(customer, 'zarqa_attribution_daily/2026-12-20'))).then(() => true, () => false));
+  check('owner CANNOT edit attribution', await assertFails(setDoc(doc(owner, 'zarqa_attribution_daily/2026-12-20'), { orders: 9 })).then(() => true, () => false));
   check('warehouse_manager CAN read traffic', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_traffic_daily/2026-12-20'))).then(() => true, () => false));
   check('warehouse_manager CAN read product traffic', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_traffic_daily/2026-12-20/products/p1'))).then(() => true, () => false));
   check('customer CANNOT read traffic', await assertFails(getDoc(doc(customer, 'zarqa_traffic_daily/2026-12-20'))).then(() => true, () => false));
@@ -149,6 +153,7 @@ async function main() {
   check('customer CAN read own points', await assertSucceeds(getDoc(doc(customer, 'zarqa_loyalty/customer-uid'))).then(() => true, () => false));
   check('customer CANNOT read other points', await assertFails(getDoc(doc(otherCustomer, 'zarqa_loyalty/customer-uid'))).then(() => true, () => false));
   check('customer CANNOT give self points', await assertFails(setDoc(doc(customer, 'zarqa_loyalty/customer-uid'), { balance: 999999 })).then(() => true, () => false));
+  check('customer CAN mute cart reminders', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/preferences/notifications'), { muted: ['cart'], updatedAt: serverTimestamp() })).then(() => true, () => false));
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 

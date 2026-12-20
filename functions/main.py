@@ -16,6 +16,8 @@ from shared.role_claim import assign_zarqa_roles, validate_roles, ROLES_CLAIM
 from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
 from services.loyalty import earn_for_order, expire_inactive
+from services.cart_reminders import send_cart_reminders
+from services.attribution import record_order_attribution
 from services.visit_analytics import AnalyticsError, record_events
 from adapters import biteship, midtrans
 from services.checkout_timing import CheckoutTiming
@@ -171,6 +173,10 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
         )
 
     order_id = result['order_id']
+    try:
+        record_order_attribution(db, order_id, req.data.get('attribution'), int(time.time() * 1000))
+    except Exception:  # noqa: BLE001 - attribution must never block payment
+        logging.exception('Could not record attribution for %s', order_id)
     if result.get('snap_token'):
         return response(order_id, result['snap_token'])
     with timing.measure('payment_payload'):
@@ -908,6 +914,13 @@ def release_expired_reservations(event: scheduler_fn.ScheduledEvent) -> None:
         outcomes[outcome] = outcomes.get(outcome, 0) + 1
     if outcomes:
         logging.info('Expired reservations %s', outcomes)
+
+
+@scheduler_fn.on_schedule(schedule='every 60 minutes', timeout_sec=300)
+def remind_idle_carts(event: scheduler_fn.ScheduledEvent) -> None:
+    sent = send_cart_reminders(db)
+    if sent:
+        logging.info('Sent %s cart reminders', sent)
 
 
 @scheduler_fn.on_schedule(schedule='every day 03:30', timezone='Asia/Jakarta', timeout_sec=300)

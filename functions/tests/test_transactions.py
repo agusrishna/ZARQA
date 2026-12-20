@@ -378,6 +378,24 @@ def test_biteship_contract(shop,monkeypatch):
     assert payload['items']==[{'name':'Baju','value':100000,'weight':600,'quantity':2}]
 
 
+def test_paid_order_attribution_counts_once(shop):
+    from services.attribution import record_order_attribution
+    _, buy, _ = shop
+    oid = buy()['order_id']
+    order = db.collection('orders').document(oid)
+    now_ms = int(time.time() * 1000)
+    touch = {'utmSource': 'instagram', 'utmCampaign': 'Tes Atribusi', 'at': now_ms - 1000}
+    assert record_order_attribution(db, oid, touch, now_ms)['campaign'] == 'tes-atribusi'
+    # A retry of the same checkout keeps the first touch.
+    assert record_order_attribution(db, oid, {**touch, 'utmCampaign': 'lain'}, now_ms) is None
+    ledger.apply_webhook(oid, oid, 'settlement', 215000)
+    day = db.collection('zarqa_attribution_daily').document(order.get().to_dict()['createdAt'].date().isoformat())
+    before = day.get().to_dict() or {}
+    for _ in range(2):
+        apply_paid_order_stats(oid)
+    after = day.get().to_dict()
+    assert after['campaigns']['tes-atribusi']['orders'] == before.get('campaigns', {}).get('tes-atribusi', {}).get('orders', 0) + 1
+    assert after['channels']['social']['revenue'] == before.get('channels', {}).get('social', {}).get('revenue', 0) + 215000
 def test_visit_events_count_once_per_session_day():
     from services import visit_analytics as va
     now = 1_900_000_000
