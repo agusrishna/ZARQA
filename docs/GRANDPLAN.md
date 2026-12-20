@@ -1,4 +1,6 @@
-# ZARQA Fashion • Rencana induk produk dan arsitektur
+# ZARQA Fashion • Grandplan 1 · Foundation
+
+**Grandplan 1 · Foundation** membangun fondasi satu toko ZARQA: transaksi yang aman, pengalaman belanja lengkap, operasional gudang dan staf, sampai siap diuji di staging. Grandplan ini selesai ketika gate tahap 0–5 di [status rilis](RELEASE_STATUS.md) lulus. Grandplan berikutnya ditulis sebagai dokumen baru, dan dokumen ini tetap menjadi catatan fondasinya.
 
 ## Arah arsitektur saat ini
 
