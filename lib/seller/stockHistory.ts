@@ -1,6 +1,7 @@
-export type StockReason = 'staff_edit' | 'reserved' | 'released' | 'sold' | 'restocked' | 'added' | 'removed' | 'system';
+export type StockReason = 'count' | 'staff_edit' | 'reserved' | 'released' | 'sold' | 'restocked' | 'added' | 'removed' | 'system';
 
 export const REASON_LABEL: Record<StockReason, string> = {
+  count: 'Stock opname',
   staff_edit: 'Diubah staf',
   reserved: 'Dipesan, menunggu bayar',
   released: 'Pesanan batal, stok kembali',

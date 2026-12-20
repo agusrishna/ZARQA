@@ -6,13 +6,17 @@ import { db } from '@/lib/firebase/client';
 import { useRole } from '@/lib/auth/useRole';
 import { ProductForm } from '@/components/seller/ProductForm';
 import { FlashSaleEditor } from '@/components/seller/FlashSaleEditor';
+import { StockCount } from '@/components/seller/StockCount';
 import { StockHistory } from '@/components/seller/StockHistory';
 import type { Product } from '@/lib/types/product';
 
 export default function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { isOwner } = useRole();
+  const { isOwner, hasRole } = useRole();
+  const canCount = hasRole('warehouse_manager');
   const [product, setProduct] = useState<(Product & { base_hpp?: number }) | null>(null);
+  // Bumped after a stock count so the form shows the counted stock, not what it loaded.
+  const [loaded, setLoaded] = useState(0);
 
   useEffect(() => {
     (async () => {
@@ -28,15 +32,16 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
 
       setProduct({ ...data, base_hpp });
     })();
-  }, [id, isOwner]);
+  }, [id, isOwner, loaded]);
 
   if (!product) return <p className="text-neutral-500">Memuat produk...</p>;
 
   return (
     <div className="space-y-3">
       <h1 className="text-lg font-semibold text-neutral-900">Edit Produk</h1>
-      <ProductForm initial={product} />
+      <ProductForm key={loaded} initial={product} />
       {isOwner && <FlashSaleEditor product={product} />}
+      {canCount && <StockCount productId={product.id} onCounted={() => setLoaded((n) => n + 1)} />}
       <StockHistory productId={product.id} />
     </div>
   );

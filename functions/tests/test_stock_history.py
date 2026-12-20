@@ -62,6 +62,16 @@ def test_history_is_idempotent_and_alert_follows_stock():
     assert not db.collection('products').document(pid).collection('stock_history').document('ev1-A').get().exists
 
 
+def test_a_new_stock_count_labels_changes_and_credits_the_counter():
+    from services.stock_history import counted_by
+    before = {**product(('A', 10, 2), ('B', 5, 0)), 'lastStockCount': {'id': 'c1', 'by': 'old'}}
+    after = {**product(('A', 8, 2), ('B', 5, 0)), 'lastStockCount': {'id': 'c2', 'by': 'wh-1'}}
+    assert counted_by(before, after) == 'wh-1'
+    assert counted_by(after, after) is None
+    entries = stock_changes(before, after, by_staff=True, counted=True)
+    assert [(e['sku'], e['reason'], e['stockAfter']) for e in entries] == [('A', 'count', 8)]
+
+
 def test_threshold_is_clamped_to_a_sane_range():
     from services.stock_history import LOW_STOCK, clean_threshold
     assert clean_threshold(0) == 0 and clean_threshold(10) == 10 and clean_threshold(50) == 50

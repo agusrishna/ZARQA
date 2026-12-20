@@ -75,7 +75,7 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
           ...(hasRole('marketing') ? [{ href: '/seller/marketing', label: 'Promosi', icon: Megaphone }] : []),
           { href: '/seller/menu', label: 'Menu', icon: UserRound },
         ].map(({ href, label, icon: Icon }) => {
-          const active = pathname === href || (href === '/seller/menu' && ['/seller/products', '/seller/stock', '/seller/returns', '/seller/finance', '/seller/payments', '/seller/users', '/seller/storefront', '/seller/performance', '/seller/audit', '/seller/settings', '/seller/bundles', '/seller/customers', '/seller/attribution', '/seller/articles', '/seller/broadcasts'].some((prefix) => pathname.startsWith(prefix)));
+          const active = pathname === href || (href === '/seller/menu' && ['/seller/products', '/seller/stock', '/seller/returns', '/seller/finance', '/seller/payments', '/seller/users', '/seller/storefront', '/seller/performance', '/seller/audit', '/seller/settings', '/seller/bundles', '/seller/customers', '/seller/attribution', '/seller/articles', '/seller/broadcasts', '/seller/stock-counts'].some((prefix) => pathname.startsWith(prefix)));
           return <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] ${active ? 'text-accent' : 'text-neutral-700'}`}>
             <Icon size={19} aria-hidden="true" />{label}
           </Link>;

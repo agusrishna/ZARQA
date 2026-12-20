@@ -42,6 +42,7 @@ from services.buyer_notifications import deliver_order_notices, purge_old_notice
 from services.order_chat import record_message
 from services.audit_log import purge_old_audit, record_action, record_write
 from services.stock_history import purge_old_stock_history, record_stock_changes, refresh_low_stock
+from services.stock_count import StockCountError, record_stock_count
 from services.customer_summary import apply_customer_events
 from services.staff_notifications import deliver_staff_order_notices, purge_old_staff_notices
 from services.shipping_settings import load_shipping_settings
@@ -366,6 +367,24 @@ def on_review_created(event: firestore_fn.Event) -> None:
     if not review:
         return
     apply_review_created(event.params['productId'], review['rating'])
+
+
+@https_fn.on_call()
+def record_product_stock_count(req: https_fn.CallableRequest) -> dict:
+    actor = require_role(req, {'warehouse_manager'})
+    product_id, count_id = req.data.get('productId'), req.data.get('countId')
+    if not isinstance(product_id, str) or not product_id or not isinstance(count_id, str) \
+            or not 8 <= len(count_id) <= 64 or not count_id.replace('-', '').isalnum():
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                  message='productId and countId are required.')
+    try:
+        result = record_stock_count(db, product_id, req.data.get('counts'), actor, req.data.get('note'), count_id)
+    except StockCountError as exc:
+        raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION, message=str(exc)) from exc
+    record_action(actor, 'stock_count', 'product', product_id, 'Stock opname dicatat',
+                  {'skus': len(result['lines']),
+                   'difference': sum(line['difference'] for line in result['lines'])})
+    return result
 
 
 @https_fn.on_call()
