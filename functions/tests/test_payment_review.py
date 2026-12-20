@@ -126,18 +126,18 @@ def test_unknown_record_and_action():
     assert invalid.value.code == 'invalid'
 
 
-def test_callable_is_owner_only_and_needs_a_note(monkeypatch):
+def test_callable_allows_finance_role_and_needs_a_note(monkeypatch):
     import main
     calls = []
     monkeypatch.setattr(main, 'resolve_payment_review', lambda *args: calls.append(args) or 'close')
     monkeypatch.setattr(main, 'require_role', lambda req, roles: (_ for _ in ()).throw(
         main.https_fn.HttpsError(main.https_fn.FunctionsErrorCode.PERMISSION_DENIED, 'no'))
-        if roles != {'owner'} else 'owner-uid')
-    request = lambda data: SimpleNamespace(auth=SimpleNamespace(uid='owner-uid'), data=data)
+        if roles != {'finance'} else 'finance-uid')
+    request = lambda data: SimpleNamespace(auth=SimpleNamespace(uid='finance-uid'), data=data)
     fn = unwrap(main.resolve_payment_reconciliation)
     for bad in ({'recordId': 'a/b', 'note': 'x'}, {'recordId': 'a', 'note': '  '},
                 {'recordId': 'a', 'note': 'x' * 1001}):
         with pytest.raises(main.https_fn.HttpsError):
             fn(request({**bad, 'action': 'close'}))
     assert fn(request({'recordId': 'abc', 'action': 'close', 'note': ' cek '})) == {'result': 'close'}
-    assert calls == [('abc', 'owner-uid', 'close', 'cek')]
+    assert calls == [('abc', 'finance-uid', 'close', 'cek')]

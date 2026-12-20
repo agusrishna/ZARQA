@@ -28,12 +28,12 @@ Return and refund review,seller aftersales,must,yes,partial,Return review exists
 Product CRUD with SKU matrix,seller catalog,must,yes,partial,Product pages and core publish validation exist; media workflow gaps
 Product media management,seller catalog,must,yes,partial,Storage integration needs production verification
 Bulk product import export,seller catalog,should,yes,yes,Owner exports products as CSV (one row per variant) and imports with a per-product preview and per-row results; stock is checked against reserved units and concurrent sales
-Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; stock tools limited
-Store vouchers,seller promotion,must,yes,partial,Bounded admin pages and atomic payment-aware quota exist; margin guard and campaign rules pending
-Bundles and flash sales,seller promotion,should,yes,no,No campaign engine
+Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; per-SKU stock history with actor and a low-stock dashboard card exist; multi-warehouse and stock counts remain open
+Store vouchers,seller promotion,must,yes,partial,Bounded admin pages atomic payment-aware quota and an owner margin guard warn about products a voucher could sell below HPP; promotion stacking rules remain open
+Bundles and flash sales,seller promotion,should,yes,partial,Owner bundles of 2-4 products and per-product flash sales exist; stacking policy and margin validation require integration checks
 Internal promotion attribution,seller promotion,should,yes,no,No campaign attribution
 Shopee advertising network,seller promotion,could,yes,skip,Shopee owned ad inventory is unavailable to ZARQA
-Customer detail and segments,seller customers,should,yes,no,No seller CRM view
+Customer detail and segments,seller customers,should,yes,yes,Staff customer list with new loyal and dormant segments and a customer page with totals and recent orders from a Functions summary; tags and messaging campaigns remain open
 Buyer chat inbox,seller customers,should,yes,partial,Asynchronous per-order messages with staff inbox and reply notice; real-time chat stays deferred
 Opt in broadcast,seller customers,could,yes,no,Requires consent and delivery controls
 Revenue fees and refunds ledger,seller finance,must,yes,partial,Owner period summary of paid orders with shipping discount and paid-then-cancelled totals traced to orders; Midtrans fees courier cost return refunds and settlement pending
@@ -49,7 +49,7 @@ Seven-day sales performance,seller analytics,should,yes,partial,Bounded seven-da
 Seller settlement and transaction history,seller finance,should,yes,partial,Order and finance views exist; provider settlement ledger absent
 Seller assistant,seller settings,could,yes,no,Documentation and safe task-aware assistance not implemented
 Newsletter opt in,buyer retention,could,yes,no,Requires consent record unsubscribe and delivery provider
-Staff roles and audit,seller settings,must,yes,partial,Roles exist; owner audit log records staff writes to products HPP vouchers and storefront plus role return payment and shipment actions; last owner guard pending
-Warehouse and courier settings,seller settings,should,yes,partial,Single origin config exists; settings UI absent
+Staff roles and audit,seller settings,must,yes,partial,Owner assigns multiple roles and audit log records staff writes and actions; rapid role revocation and last owner guard remain release gates
+Warehouse and courier settings,seller settings,should,yes,yes,Owner sets warehouse contact address origin area and enabled couriers; rates checkout and pickups use them with the server config as fallback; multiple warehouses remain open
 Shopee wallet and seller balance,seller finance,could,yes,skip,Shopee financial account cannot be reproduced
 Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision

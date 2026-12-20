@@ -5,10 +5,11 @@ import { LayoutTemplate, Package, TicketPercent } from 'lucide-react';
 import { useRole } from '@/lib/auth/useRole';
 
 export default function SellerMarketingPage() {
-  const { isOwner } = useRole();
+  const { hasRole } = useRole();
+  const isOwner = hasRole('catalog_manager', 'marketing');
   const tools = [
     { href: '/seller/vouchers', title: 'Voucher toko', detail: 'Atur potongan dan kuota yang berlaku saat checkout.', icon: TicketPercent },
-    { href: '/seller/products', title: 'Pilihan produk', detail: 'Perbarui foto, harga, stok, dan rincian produk.', icon: Package },
+    ...(hasRole('catalog_manager', 'warehouse_manager') ? [{ href: '/seller/products', title: 'Pilihan produk', detail: 'Perbarui foto, harga, stok, dan rincian produk.', icon: Package }] : []),
     ...(isOwner ? [{ href: '/seller/storefront', title: 'Beranda toko', detail: 'Tentukan pesan utama yang dilihat pembeli.', icon: LayoutTemplate }] : []),
   ];
   return <section className="mx-auto max-w-5xl space-y-5">

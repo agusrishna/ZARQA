@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from shared.config import MIDTRANS_IS_PRODUCTION, MIDTRANS_SERVER_KEY
+from shared.config import MIDTRANS_IS_PRODUCTION, MIDTRANS_SERVER_KEY, MIDTRANS_SIGNATURE_SECRET_KEY
 
 SNAP_URL = (
     'https://app.midtrans.com/snap/v1/transactions'
@@ -66,9 +66,10 @@ def verify_signature(order_id: str, status_code: str, gross_amount: str, signatu
     if IS_MOCK:
         return True
 
-    expected = hashlib.sha512(
-        f'{order_id}{status_code}{gross_amount}{MIDTRANS_SERVER_KEY}'.encode()
-    ).hexdigest()
+    # Existing Midtrans integrations may still share the old server key and
+    # signature secret. New keys use a separate Signature Secret Key.
+    secret = MIDTRANS_SIGNATURE_SECRET_KEY or MIDTRANS_SERVER_KEY
+    expected = hashlib.sha512(f'{order_id}{status_code}{gross_amount}{secret}'.encode()).hexdigest()
     # Constant-time comparison: `==` on strings short-circuits at the first
     # differing byte, leaking how much of the expected signature matched via
     # response timing. hmac.compare_digest is timing-safe.

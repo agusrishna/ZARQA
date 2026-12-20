@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getRelatedProducts, getProductById } from '@/lib/data/products';
+import { getBundlesForProduct, getRelatedProducts, getProductById } from '@/lib/data/products';
+import { BundleOffer } from '@/components/customer/BundleOffer';
 import { StickyBuyBar } from '@/components/customer/StickyBuyBar';
 import { ProductGallery } from '@/components/customer/ProductGallery';
 import { ShopInfoBlock } from '@/components/customer/ShopInfoBlock';
@@ -9,7 +10,8 @@ import { ReviewList } from '@/components/customer/ReviewList';
 import { WishlistButton } from '@/components/customer/WishlistButton';
 import { Badge } from '@/components/ui/Badge';
 import { StarRating } from '@/components/ui/StarRating';
-import { formatRupiah, formatSoldCount, formatDiscountPercent } from '@/lib/format';
+import { formatRupiah, formatSoldCount } from '@/lib/format';
+import { formatWibTime, priceTag } from '@/lib/product/flashSale';
 import { sizeGuideText } from '@/lib/product/sizeGuide';
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -18,8 +20,10 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
   if (!product || !product.isActive) notFound();
 
-  const related = await getRelatedProducts(product);
-  const discount = product.compareAtPrice ? formatDiscountPercent(product.compareAtPrice, product.price) : null;
+  const [related, bundles] = await Promise.all([getRelatedProducts(product), getBundlesForProduct(product.id)]);
+  // eslint-disable-next-line react-hooks/purity
+  const tag = priceTag(product, Date.now());
+  const discount = tag.discountPct;
 
   return (
     <div className="pb-24">
@@ -28,14 +32,19 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       <div className="space-y-2 p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-baseline gap-2">
-            <p className="text-xl font-bold text-neutral-900">{formatRupiah(product.price)}</p>
-            {product.compareAtPrice && product.compareAtPrice > product.price && (
-              <p className="text-sm text-neutral-400 line-through">{formatRupiah(product.compareAtPrice)}</p>
+            <p className="text-xl font-bold text-neutral-900">{formatRupiah(tag.price)}</p>
+            {tag.strike && (
+              <p className="text-sm text-neutral-400 line-through">{formatRupiah(tag.strike)}</p>
             )}
             {discount !== null && <Badge variant="urgent">-{discount}%</Badge>}
           </div>
           <WishlistButton productId={product.id} className="text-neutral-400" />
         </div>
+        {tag.flash && (
+          <p className="inline-flex rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-700">
+            Flash sale sampai {formatWibTime(tag.flash.endsAtMs)} · sisa {tag.flash.remaining}
+          </p>
+        )}
         <h1 className="text-base text-neutral-900">{product.name}</h1>
         <div className="flex items-center gap-2 text-xs text-neutral-500">
           <StarRating value={product.ratingAvg} count={product.ratingCount} />
@@ -62,6 +71,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         <ReviewList productId={product.id} />
       </div>
 
+      {bundles.map((bundle) => <BundleOffer key={bundle.id} bundle={bundle} currentId={product.id} />)}
       <RelatedProducts products={related} />
 
       <StickyBuyBar product={product} />

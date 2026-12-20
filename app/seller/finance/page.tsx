@@ -50,7 +50,8 @@ function TotalsTable({ title, totals, note }: { title: string; totals: FinanceTo
 
 function FinanceContent({ period }: { period: FinancePeriod }) {
   const router = useRouter();
-  const { isOwner, loading } = useRole();
+  const { hasRole, loading } = useRole();
+  const isOwner = hasRole('finance');
   const { summary, error } = useFinanceSummary(period, isOwner);
   const orders = usePaidOrders(period, isOwner);
   const [from, setFrom] = useState(period.from);
