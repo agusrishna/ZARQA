@@ -31,6 +31,7 @@ from services.webhook_ledger import apply_webhook, PaymentMismatch
 from services.payment_recovery import settle_expired_order
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.order_chat import record_message
+from services.stock_history import purge_old_stock_history, record_stock_changes
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
@@ -245,6 +246,19 @@ def on_order_notify_buyer(event: firestore_fn.Event) -> None:
     before = (event.data.before.to_dict() if event.data.before else None) or {}
     after = (event.data.after.to_dict() if event.data.after else None) or {}
     deliver_order_notices(event.params['orderId'], before, after)
+
+
+def staff_actor(event) -> str | None:
+    """The signed-in user behind a client write; None for Functions and other services."""
+    auth_type, auth_id = getattr(event, 'auth_type', None), getattr(event, 'auth_id', None)
+    return auth_id if auth_id and auth_type not in ('service_account', 'system', 'api_key', 'unauthenticated') else None
+
+
+@firestore_fn.on_document_written_with_auth_context(document='products/{productId}', database=database_id)
+def on_product_stock_history(event: firestore_fn.AuthEvent) -> None:
+    before = (event.data.before.to_dict() if event.data and event.data.before else None) or {}
+    after = (event.data.after.to_dict() if event.data and event.data.after else None) or {}
+    record_stock_changes(event.params['productId'], before, after, event.id, staff_actor(event))
 
 
 @firestore_fn.on_document_created(document='products/{productId}/reviews/{reviewId}', database=database_id)
@@ -754,3 +768,6 @@ def purge_old_buyer_notices(event: scheduler_fn.ScheduledEvent) -> None:
     deleted = purge_old_notices()
     if deleted:
         logging.info('Deleted %s buyer notices past retention', deleted)
+    history_deleted = purge_old_stock_history()
+    if history_deleted:
+        logging.info('Deleted %s stock history entries past retention', history_deleted)

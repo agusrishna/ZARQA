@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRole } from '@/lib/auth/useRole';
 import { useTodayFinancials, useTodayStats } from '@/lib/data/stats';
 import { StatTile } from '@/components/seller/StatTile';
+import { LowStockCard } from '@/components/seller/LowStockCard';
 import { useDashboardQueueCounts } from '@/lib/data/queueCounts';
 import { DASHBOARD_ORDER_QUEUES, orderQueueHref, queueCountLabel } from '@/lib/seller/dashboardQueues';
 
@@ -30,6 +31,7 @@ export default function SellerDashboardPage() {
           Selisih subtotal dan HPP belum memperhitungkan diskon, ongkir, biaya provider, atau retur.
         </p>
       )}
+      <LowStockCard />
       <section aria-labelledby="seller-tasks-title" className="space-y-3 pt-2">
         <div>
           <h2 id="seller-tasks-title" className="text-lg font-semibold text-neutral-900">Antrean kerja</h2>

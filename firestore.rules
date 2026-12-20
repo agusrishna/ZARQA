@@ -131,6 +131,12 @@ service cloud.firestore {
       allow update, create: if isStaff() && validSizeGuide();
       allow delete: if isOwner();
 
+      // Stock changes per SKU, written by Cloud Functions.
+      match /stock_history/{entryId} {
+        allow read: if isStaff();
+        allow write: if false;
+      }
+
       // base_hpp — owner-only, never exposed to warehouse_manager or customers.
       match /costs/{costId} {
         allow read, write: if isOwner();
@@ -189,6 +195,12 @@ service cloud.firestore {
                           || (request.resource.data.sender == 'buyer' && orderBuyer() == request.auth.uid));
         allow update, delete: if false;
       }
+    }
+
+    // Products with few units left, kept by Cloud Functions.
+    match /zarqa_stock_alerts/{productId} {
+      allow read: if isStaff();
+      allow write: if false;
     }
 
     // Staff inbox summary per order conversation, written by Cloud Functions.
