@@ -7,3 +7,7 @@ Instruksi pemilik dan [grandplan](../../docs/GRANDPLAN.md) menentukan arsitektur
 ## Audit keamanan
 
 `security-best-practices` berasal dari [koleksi skill OpenAI](https://github.com/openai/skills/tree/main/skills/.curated/security-best-practices), dengan lisensi pada `security-best-practices/LICENSE.txt`. Gunakan untuk review kode Next.js, React, dan Python ZARQA ketika ada pekerjaan keamanan. Temuan harus diverifikasi pada kode dan diuji sebelum diperlakukan sebagai celah nyata. Skill ini tidak memberi izin untuk menyerang sistem pihak lain atau mengubah resource Firebase bersama.
+
+## Hemat token
+
+`zarqa-token-budget` ditulis khusus untuk repo ini: cara membaca, menjalankan perintah, dan menulis jawaban dengan token secukupnya. Salinan yang sama ada di `.claude/skills/zarqa-token-budget/` agar Claude Code memuatnya; ubah keduanya bersamaan.
