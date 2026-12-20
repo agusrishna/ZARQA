@@ -52,6 +52,16 @@ service cloud.firestore {
       match /wishlist/{productId} {
         allow read, write: if isSignedIn() && request.auth.uid == uid;
       }
+
+      // Order notices written by Cloud Functions. The buyer may only mark
+      // their own notice as read.
+      match /notifications/{noticeId} {
+        allow read: if isSignedIn() && request.auth.uid == uid;
+        allow update: if isSignedIn() && request.auth.uid == uid
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+                      && request.resource.data.read == true;
+        allow create, delete: if false;
+      }
     }
 
     // Public catalog. Cost price lives in the costs/ subcollection below,
