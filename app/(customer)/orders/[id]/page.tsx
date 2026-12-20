@@ -28,18 +28,24 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const { id } = use(params);
   const router = useRouter();
   const cart = useCart();
-  const [order, setOrder] = useState<Order | null>(null);
+  const [orderState, setOrderState] = useState<{ id: string; order: Order | null; error: string }>();
   const [completing, setCompleting] = useState(false);
+  const [completeError, setCompleteError] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [reorderError, setReorderError] = useState(false);
   const [reviewedSkus, setReviewedSkus] = useState<Set<string>>(new Set());
   const [reviewTarget, setReviewTarget] = useState<OrderItem | null>(null);
+  const invalidId = !id || id.includes('/');
+  const order = orderState?.id === id ? orderState.order : null;
 
   useEffect(() => {
+    if (invalidId) return;
     return onSnapshot(doc(db, 'orders', id), (snap) => {
-      if (snap.exists()) setOrder({ id: snap.id, ...(snap.data() as Omit<Order, 'id'>) });
+      setOrderState({ id, order: snap.exists() ? { id: snap.id, ...(snap.data() as Omit<Order, 'id'>) } : null, error: '' });
+    }, () => {
+      setOrderState({ id, order: null, error: 'Pesanan belum dapat dimuat. Coba lagi.' });
     });
-  }, [id]);
+  }, [id, invalidId]);
 
   useEffect(() => {
     if (!order || order.status !== 'completed') return;
@@ -50,12 +56,18 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     });
   }, [order]);
 
-  if (!order) return <p className="p-6 text-center text-neutral-500">Memuat pesanan...</p>;
+  if (invalidId) return <p role="alert" className="p-6 text-center text-red-700">Nomor pesanan tidak valid.</p>;
+  if (!orderState || orderState.id !== id) return <p role="status" className="p-6 text-center text-neutral-500">Memuat pesanan...</p>;
+  if (orderState.error) return <p role="alert" className="p-6 text-center text-red-700">{orderState.error}</p>;
+  if (!order) return <p role="status" className="p-6 text-center text-neutral-500">Pesanan tidak ditemukan.</p>;
 
   async function handleComplete() {
     setCompleting(true);
+    setCompleteError(false);
     try {
       await completeOrder(id);
+    } catch {
+      setCompleteError(true);
     } finally {
       setCompleting(false);
     }
@@ -153,6 +165,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
           {completing ? 'Memproses...' : 'Selesaikan Pesanan'}
         </Button>
       )}
+      {completeError && <p role="alert" className="text-sm text-red-700">Pesanan belum bisa diselesaikan. Periksa status terbaru lalu coba lagi.</p>}
 
       {reorderError && <p role="alert" className="text-sm text-neutral-800">Produk belum masuk keranjang. Coba lagi.</p>}
       {(order.status === 'completed' || order.status === 'cancelled') && (

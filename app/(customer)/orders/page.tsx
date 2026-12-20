@@ -24,6 +24,7 @@ const STATUS_LABEL: Record<Order['status'], string> = {
 const TABS = [
   { value: 'all', label: 'Semua' },
   { value: 'unpaid', label: 'Belum Bayar' },
+  { value: 'preparing', label: 'Disiapkan' },
   { value: 'shipped', label: 'Dikirim' },
   { value: 'completed', label: 'Selesai' },
   { value: 'cancelled', label: 'Dibatalkan' },
@@ -56,7 +57,7 @@ function MyOrders() {
   return (
     <div>
       <h1 className="p-4 pb-2 text-lg font-semibold text-neutral-900">Pesanan Saya</h1>
-      <Tabs items={TABS} value={tab} onChange={value=>window.history.pushState(null,'',pageLink(value))}/>
+      <Tabs items={TABS} value={tab} ariaLabel="Status pesanan" onChange={value=>window.history.pushState(null,'',pageLink(value))}/>
       <BuyerOrderPage key={JSON.stringify([user.uid,tab,after,before])} uid={user.uid} tab={tab} after={after} before={before}/>
     </div>
   );
@@ -82,7 +83,8 @@ function BuyerOrderPage({uid,tab,after,before}: {uid:string;tab:string;after:str
   useEffect(() => {
     const filters = [where('userId','==',uid)];
     if(tab==='unpaid') filters.push(where('payment.status','==','pending'));
-    if(tab==='shipped') filters.push(where('status','in',['processing','shipped']));
+    if(tab==='preparing') filters.push(where('status','in',['paid','processing']));
+    if(tab==='shipped') filters.push(where('status','==','shipped'));
     if(tab==='completed' || tab==='cancelled') filters.push(where('status','==',tab));
     if(tab==='returns') filters.push(where('return_request.status','in',[...activeReturnStatuses,'declined','closed_no_refund']));
 

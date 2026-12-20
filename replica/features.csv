@@ -13,7 +13,7 @@ Address book and area picker,buyer checkout,must,yes,partial,Local and optional 
 Shipping quote and delivery estimate,buyer checkout,must,yes,partial,Mock flow works; provider validation pending
 Voucher application and clear savings,buyer checkout,must,yes,partial,Voucher exists; campaign stacking rules pending
 Idempotent payment recovery,buyer checkout,must,yes,partial,Checkout and reconciliation exist; staging unverified
-Order list and status tabs,buyer orders,must,yes,partial,Order route exists; detailed tabs incomplete
+Order list and status tabs,buyer orders,must,yes,partial,Bounded cursor pages now separate preparing from shipped and keep URL tabs; staging browser validation remains open
 Shipment tracking timeline,buyer orders,must,yes,partial,History and status display merged; live provider validation pending
 Cancel and return request,buyer aftersales,must,yes,partial,Return routes exist; refund execution manual
 Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exists; end to end validation pending
