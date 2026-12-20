@@ -17,7 +17,7 @@ Order list and status tabs,buyer orders,must,yes,partial,Bounded cursor pages no
 Shipment tracking timeline,buyer orders,must,yes,partial,History and status display merged; live provider validation pending
 Cancel and return request,buyer aftersales,must,yes,partial,Return routes exist; refund execution manual
 Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exists; end to end validation pending
-Buyer seller messaging,buyer support,should,yes,partial,Asynchronous order messages and staff inbox exist with a buyer limit of 10 messages per order per hour; general realtime chat and attachments remain open
+Buyer seller messaging,buyer support,should,yes,partial,Asynchronous order messages staff inbox and reply templates that learn from staff habits exist with a buyer limit of 10 messages per order per hour; general realtime chat and attachments remain open
 Buyer notifications,buyer support,should,yes,partial,In-app order notices with unread badge and preferences exist; push and email remain open
 Seller task dashboard,seller dashboard,must,yes,partial,GMV order count task shortcuts and queue counts exist; formal SLA and mobile acceptance remain open
 Seller order queue and filters,seller orders,must,yes,partial,Bounded filters exact ID lookup saved views and mobile order cards exist; staging validation remains open

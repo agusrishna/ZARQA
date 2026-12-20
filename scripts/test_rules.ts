@@ -9,7 +9,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { Timestamp, addDoc, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { Timestamp, addDoc, collection, deleteDoc, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 
 const PROJECT_ID = 'zarqa-rules-test';
 
@@ -62,6 +62,23 @@ async function main() {
   check('staff CANNOT store a size guide over 2000 characters', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: 'x'.repeat(2001) })).then(() => true, () => false));
   check('staff CANNOT store a non-text size guide', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: { S: 48 } })).then(() => true, () => false));
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
+
+  const template = 'zarqa_reply_templates/t1';
+  const templateContent = { title: 'Info resi', text: 'Resi pesanan {pesanan}: {resi}.', uses: 0, words: {}, statuses: {}, updatedAt: serverTimestamp() };
+  check('warehouse_manager CAN create a reply template', await assertSucceeds(setDoc(doc(warehouse, template), templateContent)).then(() => true, () => false));
+  check('owner CAN read reply templates', await assertSucceeds(getDoc(doc(owner, template))).then(() => true, () => false));
+  check('customer CANNOT read reply templates', await assertFails(getDoc(doc(customer, template))).then(() => true, () => false));
+  check('other app owner CANNOT read reply templates', await assertFails(getDoc(doc(otherAppOwner, template))).then(() => true, () => false));
+  check('staff CANNOT create a template with fake history', await assertFails(setDoc(doc(owner, 'zarqa_reply_templates/t2'), { ...templateContent, uses: 50 })).then(() => true, () => false));
+  check('staff CANNOT create an oversized template', await assertFails(setDoc(doc(owner, 'zarqa_reply_templates/t2'), { ...templateContent, text: 'x'.repeat(1001) })).then(() => true, () => false));
+  check('staff CAN teach a template one use', await assertSucceeds(updateDoc(doc(owner, template), { uses: increment(1), 'words.resi': increment(1), 'statuses.shipped': increment(1) })).then(() => true, () => false));
+  check('staff CANNOT add several uses at once', await assertFails(updateDoc(doc(owner, template), { uses: increment(5) })).then(() => true, () => false));
+  check('staff CANNOT edit text while learning', await assertFails(updateDoc(doc(owner, template), { uses: increment(1), text: 'Ubah' })).then(() => true, () => false));
+  check('staff CAN edit template text', await assertSucceeds(updateDoc(doc(warehouse, template), { title: 'Resi', text: 'Resi: {resi}', updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('staff CANNOT reset learned history while editing', await assertFails(updateDoc(doc(owner, template), { title: 'Resi', uses: 0, updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT teach a template', await assertFails(updateDoc(doc(customer, template), { uses: increment(1) })).then(() => true, () => false));
+  check('customer CANNOT delete a template', await assertFails(deleteDoc(doc(customer, template))).then(() => true, () => false));
+  check('staff CAN delete a template', await assertSucceeds(deleteDoc(doc(warehouse, template))).then(() => true, () => false));
 
   const campaign = 'zarqa_storefront/home/campaigns/c1';
   const nowMs = Date.now();

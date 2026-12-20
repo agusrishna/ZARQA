@@ -1,27 +1,62 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
 import {
   MESSAGE_MAX_CHARS, MESSAGES_SHOWN, MessageLimitError, sendOrderMessage, useBuyerMessageLimit, useOrderMessages,
   type MessageSender,
 } from '@/lib/data/orderChat';
 import { BUYER_MESSAGES_PER_HOUR, LIMIT_WINDOW_MS, formatRetry, remainingMessages } from '@/lib/chat/messageLimit';
+import { learnFromUse, useReplyTemplates } from '@/lib/data/replyTemplates';
+import {
+  applyTemplate, insertIntoDraft, sortTemplates, suggestTemplates, type ReplyContext, type ReplyTemplate,
+} from '@/lib/chat/replyTemplates';
+
+// Read in event handlers only, after a send settles.
+const currentTime = () => Date.now();
 
 const LABELS: Record<MessageSender, Record<MessageSender, string>> = {
   buyer: { buyer: 'Anda', staff: 'ZARQA' },
   staff: { buyer: 'Pembeli', staff: 'Staf ZARQA' },
 };
 
-export function OrderChat({ orderId, viewer, uid }: { orderId: string; viewer: MessageSender; uid: string }) {
+// Order details that staff replies can fill in; buyers do not pass it.
+type ReplyOrder = Pick<ReplyContext, 'status' | 'waybill' | 'courier'>;
+
+export function OrderChat({ orderId, viewer, uid, reply }: {
+  orderId: string; viewer: MessageSender; uid: string; reply?: ReplyOrder;
+}) {
   const { messages, error } = useOrderMessages(orderId, true);
   const buyerLimit = useBuyerMessageLimit(orderId, viewer === 'buyer');
   const [now, setNow] = useState(() => Date.now());
   const remaining = viewer === 'buyer' && buyerLimit !== undefined ? remainingMessages(buyerLimit, now) : null;
   const retryAt = buyerLimit ? buyerLimit.windowStartMs + LIMIT_WINDOW_MS : 0;
+  const staffReplies = viewer === 'staff' && reply !== undefined;
+  const { templates } = useReplyTemplates(staffReplies);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
+  const [used, setUsed] = useState<ReplyTemplate | null>(null);
   const text = draft.trim();
+
+  const buyerText = useMemo(
+    () => [...(messages ?? [])].reverse().find((m) => m.sender === 'buyer')?.text ?? '',
+    [messages],
+  );
+  const context: ReplyContext | null = reply ? { orderId, buyerText, ...reply } : null;
+  const suggestions = context && templates ? suggestTemplates(templates, context) : [];
+
+  function pickTemplate(template: ReplyTemplate) {
+    if (!context) return;
+    const next = insertIntoDraft(draft, applyTemplate(template.text, context), MESSAGE_MAX_CHARS);
+    if (next === null) {
+      setSendError(`Template tidak muat; pesan paling banyak ${MESSAGE_MAX_CHARS} karakter.`);
+      return;
+    }
+    setDraft(next);
+    setUsed(template);
+    setSendError('');
+  }
 
   async function send(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -30,10 +65,13 @@ export function OrderChat({ orderId, viewer, uid }: { orderId: string; viewer: M
     setSendError('');
     try {
       await sendOrderMessage(orderId, viewer, uid, text);
+      // Only a reply that was sent teaches the template. Learning is best effort.
+      if (used && context) learnFromUse(used, context).catch(() => undefined);
       setDraft('');
-      setNow(Date.now());
+      setUsed(null);
+      setNow(currentTime());
     } catch (cause) {
-      setNow(Date.now());
+      setNow(currentTime());
       setSendError(cause instanceof MessageLimitError
         ? `Batas ${BUYER_MESSAGES_PER_HOUR} pesan per jam untuk pesanan ini tercapai. Coba lagi setelah ${formatRetry(cause.retryAtMs)}.`
         : 'Pesan belum terkirim. Coba lagi.');
@@ -79,10 +117,48 @@ export function OrderChat({ orderId, viewer, uid }: { orderId: string; viewer: M
           })}
         </ol>
       )}
+      {staffReplies && templates && (
+        <div className="grid gap-2 rounded-md bg-neutral-50 p-2" aria-label="Saran balasan">
+          {suggestions.length > 0 ? (
+            <>
+              <p className="text-xs font-medium text-neutral-700">Saran balasan</p>
+              <div className="flex flex-wrap gap-2">
+                {suggestions.map(({ template, reason }) => (
+                  <button key={template.id} type="button" onClick={() => pickTemplate(template)} title={reason}
+                    className="grid rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-left text-sm hover:border-neutral-900 focus-visible:outline-2 focus-visible:outline-neutral-900">
+                    <span className="font-medium text-neutral-900">{template.title}</span>
+                    <span className="text-xs text-neutral-500">{reason}</span>
+                  </button>
+                ))}
+              </div>
+              {templates.length > suggestions.length && (
+                <label className="flex items-center gap-2 text-xs text-neutral-600">
+                  Template lain
+                  <select value="" onChange={(e) => {
+                    const picked = templates.find((t) => t.id === e.target.value);
+                    if (picked) pickTemplate(picked);
+                  }} className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm text-neutral-900">
+                    <option value="">Pilih…</option>
+                    {sortTemplates(templates).map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+                  </select>
+                </label>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-neutral-600">
+              Belum ada template balasan. <Link href="/seller/messages/templates" className="underline">Buat template</Link>
+            </p>
+          )}
+        </div>
+      )}
       <form onSubmit={send} className="grid gap-2">
         <label className="grid gap-1 text-sm text-neutral-700">
           <span className="sr-only">Tulis pesan</span>
-          <textarea value={draft} onChange={(e) => { setDraft(e.target.value); setSendError(''); }}
+          <textarea value={draft} onChange={(e) => {
+            setDraft(e.target.value);
+            setSendError('');
+            if (!e.target.value.trim()) setUsed(null);
+          }}
             maxLength={MESSAGE_MAX_CHARS} rows={3} placeholder="Tulis pesan…"
             className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-neutral-900" />
         </label>
