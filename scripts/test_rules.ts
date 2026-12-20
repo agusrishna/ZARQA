@@ -9,7 +9,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { Timestamp, addDoc, collection, deleteDoc, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { Timestamp, addDoc, collection, deleteDoc, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 
 const PROJECT_ID = 'zarqa-rules-test';
 
@@ -170,7 +170,29 @@ async function main() {
   check('buyer CAN read own order messages', await assertSucceeds(getDoc(doc(customer, 'orders/o1/messages/m1'))).then(() => true, () => false));
   check('other customer CANNOT read order messages', await assertFails(getDoc(doc(otherCustomer, 'orders/o1/messages/m1'))).then(() => true, () => false));
   check('warehouse_manager CAN read order messages', await assertSucceeds(getDoc(doc(warehouse, 'orders/o1/messages/m1'))).then(() => true, () => false));
-  check('buyer CAN send a message on own order', await assertSucceeds(addDoc(collection(customer, 'orders/o1/messages'), message('buyer', 'customer-uid'))).then(() => true, () => false));
+  // A buyer message and its counter are written together.
+  const buyerSend = (db: typeof customer, id: string, counter: Record<string, unknown> | null, body = message('buyer', 'customer-uid')) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, `orders/o1/messages/${id}`), body);
+    if (counter) batch.set(doc(db, 'orders/o1/chat_limits/buyer'), { lastMessageId: id, ...counter });
+    return batch.commit();
+  };
+  check('buyer CAN send a message on own order', await assertSucceeds(buyerSend(customer, 'b1', { windowStart: serverTimestamp(), count: 1 })).then(() => true, () => false));
+  check('buyer CANNOT send without the counter', await assertFails(addDoc(collection(customer, 'orders/o1/messages'), message('buyer', 'customer-uid'))).then(() => true, () => false));
+  check('buyer CAN send within the hourly limit', await assertSucceeds(buyerSend(customer, 'b2', { windowStart: (await getDoc(doc(customer, 'orders/o1/chat_limits/buyer'))).data()?.windowStart, count: 2 })).then(() => true, () => false));
+  check('buyer CANNOT skip the count', await assertFails(buyerSend(customer, 'b3', { windowStart: (await getDoc(doc(customer, 'orders/o1/chat_limits/buyer'))).data()?.windowStart, count: 2 })).then(() => true, () => false));
+  check('buyer CANNOT restart the window early', await assertFails(buyerSend(customer, 'b3', { windowStart: serverTimestamp(), count: 1 })).then(() => true, () => false));
+  check('buyer CANNOT edit the counter alone', await assertFails(setDoc(doc(customer, 'orders/o1/chat_limits/buyer'), { windowStart: serverTimestamp(), count: 1, lastMessageId: 'm1' })).then(() => true, () => false));
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), 'orders/o1/chat_limits/buyer'), { windowStart: Timestamp.fromMillis(Date.now() - 5 * 60_000), count: 10, lastMessageId: 'b2' });
+  });
+  check('buyer CANNOT send an eleventh message in the hour', await assertFails(buyerSend(customer, 'b4', { windowStart: (await getDoc(doc(customer, 'orders/o1/chat_limits/buyer'))).data()?.windowStart, count: 11 })).then(() => true, () => false));
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), 'orders/o1/chat_limits/buyer'), { windowStart: Timestamp.fromMillis(Date.now() - 61 * 60_000), count: 10, lastMessageId: 'b2' });
+  });
+  check('buyer CAN start a new window after an hour', await assertSucceeds(buyerSend(customer, 'b5', { windowStart: serverTimestamp(), count: 1 })).then(() => true, () => false));
+  check('other customer CANNOT read the buyer counter', await assertFails(getDoc(doc(otherCustomer, 'orders/o1/chat_limits/buyer'))).then(() => true, () => false));
+  check('staff CAN reply without a counter', await assertSucceeds(addDoc(collection(owner, 'orders/o1/messages'), message('staff', 'owner-uid'))).then(() => true, () => false));
   check('other customer CANNOT send on someone else order', await assertFails(addDoc(collection(otherCustomer, 'orders/o1/messages'), message('buyer', 'other-uid'))).then(() => true, () => false));
   check('buyer CANNOT pose as staff', await assertFails(addDoc(collection(customer, 'orders/o1/messages'), message('staff', 'customer-uid'))).then(() => true, () => false));
   check('buyer CANNOT write under another author', await assertFails(addDoc(collection(customer, 'orders/o1/messages'), message('buyer', 'owner-uid'))).then(() => true, () => false));
