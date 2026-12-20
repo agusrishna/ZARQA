@@ -7,7 +7,7 @@ Product media and variant selection,buyer product,must,yes,partial,Gallery and S
 Size guide and care details,buyer product,should,yes,partial,Size guide display and seller editing merged; production validation pending
 Ratings and verified reviews,buyer product,should,yes,partial,Review flow exists but production validation pending
 Wishlist,buyer retention,should,yes,yes,Wishlist route exists
-Cart selection and quantity,buyer checkout,must,yes,yes,Cart route and selected items exist
+Cart selection and quantity,buyer checkout,must,yes,yes,Cart route and selected items exist; one in-app reminder (can be muted) for a cart idle for a day
 Buy now separate from cart,buyer checkout,must,yes,yes,Separate purchase intent tested locally
 Address book and area picker,buyer checkout,must,yes,partial,Local and optional provider area lookup exist
 Shipping quote and delivery estimate,buyer checkout,must,yes,partial,Mock flow works; provider validation pending
