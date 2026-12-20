@@ -1,16 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useStockAlerts } from '@/lib/data/stock';
+import { useStockAlerts, useStockThreshold } from '@/lib/data/stock';
 
 export function LowStockCard() {
   const { alerts, error } = useStockAlerts();
+  const threshold = useStockThreshold();
   if (error) return <p role="alert" className="text-sm text-red-700">{error}</p>;
   if (!alerts || alerts.length === 0) return null;
   return (
     <section aria-labelledby="low-stock" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
-      <h2 id="low-stock" className="text-sm font-semibold text-amber-900">Stok menipis</h2>
-      <p className="text-xs text-amber-900">Produk aktif dengan varian tersedia 3 unit atau kurang.</p>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="low-stock" className="text-sm font-semibold text-amber-900">Stok menipis</h2>
+        <Link href="/seller/stock" className="text-xs font-medium text-amber-900 underline">Lihat laporan</Link>
+      </div>
+      <p className="text-xs text-amber-900">Produk aktif dengan varian tersedia {threshold ?? '…'} unit atau kurang.</p>
       <ul className="divide-y divide-amber-200 text-sm">
         {alerts.map((a) => (
           <li key={a.productId}>
