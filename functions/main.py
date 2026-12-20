@@ -13,6 +13,7 @@ from shared.auth_guard import require_role
 from shared.role_claim import assign_zarqa_role
 from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
+from services.product_alerts import deliver_product_alerts
 from adapters import biteship, midtrans
 from services.checkout_timing import CheckoutTiming
 from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items, snap_items
@@ -247,6 +248,13 @@ def on_order_notify_buyer(event: firestore_fn.Event) -> None:
     before = (event.data.before.to_dict() if event.data.before else None) or {}
     after = (event.data.after.to_dict() if event.data.after else None) or {}
     deliver_order_notices(event.params['orderId'], before, after)
+
+
+@firestore_fn.on_document_updated(document='products/{productId}', database=database_id)
+def on_product_buyer_alerts(event: firestore_fn.Event) -> None:
+    before = (event.data.before.to_dict() if event.data.before else None) or {}
+    after = (event.data.after.to_dict() if event.data.after else None) or {}
+    deliver_product_alerts(db, event.params['productId'], before, after)
 
 
 @firestore_fn.on_document_written_with_auth_context(document='products/{productId}', database=database_id)

@@ -7,6 +7,7 @@ import type { Product } from '@/lib/types/product';
 import { availableStock } from '@/lib/types/product';
 import { useCart } from '@/lib/data/cart';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { RestockAlerts } from '@/components/customer/RestockAlerts';
 
 export function VariantBottomSheet({
   product,
@@ -126,6 +127,11 @@ export function VariantBottomSheet({
                 );
               })}
             </div>
+
+            {color !== null && (
+              <RestockAlerts uid={user?.uid} productId={product.id}
+                soldOut={product.variants.filter((v) => v.color === color && availableStock(v) <= 0).map((v) => ({ sku: v.sku, size: v.size }))} />
+            )}
 
             <div className="mb-2 flex items-center justify-between">
               <p className="text-xs font-medium text-neutral-500">Jumlah</p>

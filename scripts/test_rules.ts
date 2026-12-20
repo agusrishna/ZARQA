@@ -70,6 +70,12 @@ async function main() {
   check('owner CANNOT write the audit log', await assertFails(setDoc(doc(owner, 'zarqa_audit/a2'), { action: 'fake' })).then(() => true, () => false));
   check('owner CANNOT delete audit entries', await assertFails(deleteDoc(doc(owner, 'zarqa_audit/a1'))).then(() => true, () => false));
 
+  check('customer CAN ask for a restock notice', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/stock_alerts/p1__SKU-RED-M'), { productId: 'p1', sku: 'SKU-RED-M', createdAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT mismatch a restock id', await assertFails(setDoc(doc(customer, 'users/customer-uid/stock_alerts/other'), { productId: 'p1', sku: 'SKU-RED-M', createdAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT ask for restock on a missing product', await assertFails(setDoc(doc(customer, 'users/customer-uid/stock_alerts/nope__X'), { productId: 'nope', sku: 'X', createdAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT read another buyer restock list', await assertFails(getDoc(doc(otherCustomer, 'users/customer-uid/stock_alerts/p1__SKU-RED-M'))).then(() => true, () => false));
+  check('customer CAN mute product notices', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/preferences/notifications'), { muted: ['product'], updatedAt: serverTimestamp() })).then(() => true, () => false));
+
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 
   const template = 'zarqa_reply_templates/t1';

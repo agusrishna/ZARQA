@@ -142,6 +142,19 @@ service cloud.firestore {
         allow read, write: if isSignedIn() && request.auth.uid == uid;
       }
 
+      // Restock requests, removed by Functions once the buyer is told.
+      match /stock_alerts/{alertId} {
+        allow read, delete: if isSignedIn() && request.auth.uid == uid;
+        allow create: if isSignedIn() && request.auth.uid == uid
+                      && request.resource.data.keys().hasOnly(['productId', 'sku', 'createdAt'])
+                      && request.resource.data.productId is string && request.resource.data.sku is string
+                      && request.resource.data.sku.size() > 0 && request.resource.data.sku.size() <= 64
+                      && alertId == request.resource.data.productId + '__' + request.resource.data.sku
+                      && exists(/databases/$(database)/documents/products/$(request.resource.data.productId))
+                      && request.resource.data.createdAt == request.time;
+        allow update: if false;
+      }
+
       // Which notice kinds the buyer has turned off. Functions read it
       // before writing a notice.
       // When this staff member last opened the staff notices; unread counts
@@ -159,7 +172,7 @@ service cloud.firestore {
         allow create, update: if isSignedIn() && request.auth.uid == uid
                               && request.resource.data.keys().hasOnly(['muted', 'updatedAt'])
                               && request.resource.data.muted is list
-                              && request.resource.data.muted.hasOnly(['payment', 'shipping', 'return', 'chat'])
+                              && request.resource.data.muted.hasOnly(['payment', 'shipping', 'return', 'chat', 'product'])
                               && request.resource.data.updatedAt == request.time;
         allow delete: if false;
       }
