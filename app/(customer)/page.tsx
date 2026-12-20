@@ -2,7 +2,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, PackageCheck, Ruler, ShieldCheck } from 'lucide-react';
 import { getActiveProducts } from '@/lib/data/products';
-import { getStorefrontHome } from '@/lib/data/storefront';
+import { getLiveCampaign, getStorefrontHome } from '@/lib/data/storefront';
+import { formatWib } from '@/lib/storefront/campaigns';
 import { ProductCard } from '@/components/customer/ProductCard';
 import { slugify } from '@/lib/slug';
 import type { Product } from '@/lib/types/product';
@@ -30,7 +31,11 @@ function ProductRail({ title, note, products, href }: { title: string; note: str
 
 export default async function HomePage() {
   // Bounded home read: discovery pages own the full catalog and pagination.
-  const [products, content] = await Promise.all([getActiveProducts(48), getStorefrontHome()]);
+  const [products, standing, campaign] = await Promise.all([getActiveProducts(48), getStorefrontHome(), getLiveCampaign()]);
+  // A live campaign replaces the standing hero text until it ends.
+  const content = campaign
+    ? { heroTitle: campaign.title, heroBody: campaign.body, heroCta: campaign.cta, heroHref: campaign.href }
+    : standing;
   const visual = products.find((product) => product.images[0]);
   const categories = Array.from(new Set(products.map((product) => product.category).filter(Boolean))).slice(0, 8);
   const popular = [...products].sort((a, b) => b.soldCount - a.soldCount).slice(0, 4);
@@ -39,9 +44,10 @@ export default async function HomePage() {
     <div className="pb-8">
       <section className="grid min-h-[360px] overflow-hidden bg-neutral-900 text-white md:grid-cols-2" aria-labelledby="home-hero-title">
         <div className="flex flex-col justify-center px-6 py-12 sm:px-10 md:py-20">
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-highlight">ZARQA · Fashion</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-highlight">{campaign ? 'ZARQA · Kampanye' : 'ZARQA · Fashion'}</p>
           <h1 id="home-hero-title" className="mt-5 max-w-xl font-serif text-4xl leading-tight sm:text-5xl">{content.heroTitle}</h1>
           <p className="mt-5 max-w-lg text-sm leading-7 text-white/85 sm:text-base">{content.heroBody}</p>
+          {campaign && <p className="mt-3 text-xs text-white/70">Berlaku sampai {formatWib(campaign.endsAt)}</p>}
           <Link href={content.heroHref} className="mt-8 inline-flex min-h-12 w-fit items-center gap-2 rounded-full bg-highlight px-6 py-3 text-sm font-semibold text-neutral-900 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
             {content.heroCta}<ArrowRight size={16} aria-hidden="true" />
           </Link>
