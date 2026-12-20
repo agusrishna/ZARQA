@@ -186,8 +186,37 @@ service cloud.firestore {
                       && request.resource.data.text.size() <= 1000
                       && request.resource.data.createdAt == request.time
                       && ((request.resource.data.sender == 'staff' && isStaff())
-                          || (request.resource.data.sender == 'buyer' && orderBuyer() == request.auth.uid));
+                          || (request.resource.data.sender == 'buyer' && orderBuyer() == request.auth.uid
+                              // The buyer's hourly counter moves in the same write.
+                              && getAfter(/databases/$(database)/documents/orders/$(orderId)/chat_limits/buyer).data.lastMessageId == messageId));
         allow update, delete: if false;
+      }
+
+      // Buyer message counter: at most 10 messages per order in a window of
+      // one hour. Written together with each buyer message.
+      match /chat_limits/buyer {
+        function isOrderBuyer() {
+          return isSignedIn() && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid;
+        }
+        function wroteMessage() {
+          return request.resource.data.keys().hasAll(['windowStart', 'count', 'lastMessageId'])
+            && request.resource.data.keys().hasOnly(['windowStart', 'count', 'lastMessageId'])
+            && request.resource.data.lastMessageId is string
+            && existsAfter(/databases/$(database)/documents/orders/$(orderId)/messages/$(request.resource.data.lastMessageId));
+        }
+        function startsWindow() {
+          return request.resource.data.windowStart == request.time && request.resource.data.count == 1;
+        }
+        allow read: if isStaff() || isOrderBuyer();
+        allow create: if isOrderBuyer() && wroteMessage() && startsWindow();
+        allow update: if isOrderBuyer() && wroteMessage()
+          && request.resource.data.lastMessageId != resource.data.lastMessageId
+          && ((resource.data.windowStart > request.time - duration.value(1, 'h')
+                && request.resource.data.windowStart == resource.data.windowStart
+                && request.resource.data.count == resource.data.count + 1
+                && request.resource.data.count <= 10)
+              || (resource.data.windowStart <= request.time - duration.value(1, 'h') && startsWindow()));
+        allow delete: if false;
       }
     }
 
