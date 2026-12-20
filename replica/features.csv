@@ -28,7 +28,7 @@ Return and refund review,seller aftersales,must,yes,partial,Return review exists
 Product CRUD with SKU matrix,seller catalog,must,yes,partial,Product pages exist; media and validation gaps
 Product media management,seller catalog,must,yes,partial,Storage integration needs production verification
 Bulk product import export,seller catalog,should,yes,no,No preview and per row result flow
-Inventory availability and reservation,seller catalog,must,yes,partial,Transactional stock exists; seller stock tools limited
+Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; stock tools limited
 Store vouchers,seller promotion,must,yes,partial,Value and expiry validation exists; quotas and margin guard absent
 Bundles and flash sales,seller promotion,should,yes,no,No campaign engine
 Internal promotion attribution,seller promotion,should,yes,no,No campaign attribution
