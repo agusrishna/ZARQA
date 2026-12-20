@@ -78,6 +78,17 @@ async function main() {
   check('warehouse_manager CAN set a size guide', await assertSucceeds(updateDoc(doc(warehouse, 'products/p1'), { sizeGuide: 'S: lebar dada 48 cm' })).then(() => true, () => false));
   check('staff CANNOT store a size guide over 2000 characters', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: 'x'.repeat(2001) })).then(() => true, () => false));
   check('staff CANNOT store a non-text size guide', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: { S: 48 } })).then(() => true, () => false));
+  const article = { title: 'Cara merawat gamis', excerpt: '', body: 'Isi', coverImage: '', productIds: [], status: 'published', publishAt: Timestamp.fromMillis(Date.now() - 60_000), updatedAt: serverTimestamp() };
+  check('owner CAN publish an article', await assertSucceeds(setDoc(doc(owner, 'zarqa_articles/cara-merawat'), article)).then(() => true, () => false));
+  check('public CAN read a published article', await assertSucceeds(getDoc(doc(anon, 'zarqa_articles/cara-merawat'))).then(() => true, () => false));
+  await assertSucceeds(setDoc(doc(owner, 'zarqa_articles/draf'), { ...article, status: 'draft' }));
+  check('public CANNOT read a draft article', await assertFails(getDoc(doc(anon, 'zarqa_articles/draf'))).then(() => true, () => false));
+  await assertSucceeds(setDoc(doc(owner, 'zarqa_articles/nanti'), { ...article, publishAt: Timestamp.fromMillis(Date.now() + 86_400_000) }));
+  check('public CANNOT read a scheduled article early', await assertFails(getDoc(doc(anon, 'zarqa_articles/nanti'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT write articles', await assertFails(setDoc(doc(warehouse, 'zarqa_articles/x'), article)).then(() => true, () => false));
+  check('owner CANNOT use an unsafe article address', await assertFails(setDoc(doc(owner, 'zarqa_articles/Bad_Slug'), article)).then(() => true, () => false));
+  check('owner CANNOT add a non-https cover', await assertFails(setDoc(doc(owner, 'zarqa_articles/x'), { ...article, coverImage: 'javascript:alert(1)' })).then(() => true, () => false));
+  check('customer CANNOT delete an article', await assertFails(deleteDoc(doc(customer, 'zarqa_articles/cara-merawat'))).then(() => true, () => false));
   check('owner CAN read attribution', await assertSucceeds(getDoc(doc(owner, 'zarqa_attribution_daily/2026-12-20'))).then(() => true, () => false));
   check('warehouse_manager CANNOT read attribution', await assertFails(getDoc(doc(warehouse, 'zarqa_attribution_daily/2026-12-20'))).then(() => true, () => false));
   check('customer CANNOT read attribution', await assertFails(getDoc(doc(customer, 'zarqa_attribution_daily/2026-12-20'))).then(() => true, () => false));
@@ -145,6 +156,8 @@ async function main() {
   check('owner CANNOT set a zero saving', await assertFails(setDoc(doc(owner, 'zarqa_bundles/b2'), { ...bundle, discountPerSet: 0 })).then(() => true, () => false));
   check('customer CANNOT delete a bundle', await assertFails(deleteDoc(doc(customer, 'zarqa_bundles/b1'))).then(() => true, () => false));
   check('owner CAN delete a bundle', await assertSucceeds(deleteDoc(doc(owner, 'zarqa_bundles/b1'))).then(() => true, () => false));
+
+  check('customer CAN mute cart reminders', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/preferences/notifications'), { muted: ['cart'], updatedAt: serverTimestamp() })).then(() => true, () => false));
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 
