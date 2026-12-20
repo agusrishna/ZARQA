@@ -30,6 +30,14 @@ service cloud.firestore {
     // Free-text size guide on a product; the store page shows how to measure when it is absent.
     // Scheduled flash price. Only the owner may change it; the same sale
     // (same id) keeps the quota Functions used, a new sale starts at zero.
+    // Optional caps on units of one product, per order and per buyer; checkout enforces them.
+    function validPurchaseLimit() {
+      let cap = request.resource.data.get('maxPerOrder', null);
+      let buyerCap = request.resource.data.get('maxPerBuyer', null);
+      return (cap == null || (cap is int && cap >= 1 && cap <= 99))
+        && (buyerCap == null || (buyerCap is int && buyerCap >= 1 && buyerCap <= 99));
+    }
+
     function validFlashSale() {
       let next = request.resource.data.get('flashSale', null);
       let prev = resource == null ? null : resource.data.get('flashSale', null);
@@ -174,6 +182,19 @@ service cloud.firestore {
         allow read, write: if isSignedIn() && request.auth.uid == uid;
       }
 
+      // Restock requests, removed by Functions once the buyer is told.
+      match /stock_alerts/{alertId} {
+        allow read, delete: if isSignedIn() && request.auth.uid == uid;
+        allow create: if isSignedIn() && request.auth.uid == uid
+                      && request.resource.data.keys().hasOnly(['productId', 'sku', 'createdAt'])
+                      && request.resource.data.productId is string && request.resource.data.sku is string
+                      && request.resource.data.sku.size() > 0 && request.resource.data.sku.size() <= 64
+                      && alertId == request.resource.data.productId + '__' + request.resource.data.sku
+                      && exists(/databases/$(database)/documents/products/$(request.resource.data.productId))
+                      && request.resource.data.createdAt == request.time;
+        allow update: if false;
+      }
+
       // Which notice kinds the buyer has turned off. Functions read it
       // before writing a notice.
       // When this staff member last opened the staff notices; unread counts
@@ -191,7 +212,7 @@ service cloud.firestore {
         allow create, update: if isSignedIn() && request.auth.uid == uid
                               && request.resource.data.keys().hasOnly(['muted', 'updatedAt'])
                               && request.resource.data.muted is list
-                              && request.resource.data.muted.hasOnly(['payment', 'shipping', 'return', 'chat', 'cart'])
+                              && request.resource.data.muted.hasOnly(['payment', 'shipping', 'return', 'chat', 'cart', 'product'])
                               && request.resource.data.updatedAt == request.time;
         allow delete: if false;
       }
@@ -222,7 +243,7 @@ service cloud.firestore {
     match /products/{productId} {
       allow read: if true;
       allow update, create: if (isOwner() || hasRole('catalog_manager') || isWarehouse())
-        && validSizeGuide() && validFlashSale();
+        && validSizeGuide() && validFlashSale() && validPurchaseLimit();
       allow delete: if isOwner();
 
       // Stock changes per SKU, written by Cloud Functions.
@@ -390,6 +411,17 @@ service cloud.firestore {
     }
 
     // Products with few units left, kept by Cloud Functions.
+    // Low-stock threshold, 0–50 units. Functions apply it to every product.
+    match /zarqa_settings/stock {
+      allow read: if isStaff();
+      allow create, update: if (isOwner() || isWarehouse())
+        && request.resource.data.keys().hasOnly(['lowStock', 'updatedAt'])
+        && request.resource.data.lowStock is int
+        && request.resource.data.lowStock >= 0 && request.resource.data.lowStock <= 50
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /zarqa_stock_alerts/{productId} {
       allow read: if isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff') || hasRole('catalog_manager');
       allow write: if false;
@@ -435,6 +467,31 @@ service cloud.firestore {
     // Vouchers — public read (customers browse/apply at checkout), staff
     // manage. Discount amounts are always recomputed server-side in
     // checkout_payment, never trusted from the client.
+    // Loyalty rules: anyone can read them (checkout shows the offer), owner edits.
+    match /zarqa_settings/loyalty {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['enabled', 'earnPer', 'pointValue', 'maxRedeemPercent', 'expiryMonths', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['enabled', 'earnPer', 'pointValue', 'maxRedeemPercent', 'expiryMonths'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.earnPer is int && request.resource.data.earnPer >= 100 && request.resource.data.earnPer <= 1000000
+        && request.resource.data.pointValue is int && request.resource.data.pointValue >= 1 && request.resource.data.pointValue <= 10000
+        && request.resource.data.maxRedeemPercent is int && request.resource.data.maxRedeemPercent >= 1 && request.resource.data.maxRedeemPercent <= 100
+        && request.resource.data.expiryMonths is int && request.resource.data.expiryMonths >= 1 && request.resource.data.expiryMonths <= 60
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Point balances and history: written only by Functions.
+    match /zarqa_loyalty/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isOwner());
+      allow write: if false;
+      match /ledger/{entryId} {
+        allow read: if isSignedIn() && (request.auth.uid == uid || isOwner());
+        allow write: if false;
+      }
+    }
+
     match /vouchers/{code} {
       allow read: if true;
       allow create: if (isOwner() || hasRole('marketing'))

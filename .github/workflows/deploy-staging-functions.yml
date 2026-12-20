@@ -49,6 +49,7 @@ jobs:
           GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
         run: |
           node scripts/staging-preflight.cjs --ci
+          node --test scripts/staging-functions-inventory.test.cjs
           : "${GCP_WORKLOAD_IDENTITY_PROVIDER:?Set GCP_WORKLOAD_IDENTITY_PROVIDER in the staging environment}"
           : "${GCP_DEPLOY_SERVICE_ACCOUNT:?Set GCP_DEPLOY_SERVICE_ACCOUNT in the staging environment}"
 
@@ -106,6 +107,17 @@ jobs:
           ZARQA_STAGING_ORIGIN_DISTRICT_ID: ${{ secrets.ZARQA_STAGING_ORIGIN_DISTRICT_ID }}
         run: node scripts/staging-preflight.cjs --ci --write-functions-env
 
+      - name: Record other apps before deployment
+        id: foreign_inventory
+        run: |
+          gcloud functions list --regions=us-central1 \
+            --project="$FIREBASE_STAGING_PROJECT" --format=json > "$RUNNER_TEMP/functions-before.json"
+          gcloud scheduler jobs list --location=us-central1 \
+            --project="$FIREBASE_STAGING_PROJECT" --format=json > "$RUNNER_TEMP/jobs-before.json"
+          node scripts/staging-functions-inventory.cjs before \
+            "$RUNNER_TEMP/functions-before.json" "$RUNNER_TEMP/jobs-before.json" \
+            "$RUNNER_TEMP/foreign-inventory.json"
+
       # The process env keeps discovery on staging even if the dotenv file were
       # skipped; the postcheck below still verifies the deployed runtime env.
       - name: Deploy isolated staging Functions codebase
@@ -118,6 +130,17 @@ jobs:
           --config firebase.staging-functions.json
           --project staging
           --only functions:zarqa-staging
+
+      - name: Confirm other apps did not change
+        if: always() && steps.foreign_inventory.outcome == 'success'
+        run: |
+          gcloud functions list --regions=us-central1 \
+            --project="$FIREBASE_STAGING_PROJECT" --format=json > "$RUNNER_TEMP/functions-after.json"
+          gcloud scheduler jobs list --location=us-central1 \
+            --project="$FIREBASE_STAGING_PROJECT" --format=json > "$RUNNER_TEMP/jobs-after.json"
+          node scripts/staging-functions-inventory.cjs after \
+            "$RUNNER_TEMP/functions-after.json" "$RUNNER_TEMP/jobs-after.json" \
+            "$RUNNER_TEMP/foreign-inventory.json"
 
       - name: Confirm deployed staging Functions stay isolated
         run: |

@@ -7,6 +7,8 @@ bundle only. lib/product/bundles.ts runs the same steps for the total the
 buyer sees.
 """
 MAX_ACTIVE = 50
+# Shown when flash sale units would have completed a bundle.
+FLASH_NOT_IN_BUNDLES = 'Barang flash sale tidak dihitung untuk paket hemat.'
 
 
 def valid_bundle(bundle_id, data):
@@ -19,6 +21,27 @@ def valid_bundle(bundle_id, data):
     if type(saving) is not int or saving <= 0:
         return None
     return {'id': bundle_id, 'title': str(data.get('title') or ''), 'productIds': ids, 'discountPerSet': saving}
+
+
+def bundle_quantities(order_items):
+    """{productId: units} that may count toward bundles. Flash sale units are
+    already discounted, so they do not also earn bundle savings."""
+    out = {}
+    for line in order_items:
+        if line.get('flash_sale_id'):
+            continue
+        out[line['productId']] = out.get(line['productId'], 0) + line['quantity']
+    return out
+
+
+def below_cost_with_voucher(subtotal, bundle_discount, voucher_discount, hpp_total):
+    """True when a voucher would take the goods below what they cost us.
+
+    Flash prices and bundles are set by staff who see costs; a voucher is
+    applied on top without knowing the cart, so it is the promo refused.
+    Products without a recorded cost (hpp_total 0) never trigger this.
+    """
+    return voucher_discount > 0 and hpp_total > 0 and subtotal - bundle_discount - voucher_discount < hpp_total
 
 
 def bundle_savings(bundles, quantities):

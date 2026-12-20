@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ExportTooLargeError, fetchPaidOrdersForExport } from '@/lib/data/finance';
 import { toEpochSeconds } from '@/lib/firestoreTime';
-import { MAX_EXPORT_ORDERS, financeCsv, financeCsvName } from '@/lib/seller/financeCsv';
+import { MAX_EXPORT_ORDERS, financeCsv, financeCsvName, orderUnits } from '@/lib/seller/financeCsv';
 import type { FinancePeriod } from '@/lib/seller/financePeriod';
 
 export function FinanceCsvButton({ period }: { period: FinancePeriod }) {
@@ -17,8 +17,13 @@ export function FinanceCsvButton({ period }: { period: FinancePeriod }) {
         orderId: order.id,
         paidAtSeconds: toEpochSeconds(order.payment.paid_at),
         status: order.status,
+        voucherCode: order.voucherCode,
+        courier: [order.shipping?.courier, order.shipping?.courier_service].filter(Boolean).join(' '),
+        units: orderUnits(order.items),
         subtotal: order.financials.subtotal,
         discount: order.financials.discount ?? 0,
+        bundleDiscount: order.financials.bundle_discount ?? 0,
+        pointsDiscount: order.financials.points_discount ?? 0,
         shippingFee: order.financials.shipping_fee,
         total: order.financials.total,
       })));
