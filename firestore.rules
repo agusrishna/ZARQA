@@ -215,6 +215,12 @@ service cloud.firestore {
         && validSizeGuide() && validFlashSale();
       allow delete: if isOwner();
 
+      // Stock changes per SKU, written by Cloud Functions.
+      match /stock_history/{entryId} {
+        allow read: if isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff') || hasRole('catalog_manager');
+        allow write: if false;
+      }
+
       // base_hpp — owner-only, never exposed to warehouse_manager or customers.
       match /costs/{costId} {
         allow read: if isOwner() || hasRole('finance');
@@ -330,6 +336,12 @@ service cloud.firestore {
         && request.resource.data.couriers.hasOnly(['jne', 'jnt', 'sicepat', 'anteraja', 'pos', 'tiki', 'ninja', 'lion', 'idexpress', 'sap'])
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
+    }
+
+    // Products with few units left, kept by Cloud Functions.
+    match /zarqa_stock_alerts/{productId} {
+      allow read: if isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff') || hasRole('catalog_manager');
+      allow write: if false;
     }
 
     // Staff inbox summary per order conversation, written by Cloud Functions.
