@@ -20,7 +20,7 @@ Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exi
 Buyer seller messaging,buyer support,should,yes,no,No conversation data model or UI
 Buyer notifications,buyer support,should,yes,no,No notification center
 Seller task dashboard,seller dashboard,must,yes,partial,GMV and order count plus task shortcuts exist; queue counts and SLA remain open
-Seller order queue and filters,seller orders,must,yes,partial,Bounded status filters have shareable URLs and exact ID lookup; combined filters SLA and saved views remain open
+Seller order queue and filters,seller orders,must,yes,partial,Bounded status filters and exact ID lookup exist; paid orders unprepared for 24 hours get a review marker; combined filters and saved views remain open
 Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and labels exist; live provider unverified
 Bulk shipment and label print,seller logistics,must,yes,partial,Bulk pickup and label selection have separate eligibility counts and partial response feedback; live provider recovery remains open
 Shipment exception handling,seller logistics,must,yes,partial,Open PR 15 proposes returned shipment actions

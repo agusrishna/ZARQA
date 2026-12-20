@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { SELLER_ORDER_FILTERS, SELLER_ORDER_PAGE_SIZE, parseSellerOrderFilter, useSellerOrders, type SellerOrderFilter } from '@/lib/data/orders';
 import { OrdersTable } from '@/components/seller/OrdersTable';
@@ -19,6 +19,12 @@ function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pickupOutcome, setPickupOutcome] = useState<PickupBatchOutcome | null>(null);
+  const [nowSeconds, setNowSeconds] = useState(() => Math.floor(Date.now() / 1000));
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowSeconds(Math.floor(Date.now() / 1000)), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const eligibleOrders = orders.filter((order) => canRequestPickup(order) || canPrintLabel(order));
   const selected = new Set((loading || loadError ? [] : eligibleOrders).filter((order) => selectedIds.has(order.id)).map((order) => order.id));
@@ -125,7 +131,7 @@ function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
       {loading ? (
         <p className="text-neutral-500">Memuat pesanan...</p>
       ) : loadError ? null : (
-        <OrdersTable orders={orders} selected={selected} onToggle={toggle} onToggleAll={toggleAll} />
+        <OrdersTable orders={orders} selected={selected} onToggle={toggle} onToggleAll={toggleAll} nowSeconds={nowSeconds} />
       )}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={() => { setSelectedIds(new Set()); reload(); }} disabled={loading || processing} className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40">Muat ulang</button>
