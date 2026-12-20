@@ -82,7 +82,7 @@ def order_notices(order_id, before, after):
     return notices
 
 
-NOTICE_KINDS = ('payment', 'shipping', 'return', 'chat')
+NOTICE_KINDS = ('payment', 'shipping', 'return', 'chat', 'cart')
 
 
 def muted_kinds(db, uid):
