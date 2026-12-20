@@ -99,7 +99,9 @@ Sebelum menjalankan workflow Functions staging pertama kali, pemilik project per
 | Runtime `zarqa-staging-functions` | `roles/secretmanager.secretAccessor` | **Hanya** pada empat secret `ZARQA_STAGING_*` |
 | CI `zarqa-staging-deploy` | `roles/secretmanager.viewer` | **Hanya** pada empat secret `ZARQA_STAGING_*`; Firebase CLI memeriksa versi dan policy secret. Bila CLI meminta `setIamPolicy` meski akses runtime sudah ada, beri `roles/secretmanager.admin` pada keempat secret itu saja |
 
-Izin deploy Functions di atas berlaku di seluruh project, karena Cloud Functions tidak mendukung kondisi IAM per nama fungsi. Isolasi tetap bergantung pada config, guard, postcheck, dan review PR, sama seperti role Rules. Jangan beri `iam.serviceAccountUser` pada service account compute default.
+Izin deploy Functions di atas berlaku di seluruh project, karena Cloud Functions tidak mendukung kondisi IAM per nama fungsi. Cloud Scheduler juga tidak bisa dibatasi per job dalam project ini. Berikan kedua role CI hanya sementara dengan kondisi waktu `request.time < timestamp(...)` saat seluruh secret provider siap, lalu cabut binding sesudah deploy. Kondisi waktu membatasi durasi, bukan nama resource. Jangan beri `iam.serviceAccountUser` pada service account compute default.
+
+Workflow menolak project, config, prefix, codebase, database, runtime identity, atau secret staging yang tidak sesuai sebelum deploy. Tepat sebelum deploy, workflow menyimpan sidik jari Functions dan job Scheduler aplikasi lain di `us-central1`; langkah `always()` membandingkannya sesudah deploy, termasuk bila langkah deploy gagal. Perbedaan membuat CI merah dan perlu investigasi sebelum deploy ulang. Pemeriksaan pascadeploy ini mendeteksi perubahan, bukan membatalkan perubahan yang sudah terlanjur terjadi. Review perubahan workflow dan konfigurasi staging tetap wajib sebelum menjalankannya.
 
 Setelah IAM dan keempat secret siap:
 1. Jalankan workflow dari `main`, lalu panggil `zarqa-staging-healthcheck` dan periksa log tidak ada akses ke database `(default)`.
