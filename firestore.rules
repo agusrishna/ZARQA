@@ -558,6 +558,11 @@ service cloud.firestore {
       }
     }
 
+    // Stock count history across products (collection group query).
+    match /{path=**}/stock_counts/{countId} {
+      allow read: if isOwner() || hasRole('operations') || isWarehouse() || hasRole('warehouse_staff');
+    }
+
     match /zarqa_visit_sessions/{sessionId} {
       allow read, write: if false;
     }

@@ -49,6 +49,7 @@ def test_count_applies_once_and_keeps_reservations():
         assert data['lastStockCount']['id'] == 'count-0001' and data['lastStockCount']['by'] == 'wh-1'
         saved = ref.collection('stock_counts').document('count-0001').get().to_dict()
         assert saved['note'] == 'rak B' and saved['actorUid'] == 'wh-1'
+        assert saved['productId'] == ref.id and saved['productName'] == 'Gamis'
         # A retried submit returns the first result and changes nothing.
         again = record_stock_count(db, ref.id, [{'sku': 'A', 'counted': 1}], 'wh-1', '', 'count-0001')
         assert again['lines'] == result['lines']
