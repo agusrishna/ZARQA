@@ -111,8 +111,24 @@ service cloud.firestore {
     // checkout_payment, never trusted from the client.
     match /vouchers/{code} {
       allow read: if true;
-      allow create, update: if isStaff();
-      allow delete: if isOwner();
+      allow create: if isStaff()
+        && request.resource.data.code == code
+        && request.resource.data.get('reservedCount', 0) == 0
+        && request.resource.data.get('redeemedCount', 0) == 0
+        && (request.resource.data.get('usageLimit', null) == null
+            || (request.resource.data.usageLimit is int && request.resource.data.usageLimit > 0));
+      allow update: if isStaff()
+        && request.resource.data.code == code
+        && request.resource.data.get('reservedCount', 0) == resource.data.get('reservedCount', 0)
+        && request.resource.data.get('redeemedCount', 0) == resource.data.get('redeemedCount', 0)
+        && (request.resource.data.get('usageLimit', null) == null
+            || (request.resource.data.usageLimit is int
+                && request.resource.data.usageLimit >= resource.data.get('reservedCount', 0)
+                   + resource.data.get('redeemedCount', 0)
+                && request.resource.data.usageLimit > 0));
+      allow delete: if isOwner()
+        && resource.data.get('reservedCount', 0) == 0
+        && resource.data.get('redeemedCount', 0) == 0;
     }
 
     // Distributed aggregation targets — written only by Cloud Functions.

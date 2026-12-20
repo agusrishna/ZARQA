@@ -14,6 +14,7 @@ const emptyForm = {
   discountValue: 0,
   minSpend: 0,
   maxDiscount: 0,
+  usageLimit: 0,
   expiresAt: '',
 };
 
@@ -84,6 +85,10 @@ export default function SellerVouchersPage() {
       setError('Periksa kode, nilai diskon, dan tanggal kedaluwarsa voucher.');
       return;
     }
+    if (!Number.isSafeInteger(form.usageLimit) || form.usageLimit < 0) {
+      setError('Kuota voucher harus bilangan bulat positif atau kosong.');
+      return;
+    }
     setSaving(true);
     setError('');
     const now = Date.now();
@@ -92,6 +97,7 @@ export default function SellerVouchersPage() {
         code, discountType: form.discountType,
         discountValue: Number(form.discountValue), minSpend: Number(form.minSpend),
         ...(form.maxDiscount ? { maxDiscount: Number(form.maxDiscount) } : {}),
+        ...(form.usageLimit ? { usageLimit: Number(form.usageLimit) } : {}),
         isActive: true, expiresAt, createdAt: now, updatedAt: now,
       });
       setForm(emptyForm);
@@ -137,6 +143,7 @@ export default function SellerVouchersPage() {
           <input required type="number" min="1" max={form.discountType === 'percentage' ? 100 : undefined} step="1" placeholder="Nilai Diskon" className="rounded-md border border-neutral-300 p-2 text-sm" value={form.discountValue} onChange={(e) => setForm({ ...form, discountValue: Number(e.target.value) })} />
           <input type="number" min="0" step="1" placeholder="Min. Belanja" className="rounded-md border border-neutral-300 p-2 text-sm" value={form.minSpend} onChange={(e) => setForm({ ...form, minSpend: Number(e.target.value) })} />
           <input type="number" min="0" step="1" placeholder="Maks. Diskon (opsional)" className="rounded-md border border-neutral-300 p-2 text-sm" value={form.maxDiscount} onChange={(e) => setForm({ ...form, maxDiscount: Number(e.target.value) })} />
+          <input type="number" min="0" step="1" placeholder="Kuota pemakaian (0 = tanpa batas)" className="col-span-2 rounded-md border border-neutral-300 p-2 text-sm" value={form.usageLimit} onChange={(e) => setForm({ ...form, usageLimit: Number(e.target.value) })} />
           <input required type="date" className="col-span-2 rounded-md border border-neutral-300 p-2 text-sm" value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} />
           <p className="col-span-2 text-xs text-neutral-500">Berlaku sampai 23.59 WIB pada tanggal yang dipilih.</p>
           <button type="submit" disabled={saving} className="col-span-2 rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
@@ -156,6 +163,7 @@ export default function SellerVouchersPage() {
               <th className="p-3">Kode</th>
               <th className="p-3">Diskon</th>
               <th className="p-3">Min. Belanja</th>
+              <th className="p-3">Kuota</th>
               <th className="p-3">Kedaluwarsa</th>
               <th className="p-3">Status</th>
               <th className="p-3"></th>
@@ -167,13 +175,14 @@ export default function SellerVouchersPage() {
                 <td className="p-3 font-semibold">{v.code}</td>
                 <td className="p-3">{v.discountType === 'percentage' ? `${v.discountValue}%` : formatRupiah(v.discountValue)}</td>
                 <td className="p-3">{formatRupiah(v.minSpend)}</td>
+                <td className="p-3">{v.usageLimit ? `${Math.max(0, v.usageLimit - (v.reservedCount ?? 0) - (v.redeemedCount ?? 0))} tersisa · ${v.redeemedCount ?? 0} terpakai · ${v.reservedCount ?? 0} dipesan` : 'Tanpa batas'}</td>
                 <td className="p-3">{new Date(v.expiresAt).toLocaleDateString('id-ID')}</td>
                 <td className="p-3">{v.isActive ? 'Aktif' : 'Nonaktif'}</td>
                 <td className="p-3 space-x-2">
                   <button onClick={() => toggleActive(v)} className="text-xs underline">
                     {v.isActive ? 'Nonaktifkan' : 'Aktifkan'}
                   </button>
-                  {isOwner && <button onClick={() => handleDelete(v.code)} className="text-xs text-red-600 underline">Hapus</button>}
+                  {isOwner && (v.reservedCount ?? 0) + (v.redeemedCount ?? 0) === 0 && <button onClick={() => handleDelete(v.code)} className="text-xs text-red-600 underline">Hapus</button>}
                 </td>
               </tr>
             ))}

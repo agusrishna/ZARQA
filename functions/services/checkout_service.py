@@ -52,6 +52,15 @@ def _resolve_voucher(transaction, voucher_code: str | None, subtotal: int) -> tu
             or kind not in ('percentage', 'fixed')
             or (kind == 'percentage' and value > 100)):
         raise CheckoutError('Nilai voucher tidak valid')
+    reserved = voucher.get('reservedCount', 0)
+    redeemed = voucher.get('redeemedCount', 0)
+    usage_limit = voucher.get('usageLimit')
+    if (type(reserved) is not int or reserved < 0
+            or type(redeemed) is not int or redeemed < 0
+            or (usage_limit is not None and (type(usage_limit) is not int or usage_limit <= 0))):
+        raise CheckoutError('Kuota voucher tidak valid')
+    if usage_limit is not None and reserved + redeemed >= usage_limit:
+        raise CheckoutError('Kuota voucher habis')
     if subtotal < minimum:
         raise CheckoutError('Belanja belum memenuhi syarat minimum voucher')
 
@@ -269,6 +278,10 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     # --- WRITE PHASE ---
     for product_ref, new_variants in staged_variant_updates.items():
         transaction.update(product_ref, {'variants': new_variants})
+    if voucher_code:
+        transaction.update(db.collection('vouchers').document(voucher_code.upper()), {
+            'reservedCount': firestore.Increment(1),
+        })
 
     financials = {'subtotal': subtotal, 'shipping_fee': shipping_fee, 'total': total}
     if discount:
@@ -280,6 +293,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         'userId': uid,
         'items': order_items,
         'productIds': product_ids,
+        **({'voucherCode': voucher_code.upper()} if voucher_code else {}),
         'financials': financials,
         'shipping': {
             'courier': courier['courier_code'],

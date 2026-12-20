@@ -356,6 +356,8 @@ Checkout mengurangi jumlah yang dipesan dari isi keranjang setelah order dibuat.
 
 ### Ongkir dan voucher saat checkout berubah
 
+Voucher opsional dapat memiliki `usageLimit`. Checkout memesan satu jatah pada dokumen voucher dalam transaksi yang sama dengan reservasi stok dan pembuatan order. Webhook pembayaran yang pertama memindahkan jatah dipesan menjadi terpakai bila lunas, atau melepaskannya bila gagal/kedaluwarsa; webhook ulang tidak mengubah hitungan. Seller melihat jatah tersisa, terpakai, dan dipesan. Voucher yang pernah dipakai atau masih dipesan tidak dapat dihapus melalui klien; nonaktifkan untuk menghentikan pemakaian baru. Kuota ini memakai satu dokumen per voucher, sehingga batas throughput kampanye besar harus diukur sebelum flash sale skala tinggi. Batas margin dan aturan gabungan promosi masih memerlukan rancangan tersendiri.
+
 Checkout Next.js mengaitkan opsi kurir dengan akun pembeli, alamat tujuan, SKU, dan jumlah barang. Pergantian alamat atau isi pesanan membatalkan pilihan sebelumnya dan mengabaikan respons ongkir yang terlambat. Tombol bayar tersedia setelah pembeli memilih kurir untuk pesanan yang sedang tampil. Jika Python menemukan perubahan tarif atau layanan saat konfirmasi, pembeli kembali ke langkah cek ongkir sambil mempertahankan alamat dan pilihan voucher.
 
 Voucher terpilih mengikuti data Firestore. Persentase dibulatkan ke bawah dalam rupiah, sesuai perhitungan Python. Tes browser memakai alamat, stok, kurir dan pembayaran simulasi, termasuk pergantian alamat saat permintaan berjalan dan perubahan isi keranjang dari tab lain.

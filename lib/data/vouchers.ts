@@ -15,7 +15,8 @@ export function useActiveVouchers() {
       setVouchers(
         snap.docs
           .map((d) => d.data() as Voucher)
-          .filter((v) => v.expiresAt > Date.now())
+          .filter((v) => v.expiresAt > Date.now()
+            && (!v.usageLimit || (v.reservedCount ?? 0) + (v.redeemedCount ?? 0) < v.usageLimit))
       );
       setLoading(false);
     });
