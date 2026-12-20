@@ -7,6 +7,15 @@ export const resolveShipmentFollowupFn = httpsCallable<
   { result: 'reship' | 'refund' }
 >(functions, functionName('resolve_shipment_followup'));
 
+export type ParcelStockInput = { orderId: string; action: 'restock' | 'no_restock'; items: Array<{ index: number; quantity: number }>; note: string };
+
+const recordReturnedParcelStockFn = httpsCallable<ParcelStockInput, { status: 'restocked' | 'no_restock' }>(
+  functions, functionName('record_returned_parcel_stock'));
+
+export async function recordReturnedParcelStock(input: ParcelStockInput) {
+  return (await recordReturnedParcelStockFn(input)).data.status;
+}
+
 export async function resolveShipmentFollowup(input: { orderId: string; action: 'reship' | 'refund'; note: string }) {
   return (await resolveShipmentFollowupFn(input)).data.result;
 }

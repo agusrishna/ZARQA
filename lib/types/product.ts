@@ -27,6 +27,10 @@ export interface Product {
   category: string;
   price: number;
   compareAtPrice?: number;
+  // Most units of this product, all variants together, in one order.
+  maxPerOrder?: number;
+  // Units one buyer may hold across orders that were not cancelled.
+  maxPerBuyer?: number;
   flashSale?: FlashSale;
   weight_grams: number;
   variants: ProductVariant[];
