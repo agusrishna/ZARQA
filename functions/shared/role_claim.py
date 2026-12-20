@@ -37,5 +37,8 @@ def assign_zarqa_role(auth_client, db, uid: str, role: str, updated_at) -> None:
     profile = snapshot.to_dict() if snapshot.exists else None
     if not matches_zarqa_profile(user, profile):
         raise ValueError('The target must have a matching ZARQA profile.')
+    current_claim = (user.custom_claims or {}).get(ROLE_CLAIM)
+    if role != 'owner' and (current_claim == 'owner' or profile.get('role') == 'owner'):
+        raise ValueError('Role owner tidak dapat diturunkan di halaman staf.')
     auth_client.set_custom_user_claims(uid, with_zarqa_role(user.custom_claims, role))
     profile_ref.update({'role': role, 'updatedAt': updated_at})

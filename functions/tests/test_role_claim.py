@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
+
 from shared.role_claim import (ROLE_CLAIM, STAGING_ROLE_CLAIM, assign_zarqa_role, matches_zarqa_profile,
                                role_claim_for_environment, with_zarqa_role)
 
@@ -66,3 +68,30 @@ def test_role_assignment_preserves_other_claims_for_matching_user():
         'zarqa-uid', {'role': 'admin', 'zarqa_role': 'owner'},
     )
     profile_ref.update.assert_called_once_with({'role': 'owner', 'updatedAt': 'now'})
+
+
+@pytest.mark.parametrize('claim_role,profile_role', [
+    ('owner', 'owner'),
+    ('owner', 'customer'),
+    ('customer', 'owner'),
+])
+def test_owner_cannot_be_demoted_from_staff_page(claim_role, profile_role):
+    auth_client = MagicMock()
+    auth_client.get_user.return_value = SimpleNamespace(
+        uid='zarqa-uid', email='owner@zarqa.test', disabled=False,
+        custom_claims={'zarqa_role': claim_role, 'role': 'admin'},
+    )
+    db = MagicMock()
+    profile_ref = db.collection.return_value.document.return_value
+    profile_ref.get.return_value.exists = True
+    profile_ref.get.return_value.to_dict.return_value = {
+        'uid': 'zarqa-uid', 'email': 'owner@zarqa.test', 'role': profile_role,
+    }
+    try:
+        assign_zarqa_role(auth_client, db, 'zarqa-uid', 'customer', 'now')
+    except ValueError as exc:
+        assert 'Role owner' in str(exc)
+    else:
+        raise AssertionError('Owner demotion must be rejected')
+    auth_client.set_custom_user_claims.assert_not_called()
+    profile_ref.update.assert_not_called()

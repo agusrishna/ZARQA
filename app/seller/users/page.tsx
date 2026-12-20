@@ -56,18 +56,23 @@ export default function UsersPage() {
                 <td className="p-3">{u.displayName}</td>
                 <td className="p-3">{u.email}</td>
                 <td className="p-3">
-                  <select
-                    value={u.role}
-                    disabled={savingUid === u.uid}
-                    onChange={(e) => handleChangeRole(u.uid, e.target.value as UserRole)}
-                    className="rounded-md border border-neutral-300 p-1.5 text-xs"
-                  >
-                    {ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
+                  {u.role === 'owner' ? (
+                    <span className="text-xs text-neutral-700" title="Role owner dilindungi dari perubahan di halaman ini">owner · terlindungi</span>
+                  ) : (
+                    <select
+                      value={u.role ?? 'customer'}
+                      disabled={savingUid === u.uid}
+                      onChange={(e) => handleChangeRole(u.uid, e.target.value as UserRole)}
+                      aria-label={`Role ${u.email}`}
+                      className="rounded-md border border-neutral-300 p-1.5 text-xs"
+                    >
+                      {ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </td>
               </tr>
             ))}
