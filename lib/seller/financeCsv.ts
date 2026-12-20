@@ -7,13 +7,18 @@ export interface FinanceCsvRow {
   orderId: string;
   paidAtSeconds?: number;
   status: string;
+  voucherCode?: string;
+  courier?: string;
+  units: number;
   subtotal: number;
   discount: number;
+  bundleDiscount: number;
   shippingFee: number;
   total: number;
 }
 
-const HEADER = ['order_id', 'paid_at_wib', 'status', 'subtotal', 'discount', 'shipping_fee', 'total'];
+const HEADER = ['order_id', 'paid_at_wib', 'status', 'voucher_code', 'courier', 'units', 'subtotal', 'discount',
+  'bundle_discount', 'shipping_fee', 'total'];
 
 // Quote every text cell and defuse spreadsheet formulas (=, +, -, @, tab, CR).
 function textCell(value: string) {
@@ -37,14 +42,23 @@ export function financeCsv(rows: FinanceCsvRow[]) {
       textCell(row.orderId),
       textCell(row.paidAtSeconds ? wibTimestamp(row.paidAtSeconds) : ''),
       textCell(row.status),
+      textCell(row.voucherCode ?? ''),
+      textCell(row.courier ?? ''),
+      amountCell(row.units),
       amountCell(row.subtotal),
       amountCell(row.discount),
+      amountCell(row.bundleDiscount),
       amountCell(row.shippingFee),
       amountCell(row.total),
     ].join(','));
   }
   // BOM so spreadsheet apps read UTF-8; CRLF per RFC 4180.
   return `\uFEFF${lines.join('\r\n')}\r\n`;
+}
+
+// Units across the order's lines; malformed quantities count as zero.
+export function orderUnits(items: Array<{ quantity?: unknown }> | undefined) {
+  return (items ?? []).reduce((sum, item) => sum + (Number.isInteger(item.quantity) && (item.quantity as number) > 0 ? item.quantity as number : 0), 0);
 }
 
 export function financeCsvName(period: FinancePeriod) {

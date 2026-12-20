@@ -41,11 +41,15 @@ export interface Order {
   id: string;
   userId: string;
   items: OrderItem[];
+  // Upper-case code of the voucher used at checkout, if any.
+  voucherCode?: string;
   productIds: string[];
   financials: {
     subtotal: number;
     shipping_fee: number;
     discount?: number;
+    // Bundle savings, taken before the voucher.
+    bundle_discount?: number;
     total: number;
   };
   shipping: {
