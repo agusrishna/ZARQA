@@ -374,3 +374,26 @@ def test_biteship_contract(shop,monkeypatch):
     payload=post.call_args.kwargs['json']
     assert payload['origin_area_id'] and payload['destination_area_id']=='AREA'
     assert payload['items']==[{'name':'Baju','value':100000,'weight':600,'quantity':2}]
+
+
+def test_visit_events_count_once_per_session_day():
+    from services import visit_analytics as va
+    now = 1_900_000_000
+    date = va.utc_date(now)
+    day = db.collection('zarqa_traffic_daily').document(date)
+    session = 'visit-test-session-0001'
+    body = {'session': session, 'referrer': 'www.google.com',
+            'events': [{'type': 'visit'}, {'type': 'product_view', 'productId': 'PV1'}]}
+    try:
+        assert va.record_events(db, body, now=now) > 0
+        assert va.record_events(db, body, now=now + 5) == 0
+        va.record_events(db, {'session': 'visit-test-session-0002', 'events': [{'type': 'visit'}]}, now=now)
+        data = day.get().to_dict()
+        assert data['sessions'] == 2 and data['product_views'] == 1
+        assert data['sources'] == {'search': 1, 'direct': 1}
+        assert day.collection('products').document('PV1').get().to_dict()['views'] == 1
+    finally:
+        day.collection('products').document('PV1').delete()
+        day.delete()
+        for s in (session, 'visit-test-session-0002'):
+            db.collection('zarqa_visit_sessions').document(f'{date}_{s}').delete()

@@ -3,6 +3,7 @@ import time
 import logging
 import os
 import re
+from urllib.parse import urlparse
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from firebase_functions import firestore_fn, https_fn, options, scheduler_fn
@@ -13,6 +14,7 @@ from shared.auth_guard import require_role
 from shared.role_claim import assign_zarqa_role
 from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
+from services.visit_analytics import AnalyticsError, record_events
 from adapters import biteship, midtrans
 from services.checkout_timing import CheckoutTiming
 from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items, snap_items
@@ -74,6 +76,21 @@ def calculate_shipping(req: https_fn.CallableRequest) -> dict:
     except biteship.BiteshipError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(exc)) from exc
     return {'couriers': couriers}
+
+
+@https_fn.on_call(timeout_sec=10)
+def track_visit(req: https_fn.CallableRequest) -> dict:
+    """Anonymous storefront visit and funnel events; see services/visit_analytics.py."""
+    origin = ''
+    try:
+        origin = urlparse(req.raw_request.headers.get('Origin', '')).hostname or ''
+    except Exception:  # noqa: BLE001 - a missing header only affects the direct channel
+        origin = ''
+    try:
+        changed = record_events(db, req.data, own_host=origin or None)
+    except AnalyticsError as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
+    return {'counted': changed}
 
 
 @https_fn.on_call(timeout_sec=15)
