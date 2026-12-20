@@ -5,6 +5,8 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Order } from '@/lib/types/order';
 import { useRole } from '@/lib/auth/useRole';
+import { useAuth } from '@/lib/auth/AuthProvider';
+import { OrderChat } from '@/components/OrderChat';
 import { ShipmentFollowup } from '@/components/seller/ShipmentFollowup';
 import { formatShippingTime, shippingHistory, shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
 
@@ -15,7 +17,8 @@ function formatRupiah(amount: number): string {
 export default function SellerOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [result, setResult] = useState<{ id: string; order: Order | null; error: string }>();
-  const { isOwner } = useRole();
+  const { isOwner, isStaff } = useRole();
+  const { user } = useAuth();
 
   useEffect(() => {
     return onSnapshot(doc(db, 'orders', id), (snap) => {
@@ -85,6 +88,8 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
         <p>{order.shipping.customer_name} · {order.shipping.phone}</p>
         <p>{order.shipping.address.detail}, {order.shipping.address.district}, {order.shipping.address.city}, {order.shipping.address.province} {order.shipping.address.postalCode}</p>
       </div>
+
+      {isStaff && user && <OrderChat orderId={order.id} viewer="staff" uid={user.uid} />}
     </div>
   );
 }

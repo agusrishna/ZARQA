@@ -11,7 +11,7 @@ const UNREAD_BADGE_LIMIT = 10;
 export interface BuyerNotification {
   id: string;
   orderId: string;
-  kind: 'payment' | 'shipping' | 'return';
+  kind: 'payment' | 'shipping' | 'return' | 'chat';
   title: string;
   body: string;
   link: string;

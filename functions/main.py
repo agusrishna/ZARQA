@@ -30,6 +30,7 @@ from services.shipment_sync import (
 from services.webhook_ledger import apply_webhook, PaymentMismatch
 from services.payment_recovery import settle_expired_order
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
+from services.order_chat import record_message
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
@@ -231,6 +232,12 @@ def on_order_paid_aggregate(event: firestore_fn.Event) -> None:
 
     order_id = event.params['orderId']
     apply_paid_order_stats(order_id)
+
+
+@firestore_fn.on_document_created(document='orders/{orderId}/messages/{messageId}', database=database_id)
+def on_order_message_created(event: firestore_fn.Event) -> None:
+    message = (event.data.to_dict() if event.data else None) or {}
+    record_message(event.params['orderId'], event.params['messageId'], message)
 
 
 @firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
