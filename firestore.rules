@@ -30,10 +30,12 @@ service cloud.firestore {
     // Free-text size guide on a product; the store page shows how to measure when it is absent.
     // Scheduled flash price. Only the owner may change it; the same sale
     // (same id) keeps the quota Functions used, a new sale starts at zero.
-    // Optional cap on units of one product per order; checkout enforces it.
+    // Optional caps on units of one product, per order and per buyer; checkout enforces them.
     function validPurchaseLimit() {
       let cap = request.resource.data.get('maxPerOrder', null);
-      return cap == null || (cap is int && cap >= 1 && cap <= 99);
+      let buyerCap = request.resource.data.get('maxPerBuyer', null);
+      return (cap == null || (cap is int && cap >= 1 && cap <= 99))
+        && (buyerCap == null || (buyerCap is int && buyerCap >= 1 && buyerCap <= 99));
     }
 
     function validFlashSale() {

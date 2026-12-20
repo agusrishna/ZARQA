@@ -514,6 +514,21 @@ def test_purchase_limit_counts_every_variant_of_a_product(shop):
     assert buy('SM')['total'] == 2 * 100000 + 15000
 
 
+def test_buyer_limit_counts_earlier_orders_until_cancelled(shop):
+    ref, buy, _ = shop
+    ref.update({'maxPerBuyer': 2, 'variants': [{'sku': sku, 'size': sku, 'color': 'blue', 'stock': 5, 'reserved': 0} for sku in 'SM']})
+    first = buy('S')
+    with pytest.raises(checkout.CheckoutError, match='Anda masih bisa membeli 1'):
+        buy('SM')
+    second = buy('M')
+    with pytest.raises(checkout.CheckoutError, match='sudah mencapai batas 2 barang per pembeli untuk Baju'):
+        buy('S')
+    assert stock(ref) == [(5, 1), (5, 1)]
+    # A cancelled order frees its units for the buyer.
+    db.collection('orders').document(first['order_id']).update({'status': 'cancelled'})
+    assert buy('S')['order_id'] not in (first['order_id'], second['order_id'])
+
+
 def test_flash_sale_units_do_not_count_toward_bundles(shop):
     import datetime
     ref, _, _ = shop

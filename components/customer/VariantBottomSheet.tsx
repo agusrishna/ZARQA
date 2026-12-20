@@ -43,7 +43,9 @@ export function VariantBottomSheet({
   };
 
   // The owner may cap units per order; the server checks it again at checkout.
-  const cap = product.maxPerOrder && product.maxPerOrder > 0 ? product.maxPerOrder : Infinity;
+  // The server also counts what this buyer already ordered against maxPerBuyer.
+  const cap = Math.min(product.maxPerOrder && product.maxPerOrder > 0 ? product.maxPerOrder : Infinity,
+    product.maxPerBuyer && product.maxPerBuyer > 0 ? product.maxPerBuyer : Infinity);
   const canConfirm = selectedVariant !== null && availableStock(selectedVariant) >= qty && qty <= cap;
 
   async function handleConfirm() {
@@ -151,7 +153,7 @@ export function VariantBottomSheet({
             </div>
 
             {selectedVariant && (
-              <p className="text-xs text-neutral-500">Stok tersedia: {availableStock(selectedVariant)}{cap !== Infinity && ` · Maks. ${cap} per pesanan`}</p>
+              <p className="text-xs text-neutral-500">Stok tersedia: {availableStock(selectedVariant)}{cap !== Infinity && ` · Maks. ${cap} per ${product.maxPerBuyer && product.maxPerBuyer <= (product.maxPerOrder || Infinity) ? 'pembeli' : 'pesanan'}`}</p>
             )}
           </div>
 

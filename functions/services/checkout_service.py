@@ -6,12 +6,14 @@ import json
 
 from google.api_core.exceptions import Aborted
 from google.cloud import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from adapters import biteship
 from services.checkout_timing import CheckoutTiming
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
-from services.purchase_limit import PurchaseLimitError, check_purchase_limits
+from services.purchase_limit import (BUYER_ORDERS_SCANNED, PurchaseLimitError, buyer_limit, check_buyer_limits,
+                                     check_purchase_limits, units_bought)
 from services.shipping_settings import load_shipping_settings
 from services.bundles import active_bundles, below_cost_with_voucher, bundle_quantities, bundle_savings
 from shared.transactions import transact
@@ -198,6 +200,18 @@ def replay(order, fingerprint):
     return {'order_id': order['id'], 'snap_token': token}
 
 
+def _buyer_units(transaction, uid, product_ids):
+    """Units of each product in the buyer's earlier orders, read inside the checkout transaction."""
+    bought = {}
+    for pid in product_ids:
+        orders = (db.collection('orders')
+                  .where(filter=FieldFilter('userId', '==', uid))
+                  .where(filter=FieldFilter('productIds', 'array_contains', pid))
+                  .limit(BUYER_ORDERS_SCANNED))
+        bought[pid] = units_bought((doc.to_dict() for doc in transaction.get(orders)), pid)
+    return bought
+
+
 def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
                               quoted_packages, voucher_code, order_ref, fingerprint, expected_total):
     order_id = order_ref.id
@@ -218,9 +232,12 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     flash_claims: dict = {}
     now_utc = datetime.datetime.now(datetime.timezone.utc)
 
+    product_data = {pid: (by_path[ref.path].to_dict() if ref.path in by_path else {}) for pid, ref in products.items()}
     try:
-        check_purchase_limits(items_input, {pid: (by_path[ref.path].to_dict() if ref.path in by_path else {})
-                                            for pid, ref in products.items()})
+        check_purchase_limits(items_input, product_data)
+        capped = [pid for pid, data in product_data.items() if buyer_limit(data) is not None]
+        if capped:
+            check_buyer_limits(items_input, product_data, _buyer_units(transaction, uid, capped))
     except PurchaseLimitError as exc:
         raise CheckoutError(str(exc)) from exc
     for item in items_input:
