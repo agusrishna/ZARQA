@@ -19,3 +19,12 @@ export function effectiveRoles(claims: Record<string, unknown>, environment: str
   const legacy = claims[roleClaimForEnvironment(environment)];
   return typeof legacy === 'string' && STAFF_ROLES.has(legacy) ? [legacy as UserRole] : [];
 }
+
+// True when the profile Functions wrote lists other staff roles than the token carries,
+// so the token should be refreshed. A profile without a roles list is not compared.
+export function profileRolesChanged(profileRoles: unknown, tokenRoles: UserRole[]): boolean {
+  if (!Array.isArray(profileRoles)) return false;
+  const profile = profileRoles.filter((role): role is UserRole => typeof role === 'string' && STAFF_ROLES.has(role)).sort();
+  const token = [...tokenRoles].sort();
+  return profile.length !== token.length || profile.some((role, i) => role !== token[i]);
+}

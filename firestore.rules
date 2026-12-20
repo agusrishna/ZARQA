@@ -19,8 +19,16 @@ service cloud.firestore {
         : request.auth.token.get('zarqa_roles', []);
     }
 
+    // A staff token issued before the owner removed one of the user's roles
+    // is refused, so old access ends now instead of when the token expires.
+    // Evaluated only after a role matched, so customers pay no extra read.
+    function tokenCurrent() {
+      let marker = /databases/$(database)/documents/zarqa_access_revocations/$(request.auth.uid);
+      return !exists(marker) || request.auth.token.iat > get(marker).data.validAfter;
+    }
+
     function hasRole(name) {
-      return isSignedIn() && (name in roles() || (roles().size() == 0 && role() == name));
+      return isSignedIn() && (name in roles() || (roles().size() == 0 && role() == name)) && tokenCurrent();
     }
 
     function isOwner() {
@@ -163,6 +171,11 @@ service cloud.firestore {
     // Profile documents. `role` mirrors the JWT custom claim for display only —
     // it can never be set/changed by a direct client write, only by the
     // set_user_role Cloud Function (Admin SDK, bypasses these rules).
+    // Session cutoffs written by Functions when roles are removed; TTL deletes them.
+    match /zarqa_access_revocations/{uid} {
+      allow read, write: if false;
+    }
+
     match /users/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isOwner());
 

@@ -153,6 +153,21 @@ async function main() {
   check('anon CANNOT read stock history', await assertFails(getDoc(doc(anon, 'products/p1/stock_history/e1-S'))).then(() => true, () => false));
   check('staff CANNOT write stock history', await assertFails(setDoc(doc(owner, 'products/p1/stock_history/fake'), { sku: 'S' })).then(() => true, () => false));
   check('warehouse_manager CAN read stock alerts', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
+  // Removing a role leaves a cutoff; tokens issued before it lose staff access at once.
+  const setMarker = (data: object | null) => testEnv.withSecurityRulesDisabled(async (admin) => {
+    const marker = doc(admin.firestore(), 'zarqa_access_revocations/wh-uid');
+    await (data ? setDoc(marker, data) : deleteDoc(marker));
+  });
+  // Mock tokens default to iat 0, so these contexts set it explicitly.
+  const cutoff = Math.floor(Date.now() / 1000);
+  const staleWarehouse = testEnv.authenticatedContext('wh-uid', { zarqa_role: 'warehouse_manager', iat: cutoff - 60 }).firestore();
+  const freshWarehouse = testEnv.authenticatedContext('wh-uid', { zarqa_role: 'warehouse_manager', iat: cutoff + 60 }).firestore();
+  await setMarker({ uid: 'wh-uid', validAfter: cutoff });
+  check('warehouse_manager with a revoked token CANNOT read stock alerts', await assertFails(getDoc(doc(staleWarehouse, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
+  check('a revocation for one staff member does not block another', await assertSucceeds(getDoc(doc(owner, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
+  check('warehouse_manager with a token newer than the cutoff CAN read stock alerts', await assertSucceeds(getDoc(doc(freshWarehouse, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
+  check('staff CANNOT read session cutoffs', await assertFails(getDoc(doc(owner, 'zarqa_access_revocations/wh-uid'))).then(() => true, () => false));
+  await setMarker(null);
   check('customer CANNOT read stock alerts', await assertFails(getDoc(doc(customer, 'zarqa_stock_alerts/p1'))).then(() => true, () => false));
   check('warehouse_manager CAN set the low-stock threshold', await assertSucceeds(setDoc(doc(warehouse, 'zarqa_settings/stock'), { lowStock: 5, updatedAt: serverTimestamp() })).then(() => true, () => false));
   check('owner CANNOT set a low-stock threshold above 50', await assertFails(setDoc(doc(owner, 'zarqa_settings/stock'), { lowStock: 51, updatedAt: serverTimestamp() })).then(() => true, () => false));
