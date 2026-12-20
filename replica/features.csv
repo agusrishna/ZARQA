@@ -35,7 +35,7 @@ Internal promotion attribution,seller promotion,should,yes,yes,Orders keep the l
 Shopee advertising network,seller promotion,could,yes,skip,Shopee owned ad inventory is unavailable to ZARQA
 Customer detail and segments,seller customers,should,yes,yes,Staff customer list with new loyal and dormant segments and a customer page with totals and recent orders from a Functions summary; tags and messaging campaigns remain open
 Buyer chat inbox,seller customers,should,yes,partial,Asynchronous per-order messages with staff inbox and reply notice; real-time chat stays deferred
-Opt in broadcast,seller customers,could,yes,no,Requires consent and delivery controls
+Opt in broadcast,seller customers,could,yes,partial,Owner in-app broadcasts reach buyers who opted in (consent change timestamped and reversible) at most once per 24 hours with internal links only; email and WhatsApp delivery absent
 Revenue fees and refunds ledger,seller finance,must,yes,partial,Owner period summary of paid orders with shipping discount and paid-then-cancelled totals traced to orders; Midtrans fees courier cost return refunds and settlement pending
 Payment reconciliation queue,seller finance,must,yes,yes,Owner only read queue merged; resolution remains manual and belongs to ledger workflow
 Sales traffic and conversion analytics,seller analytics,should,yes,yes,Anonymous per-session daily funnel (visits product views cart adds checkouts) with traffic sources and most-viewed products beside paid orders on the performance page; per-campaign results of paid orders are on the attribution report

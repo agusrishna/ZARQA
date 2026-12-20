@@ -160,6 +160,14 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "preferences",
+      "fieldPath": "zarqaPromotions",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
       "collectionGroup": "stock_alerts",
       "fieldPath": "productId",
       "indexes": [
