@@ -123,8 +123,9 @@ STAGING_PROVIDER_SECRETS = [
     'ZARQA_STAGING_BITESHIP_API_KEY',
     'ZARQA_STAGING_BITESHIP_WEBHOOK_SECRET',
     'ZARQA_STAGING_MIDTRANS_SERVER_KEY',
+    'ZARQA_STAGING_MIDTRANS_SIGNATURE_SECRET_KEY',
 ]
-PROVIDER_ENV = ('MIDTRANS_SERVER_KEY', 'MIDTRANS_IS_PRODUCTION', 'BITESHIP_API_KEY', 'BITESHIP_WEBHOOK_SECRET',
+PROVIDER_ENV = ('MIDTRANS_SERVER_KEY', 'MIDTRANS_SIGNATURE_SECRET_KEY', 'MIDTRANS_IS_PRODUCTION', 'BITESHIP_API_KEY', 'BITESHIP_WEBHOOK_SECRET',
                 *STAGING_PROVIDER_SECRETS)
 
 
@@ -191,7 +192,7 @@ import os
 if os.getenv("ZARQA_TEST_DLL_DIR"):
     os.add_dll_directory(os.environ["ZARQA_TEST_DLL_DIR"])
 from shared import config
-print(config.MIDTRANS_SERVER_KEY, config.BITESHIP_API_KEY, config.BITESHIP_WEBHOOK_SECRET)
+print(config.MIDTRANS_SERVER_KEY, config.MIDTRANS_SIGNATURE_SECRET_KEY, config.BITESHIP_API_KEY, config.BITESHIP_WEBHOOK_SECRET)
 '''
 
 
@@ -209,20 +210,21 @@ def load_config(environment=None, **values):
 def test_staging_reads_provider_values_only_from_staging_secret_names():
     result = load_config(
         'staging',
-        MIDTRANS_SERVER_KEY='Mid-server-shared', BITESHIP_API_KEY='biteship_live.shared',
+        MIDTRANS_SERVER_KEY='Mid-server-shared', MIDTRANS_SIGNATURE_SECRET_KEY='shared-signature', BITESHIP_API_KEY='biteship_live.shared',
         BITESHIP_WEBHOOK_SECRET='shared',
         ZARQA_STAGING_MIDTRANS_SERVER_KEY='SB-Mid-server-test',
+        ZARQA_STAGING_MIDTRANS_SIGNATURE_SECRET_KEY='staging-signature',
         ZARQA_STAGING_BITESHIP_API_KEY='biteship_test.test',
         ZARQA_STAGING_BITESHIP_WEBHOOK_SECRET='staging-hook',
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.split() == ['SB-Mid-server-test', 'biteship_test.test', 'staging-hook']
+    assert result.stdout.split() == ['SB-Mid-server-test', 'staging-signature', 'biteship_test.test', 'staging-hook']
 
 
 def test_staging_without_secrets_stays_mock():
     result = load_config('staging', MIDTRANS_SERVER_KEY='Mid-server-shared')
     assert result.returncode == 0, result.stderr
-    assert result.stdout.split() == ['None', 'None', 'None']
+    assert result.stdout.split() == ['None', 'None', 'None', 'None']
 
 
 def test_default_environment_keeps_existing_provider_names():
@@ -237,12 +239,13 @@ def test_emulator_always_uses_mock_providers_even_with_local_keys():
         MIDTRANS_IS_PRODUCTION='true', BITESHIP_API_KEY='biteship_test.local',
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.split() == ['None', 'None', 'None']
+    assert result.stdout.split() == ['None', 'None', 'None', 'None']
 
 
 def test_staging_rejects_production_provider_settings():
     for values, message in (
         ({'ZARQA_STAGING_MIDTRANS_SERVER_KEY': 'Mid-server-live'}, 'sandbox server key'),
+        ({'ZARQA_STAGING_MIDTRANS_SERVER_KEY': 'SB-Mid-server-test'}, 'signature secret key'),
         ({'ZARQA_STAGING_BITESHIP_API_KEY': 'biteship_live.key'}, 'testing key'),
         ({'MIDTRANS_IS_PRODUCTION': 'true'}, 'Midtrans sandbox'),
     ):
