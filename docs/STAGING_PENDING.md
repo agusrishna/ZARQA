@@ -17,10 +17,10 @@ Diperbarui 21 Desember 2026.
 | [#84](https://github.com/agusrishna/ZARQA/pull/84) batas per pembeli | Indeks `orders(userId, productIds)` | Ya | checkout | Checkout gagal sampai indeks selesai dibangun |
 | [#89](https://github.com/agusrishna/ZARQA/pull/89) cabut akses staf | TTL `zarqa_access_revocations.expiresAt` | Ya | `require_role` (semua callable staf) | `set_user_role` tidak dideploy di staging, jadi pencabutan diuji lewat emulator |
 | [#90](https://github.com/agusrishna/ZARQA/pull/90) stock opname | — | Ya | `record_product_stock_count` | |
-| Riwayat opname (di atas #90) | Indeks collection group `stock_counts.createdAt` | Ya | `record_product_stock_count` | Halaman riwayat kosong/galat sampai indeks selesai |
+| [#93](https://github.com/agusrishna/ZARQA/pull/93) riwayat opname (di atas #90) | Indeks collection group `stock_counts.createdAt` | Ya | `record_product_stock_count` | Halaman riwayat kosong/galat sampai indeks selesai |
 | [#91](https://github.com/agusrishna/ZARQA/pull/91) tumpuk promo | — | — | checkout | |
 
-PR tanpa artefak backend: #80 (CI), #81 (dokumen), #82 (tampilan & CSV), #85 (guard CI), #87 (dokumen), peringatan HPP di editor (hanya web).
+PR tanpa artefak backend: #80 (CI), #81 (dokumen), #82 (tampilan & CSV), #85 (guard CI), #87 (dokumen), #92 (peringatan HPP, hanya web).
 
 ## Urutan yang disarankan
 
