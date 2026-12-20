@@ -5,8 +5,18 @@ order document, so one trigger compares the order before and after a write.
 Each notice has a fixed ID per change, so a retried trigger cannot add a
 second copy.
 """
+import datetime
+
 from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
+
+# Marks ZARQA notices. The Firebase project is shared with other apps, so
+# cleanup only ever deletes documents that carry this marker.
+NOTICE_SOURCE = 'zarqa_order'
+RETENTION_DAYS = 90
+PURGE_BATCH = 400
+PURGE_MAX_BATCHES = 10
 
 SHIPPING_NOTICES = {
     'picked_up': ('Paket dijemput kurir', 'Pesanan {order} sudah dijemput kurir.'),
@@ -83,8 +93,50 @@ def deliver_order_notices(order_id, before, after):
     created = 0
     for notice_id, fields in order_notices(order_id, before, after):
         try:
-            inbox.document(notice_id).create({**fields, 'read': False, 'createdAt': firestore.SERVER_TIMESTAMP})
+            inbox.document(notice_id).create({**fields, 'source': NOTICE_SOURCE, 'read': False, 'createdAt': firestore.SERVER_TIMESTAMP})
             created += 1
         except AlreadyExists:
             pass
     return created
+
+
+def _is_buyer_notice(reference):
+    # users/{uid}/notifications/{id}, nothing deeper or elsewhere.
+    parts = reference.path.split('/')
+    return len(parts) == 4 and parts[0] == 'users' and parts[2] == 'notifications'
+
+
+def purge_old_notices(now=None, retention_days=RETENTION_DAYS, batch_size=PURGE_BATCH, max_batches=PURGE_MAX_BATCHES):
+    """Delete ZARQA buyer notices older than the retention period.
+
+    Bounded per run; a backlog drains over later runs. Returns the number deleted.
+    """
+    from shared.firestore_client import db
+
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    cutoff = now - datetime.timedelta(days=retention_days)
+    deleted = 0
+    cursor = None
+    for _ in range(max_batches):
+        query = (db.collection_group('notifications')
+                 .where(filter=FieldFilter('source', '==', NOTICE_SOURCE))
+                 .where(filter=FieldFilter('createdAt', '<', cutoff))
+                 .order_by('createdAt'))
+        if cursor is not None:
+            # Skip past documents left in place, such as same-named
+            # subcollections outside users/{uid}.
+            query = query.start_after(cursor)
+        stale = query.limit(batch_size).get()
+        if not stale:
+            break
+        targets = [doc.reference for doc in stale if _is_buyer_notice(doc.reference)]
+        if targets:
+            batch = db.batch()
+            for reference in targets:
+                batch.delete(reference)
+            batch.commit()
+            deleted += len(targets)
+        if len(stale) < batch_size:
+            break
+        cursor = stale[-1]
+    return deleted

@@ -67,3 +67,29 @@ def test_delivery_is_idempotent_per_change():
     assert [d.id for d in docs] == ['ORD-X-paid']
     assert docs[0].get('read') is False
     assert deliver_order_notices('ORD-X', before, {'payment': {'status': 'paid'}}) == 0
+
+
+@pytest.mark.skipif(os.getenv('FIRESTORE_EMULATOR_HOST') != '127.0.0.1:8080'
+                    or os.getenv('GCLOUD_PROJECT') != 'demo-zarqa', reason='requires demo-zarqa Firestore emulator')
+def test_purge_deletes_only_old_zarqa_notices():
+    import datetime
+
+    from services.buyer_notifications import NOTICE_SOURCE, purge_old_notices
+    from shared.firestore_client import db
+
+    now = datetime.datetime(2026, 12, 20, tzinfo=datetime.timezone.utc)
+    old = now - datetime.timedelta(days=91)
+    recent = now - datetime.timedelta(days=89)
+    uid = f'purge-{uuid.uuid4().hex[:8]}'
+    inbox = db.collection('users').document(uid).collection('notifications')
+    inbox.document('old-1').set({'source': NOTICE_SOURCE, 'createdAt': old})
+    inbox.document('old-2').set({'source': NOTICE_SOURCE, 'createdAt': old})
+    inbox.document('recent').set({'source': NOTICE_SOURCE, 'createdAt': recent})
+    # Another app's notice in the same place, and a ZARQA-looking one elsewhere.
+    inbox.document('other-app').set({'source': 'other', 'createdAt': old})
+    elsewhere = db.collection('teams').document(uid).collection('notifications').document('x')
+    elsewhere.set({'source': NOTICE_SOURCE, 'createdAt': old})
+
+    assert purge_old_notices(now=now, batch_size=1, max_batches=5) >= 2
+    assert sorted(d.id for d in inbox.get()) == ['other-app', 'recent']
+    assert elsewhere.get().exists
