@@ -2,13 +2,30 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { House, Megaphone, MessageCircle, Package, UserRound } from 'lucide-react';
+import { Bell, House, Megaphone, MessageCircle, Package, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useRole } from '@/lib/auth/useRole';
+import { UNREAD_CAP, useStaffUnreadCount } from '@/lib/data/staffNotices';
+
+function NoticeBell({ uid }: { uid?: string }) {
+  const unread = useStaffUnreadCount(uid);
+  const label = unread > UNREAD_CAP ? `${UNREAD_CAP}+` : String(unread);
+  return (
+    <Link href="/seller/notifications" aria-label={unread ? `Notifikasi, ${label} baru` : 'Notifikasi'}
+      className="relative inline-flex h-10 w-10 items-center justify-center rounded-full text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-neutral-900">
+      <Bell size={20} aria-hidden="true" />
+      {unread > 0 && (
+        <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-red-600 px-1 text-center text-[11px] font-semibold leading-5 text-white">
+          {label}
+        </span>
+      )}
+    </Link>
+  );
+}
 
 export default function SellerLayout({ children }: { children: ReactNode }) {
-  const { loading: authLoading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { isStaff, isOwner, loading } = useRole();
   const pathname = usePathname();
 
@@ -31,6 +48,7 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
         <Link href="/seller/dashboard" className="text-lg font-bold text-neutral-900">
           ZARQA Seller Center
         </Link>
+        <div className="order-last lg:order-none"><NoticeBell uid={user?.uid} /></div>
         <nav aria-label="Navigasi seller desktop" className="hidden flex-wrap items-center gap-3 text-sm text-neutral-600 lg:flex">
           <Link href="/seller/dashboard">Dashboard</Link>
           <Link href="/seller/orders">Pesanan</Link>

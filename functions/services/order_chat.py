@@ -8,6 +8,7 @@ from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
 
 from services.buyer_notifications import muted_kinds
+from services.staff_notifications import question_notice, write_staff_notices
 
 PREVIEW_CHARS = 140
 # Matches the marker buyer notice cleanup looks for.
@@ -49,7 +50,11 @@ def _is_newer(current, created_at):
 
 
 def record_message(order_id, message_id, message):
-    """Returns (thread_updated, notice_created)."""
+    """Returns (thread_updated, notice_created).
+
+    A buyer message that starts a wait (the thread was not already waiting on
+    staff) also leaves one staff notice, so a burst of questions is one notice.
+    """
     from shared.firestore_client import db
 
     order = db.collection('orders').document(order_id).get()
@@ -63,12 +68,16 @@ def record_message(order_id, message_id, message):
     def update(transaction):
         current = thread_ref.get(transaction=transaction)
         # Triggers can arrive out of order; keep the newest message.
-        if not _is_newer(current.to_dict() if current.exists else None, message.get('createdAt')):
-            return False
+        previous = current.to_dict() if current.exists else None
+        if not _is_newer(previous, message.get('createdAt')):
+            return False, False
         transaction.set(thread_ref, thread_update(order_id, user_id, message))
-        return True
+        starts_wait = message.get('sender') == 'buyer' and not (previous or {}).get('awaitingReply')
+        return True, starts_wait
 
-    updated = update(db.transaction())
+    updated, starts_wait = update(db.transaction())
+    if starts_wait:
+        write_staff_notices(db, [question_notice(order_id, message_id, message)])
 
     notice = reply_notice(order_id, message_id, message)
     created = False
