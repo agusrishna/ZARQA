@@ -31,6 +31,27 @@ service cloud.firestore {
       return isOwner() || isWarehouse();
     }
 
+    // A single ZARQA-owned merchandising document. This does not overlap
+    // with generic collections used by other apps in the shared project.
+    match /zarqa_storefront/home {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasAll(['heroTitle', 'heroBody', 'heroCta', 'heroHref', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['heroTitle', 'heroBody', 'heroCta', 'heroHref', 'updatedAt'])
+        && request.resource.data.heroTitle is string
+        && request.resource.data.heroTitle.size() > 0
+        && request.resource.data.heroTitle.size() <= 80
+        && request.resource.data.heroBody is string
+        && request.resource.data.heroBody.size() > 0
+        && request.resource.data.heroBody.size() <= 180
+        && request.resource.data.heroCta is string
+        && request.resource.data.heroCta.size() > 0
+        && request.resource.data.heroCta.size() <= 36
+        && request.resource.data.heroHref in ['/kategori', '/search']
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     // Profile documents. `role` mirrors the JWT custom claim for display only —
     // it can never be set/changed by a direct client write, only by the
     // set_user_role Cloud Function (Admin SDK, bypasses these rules).

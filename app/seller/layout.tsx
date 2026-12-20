@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { House, Megaphone, MessageCircle, Package, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useRole } from '@/lib/auth/useRole';
@@ -8,6 +10,7 @@ import { useRole } from '@/lib/auth/useRole';
 export default function SellerLayout({ children }: { children: ReactNode }) {
   const { loading: authLoading } = useAuth();
   const { isStaff, isOwner, loading } = useRole();
+  const pathname = usePathname();
 
   if (authLoading || loading) {
     return <p className="p-6 text-center text-neutral-500">Memuat...</p>;
@@ -24,23 +27,40 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-neutral-50">
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-neutral-200 bg-white px-4 py-3">
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-neutral-200 bg-white px-4 py-3">
         <Link href="/seller/dashboard" className="text-lg font-bold text-neutral-900">
           ZARQA Seller Center
         </Link>
-        <nav className="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
+        <nav aria-label="Navigasi seller desktop" className="hidden flex-wrap items-center gap-3 text-sm text-neutral-600 lg:flex">
           <Link href="/seller/dashboard">Dashboard</Link>
           <Link href="/seller/orders">Pesanan</Link>
           <Link href="/seller/returns">Retur</Link>
           <Link href="/seller/messages">Pesan</Link>
           <Link href="/seller/products">Produk</Link>
           <Link href="/seller/vouchers">Voucher</Link>
+          <Link href="/seller/marketing">Pemasaran</Link>
           {isOwner && <Link href="/seller/payments">Pembayaran</Link>}
           {isOwner && <Link href="/seller/finance">Keuangan</Link>}
+          <Link href="/seller/performance">Performa</Link>
+          {isOwner && <Link href="/seller/storefront">Beranda toko</Link>}
           {isOwner && <Link href="/seller/users">Pengguna</Link>}
         </nav>
       </header>
-      <main className="flex-1 p-4">{children}</main>
+      <main className="flex-1 p-4 pb-24 lg:pb-4">{children}</main>
+      <nav aria-label="Navigasi seller ponsel dan tablet" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {[
+          { href: '/seller/dashboard', label: 'Beranda', icon: House },
+          { href: '/seller/orders', label: 'Pesanan', icon: Package },
+          { href: '/seller/messages', label: 'Pesan', icon: MessageCircle },
+          { href: '/seller/marketing', label: 'Promosi', icon: Megaphone },
+          { href: '/seller/menu', label: 'Menu', icon: UserRound },
+        ].map(({ href, label, icon: Icon }) => {
+          const active = pathname === href || (href === '/seller/menu' && ['/seller/products', '/seller/returns', '/seller/finance', '/seller/payments', '/seller/users', '/seller/storefront', '/seller/performance'].some((prefix) => pathname.startsWith(prefix)));
+          return <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] ${active ? 'text-accent' : 'text-neutral-700'}`}>
+            <Icon size={19} aria-hidden="true" />{label}
+          </Link>;
+        })}
+      </nav>
     </div>
   );
 }

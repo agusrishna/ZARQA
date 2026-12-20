@@ -63,6 +63,16 @@ async function main() {
   check('staff CANNOT store a non-text size guide', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: { S: 48 } })).then(() => true, () => false));
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
 
+  const storefront = 'zarqa_storefront/home';
+  const homeContent = { heroTitle: 'Koleksi ZARQA', heroBody: 'Pilih busana yang tepat.', heroCta: 'Lihat koleksi', heroHref: '/kategori', updatedAt: serverTimestamp() };
+  check('public CAN read ZARQA storefront', await assertSucceeds(getDoc(doc(anon, storefront))).then(() => true, () => false));
+  check('owner CAN publish ZARQA storefront', await assertSucceeds(setDoc(doc(owner, storefront), homeContent)).then(() => true, () => false));
+  check('customer CANNOT change storefront', await assertFails(setDoc(doc(customer, storefront), homeContent)).then(() => true, () => false));
+  check('other app owner CANNOT change storefront', await assertFails(setDoc(doc(otherAppOwner, storefront), homeContent)).then(() => true, () => false));
+  check('owner CANNOT publish external CTA', await assertFails(setDoc(doc(owner, storefront), { ...homeContent, heroHref: 'https://example.com' })).then(() => true, () => false));
+  check('owner CANNOT publish oversized title', await assertFails(setDoc(doc(owner, storefront), { ...homeContent, heroTitle: 'x'.repeat(81) })).then(() => true, () => false));
+  check('owner CANNOT delete storefront', await assertFails(deleteDoc(doc(owner, storefront))).then(() => true, () => false));
+
   check('warehouse_manager CAN read order', await assertSucceeds(getDoc(doc(warehouse, 'orders/o1'))).then(() => true, () => false));
   check('warehouse_manager CANNOT read order internal financials', await assertFails(getDoc(doc(warehouse, 'orders/o1/internal/financials'))).then(() => true, () => false));
   check('owner CAN read order internal financials', await assertSucceeds(getDoc(doc(owner, 'orders/o1/internal/financials'))).then(() => true, () => false));
