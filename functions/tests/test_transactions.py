@@ -483,3 +483,14 @@ def test_bundle_lowers_voucher_minimum_and_discount_base(shop):
     finally:
         bundle.delete()
         voucher.delete()
+
+
+def test_purchase_limit_counts_every_variant_of_a_product(shop):
+    ref, buy, _ = shop
+    ref.update({'maxPerOrder': 1, 'variants': [{'sku': sku, 'size': sku, 'color': 'blue', 'stock': 5, 'reserved': 0} for sku in 'SM']})
+    with pytest.raises(checkout.CheckoutError, match='Maksimal 1 barang per pesanan untuk Baju'):
+        buy('SM')
+    assert stock(ref) == [(5, 0), (5, 0)]
+    assert buy('S')['total'] == 100000 + 15000
+    ref.update({'maxPerOrder': 'banyak'})
+    assert buy('SM')['total'] == 2 * 100000 + 15000

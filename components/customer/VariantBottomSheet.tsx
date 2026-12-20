@@ -42,7 +42,9 @@ export function VariantBottomSheet({
     return v ? availableStock(v) : 0;
   };
 
-  const canConfirm = selectedVariant !== null && availableStock(selectedVariant) >= qty;
+  // The owner may cap units per order; the server checks it again at checkout.
+  const cap = product.maxPerOrder && product.maxPerOrder > 0 ? product.maxPerOrder : Infinity;
+  const canConfirm = selectedVariant !== null && availableStock(selectedVariant) >= qty && qty <= cap;
 
   async function handleConfirm() {
     if (!selectedVariant) return;
@@ -140,7 +142,7 @@ export function VariantBottomSheet({
                 </button>
                 <span className="w-6 text-center text-sm">{qty}</span>
                 <button
-                  onClick={() => setQty((q) => (selectedVariant ? Math.min(availableStock(selectedVariant), q + 1) : q + 1))}
+                  onClick={() => setQty((q) => Math.min(cap, selectedVariant ? Math.min(availableStock(selectedVariant), q + 1) : q + 1))}
                   className="h-7 w-7 rounded-full border border-neutral-300 text-neutral-700"
                 >
                   +
@@ -149,7 +151,7 @@ export function VariantBottomSheet({
             </div>
 
             {selectedVariant && (
-              <p className="text-xs text-neutral-500">Stok tersedia: {availableStock(selectedVariant)}</p>
+              <p className="text-xs text-neutral-500">Stok tersedia: {availableStock(selectedVariant)}{cap !== Infinity && ` · Maks. ${cap} per pesanan`}</p>
             )}
           </div>
 

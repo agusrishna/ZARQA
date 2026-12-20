@@ -24,6 +24,7 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
   const [sizeGuide, setSizeGuide] = useState(initial?.sizeGuide ?? '');
   const [price, setPrice] = useState(initial?.price ?? 0);
   const [compareAtPrice, setCompareAtPrice] = useState(initial?.compareAtPrice ?? 0);
+  const [maxPerOrder, setMaxPerOrder] = useState(initial?.maxPerOrder ?? 0);
   const [baseHpp, setBaseHpp] = useState(initial?.base_hpp ?? 0);
   const [weight, setWeight] = useState(initial?.weight_grams ?? 0);
   const [imageUrl, setImageUrl] = useState(initial?.images?.[0] ?? '');
@@ -42,6 +43,7 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
     e.preventDefault();
     const validationError = validateProductForSale({
       name, category, price, compareAtPrice, weight,
+      ...(maxPerOrder ? { maxPerOrder } : {}),
       ...(isOwner ? { baseHpp } : {}), variants,
     });
     if (validationError) {
@@ -61,6 +63,8 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
         category,
         price: Number(price),
         ...(compareAtPrice ? { compareAtPrice: Number(compareAtPrice) } : {}),
+        // An emptied cap is removed so the product has no limit.
+        ...(maxPerOrder ? { maxPerOrder: Number(maxPerOrder) } : initial?.maxPerOrder ? { maxPerOrder: deleteField() } : {}),
         weight_grams: Number(weight),
         variants: variants.map((v) => ({ ...v, stock: Number(v.stock), reserved: Number(v.reserved) })),
         images: imageUrl ? [imageUrl] : [],
@@ -134,6 +138,11 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
         <input required type="number" min="1" step="1" placeholder="Harga Jual" className="rounded-md border border-neutral-300 p-2 text-sm" value={price} onChange={(e) => setPrice(Number(e.target.value))} />
         <input required type="number" min="1" step="1" placeholder="Berat (gram)" className="rounded-md border border-neutral-300 p-2 text-sm" value={weight} onChange={(e) => setWeight(Number(e.target.value))} />
       </div>
+      <label className="block text-xs text-neutral-600">
+        Batas beli per pesanan (opsional)
+        <input type="number" min="0" max="99" step="1" placeholder="Tanpa batas" className="mt-1 w-full rounded-md border border-neutral-300 p-2 text-sm text-neutral-900" value={maxPerOrder || ''} onChange={(e) => setMaxPerOrder(Number(e.target.value))} />
+        <span className="mt-1 block">Jumlah maksimal produk ini (semua varian) dalam satu pesanan. Cocok untuk flash sale atau stok terbatas.</span>
+      </label>
       <input type="number" min="0" step="1" placeholder="Harga Coret (opsional)" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={compareAtPrice || ''} onChange={(e) => setCompareAtPrice(Number(e.target.value))} />
 
       {isOwner && (
