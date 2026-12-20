@@ -29,7 +29,7 @@ from services.shipment_sync import (
 )
 from services.webhook_ledger import apply_webhook, PaymentMismatch
 from services.payment_recovery import settle_expired_order
-from services.buyer_notifications import deliver_order_notices
+from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
@@ -740,3 +740,10 @@ def release_expired_reservations(event: scheduler_fn.ScheduledEvent) -> None:
         outcomes[outcome] = outcomes.get(outcome, 0) + 1
     if outcomes:
         logging.info('Expired reservations %s', outcomes)
+
+
+@scheduler_fn.on_schedule(schedule='every day 03:30', timezone='Asia/Jakarta', timeout_sec=300)
+def purge_old_buyer_notices(event: scheduler_fn.ScheduledEvent) -> None:
+    deleted = purge_old_notices()
+    if deleted:
+        logging.info('Deleted %s buyer notices past retention', deleted)
