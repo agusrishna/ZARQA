@@ -29,6 +29,7 @@ from services.shipment_sync import (
 )
 from services.webhook_ledger import apply_webhook, PaymentMismatch
 from services.payment_recovery import settle_expired_order
+from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
@@ -230,6 +231,13 @@ def on_order_paid_aggregate(event: firestore_fn.Event) -> None:
 
     order_id = event.params['orderId']
     apply_paid_order_stats(order_id)
+
+
+@firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
+def on_order_notify_buyer(event: firestore_fn.Event) -> None:
+    before = (event.data.before.to_dict() if event.data.before else None) or {}
+    after = (event.data.after.to_dict() if event.data.after else None) or {}
+    deliver_order_notices(event.params['orderId'], before, after)
 
 
 @firestore_fn.on_document_created(document='products/{productId}/reviews/{reviewId}', database=database_id)
@@ -732,3 +740,10 @@ def release_expired_reservations(event: scheduler_fn.ScheduledEvent) -> None:
         outcomes[outcome] = outcomes.get(outcome, 0) + 1
     if outcomes:
         logging.info('Expired reservations %s', outcomes)
+
+
+@scheduler_fn.on_schedule(schedule='every day 03:30', timezone='Asia/Jakarta', timeout_sec=300)
+def purge_old_buyer_notices(event: scheduler_fn.ScheduledEvent) -> None:
+    deleted = purge_old_notices()
+    if deleted:
+        logging.info('Deleted %s buyer notices past retention', deleted)

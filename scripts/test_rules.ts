@@ -41,6 +41,7 @@ async function main() {
     await db.doc('orders/o1').set({ userId: 'customer-uid', financials: { total: 100000 } });
     await db.doc('orders/o1/internal/financials').set({ net_profit: 60000 });
     await db.doc('payment_reconciliation/o1').set({ orderId: 'o1', reason: 'late_payment' });
+    await db.doc('users/customer-uid/notifications/o1-paid').set({ orderId: 'o1', title: 'Pembayaran diterima', read: false });
   });
 
   const anon = testEnv.unauthenticatedContext().firestore();
@@ -90,6 +91,17 @@ async function main() {
   });
   check('owner cannot delete a used voucher', await assertFails(deleteDoc(doc(owner, 'vouchers/USED'))).then(() => true, () => false));
   check('owner cannot delete a reserved voucher', await assertFails(deleteDoc(doc(owner, 'vouchers/RESERVED'))).then(() => true, () => false));
+
+  const notice = 'users/customer-uid/notifications/o1-paid';
+  check('customer CAN read own notification', await assertSucceeds(getDoc(doc(customer, notice))).then(() => true, () => false));
+  check('other customer CANNOT read a notification', await assertFails(getDoc(doc(otherCustomer, notice))).then(() => true, () => false));
+  check('staff CANNOT read a buyer notification', await assertFails(getDoc(doc(owner, notice))).then(() => true, () => false));
+  check('customer CANNOT create a notification', await assertFails(setDoc(doc(customer, 'users/customer-uid/notifications/fake'), { title: 'x', read: false })).then(() => true, () => false));
+  check('customer CANNOT change notification text', await assertFails(updateDoc(doc(customer, notice), { title: 'ubah' })).then(() => true, () => false));
+  check('customer CANNOT mark a notification unread', await assertFails(updateDoc(doc(customer, notice), { read: false })).then(() => true, () => false));
+  check('other customer CANNOT mark a notification read', await assertFails(updateDoc(doc(otherCustomer, notice), { read: true })).then(() => true, () => false));
+  check('customer CAN mark own notification read', await assertSucceeds(updateDoc(doc(customer, notice), { read: true })).then(() => true, () => false));
+  check('customer CANNOT delete a notification', await assertFails(deleteDoc(doc(customer, notice))).then(() => true, () => false));
 
   await testEnv.cleanup();
 

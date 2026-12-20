@@ -18,7 +18,7 @@ Shipment tracking timeline,buyer orders,must,yes,partial,History and status disp
 Cancel and return request,buyer aftersales,must,yes,partial,Return routes exist; refund execution manual
 Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exists; end to end validation pending
 Buyer seller messaging,buyer support,should,yes,no,No conversation data model or UI
-Buyer notifications,buyer support,should,yes,no,No notification center
+Buyer notifications,buyer support,should,yes,partial,In-app order notices for payment shipment and return changes with unread badge; push email and preferences remain open
 Seller task dashboard,seller dashboard,must,yes,partial,GMV and order count plus task shortcuts exist; queue counts and SLA remain open
 Seller order queue and filters,seller orders,must,yes,partial,Bounded status filters and exact ID lookup exist; paid orders unprepared for 24 hours get a review marker; combined filters and saved views remain open
 Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and labels exist; live provider unverified
