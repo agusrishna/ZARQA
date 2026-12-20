@@ -8,7 +8,9 @@ service cloud.firestore {
     }
 
     function role() {
-      return request.auth.token.get('zarqa_role', null);
+      return database == 'zarqa-staging'
+        ? request.auth.token.get('zarqa_staging_role', null)
+        : request.auth.token.get('zarqa_role', null);
     }
 
     function isOwner() {

@@ -25,7 +25,17 @@ Dokumen ini mendampingi [grandplan](GRANDPLAN.md). Status di sini membedakan imp
 
 ## Gate sebelum deploy transaksi dan web
 
-Klaim staf ZARQA sekarang bernama `zarqa_role`. Penetapan role mempertahankan custom claims lain pada akun Firebase bersama, dan Rules hanya membaca `zarqa_role`. Sebelum deploy produksi, migrasikan akun owner ZARQA yang sudah ada ke klaim ini dengan UID yang diverifikasi terhadap profil ZARQA; lalu minta owner memperbarui ID token dan pastikan akses seller bekerja. Jangan menghapus atau mengubah klaim `role` global yang mungkin dipakai aplikasi lain. Deploy tidak boleh dilanjutkan jika owner ZARQA belum memiliki `zarqa_role=owner`.
+Klaim staf ZARQA produksi bernama `zarqa_role`; staging memakai `zarqa_staging_role`. Web, Functions, dan Rules memilih klaim sesuai lingkungan/database/bucket. Penetapan role mempertahankan custom claims lain pada akun Firebase bersama. Sebelum deploy produksi, migrasikan akun owner ZARQA yang sudah ada ke `zarqa_role` dengan UID yang diverifikasi terhadap profil ZARQA; lalu minta owner memperbarui ID token dan pastikan akses seller bekerja. Jangan menghapus atau mengubah klaim `role` global yang mungkin dipakai aplikasi lain. Deploy tidak boleh dilanjutkan jika owner ZARQA belum memiliki `zarqa_role=owner`.
+
+Alat `scripts/migrate_zarqa_role_claim.py` memproses tepat satu UID dan membaca profilnya dari database yang dipilih; default-nya dry run. Contoh setelah UID serta email owner ZARQA diverifikasi:
+
+```powershell
+$env:PYTHONPATH='functions'
+.\functions\venv\Scripts\python.exe scripts/migrate_zarqa_role_claim.py --project-id zarqa-erp-system --database-id '(default)' --uid '<UID_ZARQA>' --email '<EMAIL_OWNER_ZARQA>' --expected-role owner
+```
+
+Tinjau hasil dry run dan identitas akun. Jalankan perintah yang sama dengan `--apply` hanya setelah target benar. Alat menolak profil tanpa UID/email/role yang cocok, akun Auth nonaktif, serta klaim ZARQA yang sudah bertentangan. Klaim aplikasi lain tetap dipertahankan; Firebase membatasi ukuran seluruh custom claims, sehingga penulisan dapat ditolak bila batas tercapai.
+Untuk akun staf staging, pilih `--database-id zarqa-staging` dan profil yang ada di database itu; alat akan menulis `zarqa_staging_role` tanpa memberi akses staf produksi. Operasi penulisan custom claims Firebase tidak atomik terhadap penulis aplikasi lain, jadi koordinasikan waktu migrasi dan periksa ulang klaim setelahnya.
 
 1. Pastikan tes CI pada commit yang sama lulus dan konfigurasi indeks serta rules staging lolos `scripts/staging-preflight.cjs --ci`.
 2. Database dan bucket staging sudah dibuat. Verifikasi lagi ID, lokasi, rules, dan izin deploy khusus resource tersebut sebelum menjalankan workflow.
