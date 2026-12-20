@@ -40,7 +40,7 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
     <div className="space-y-3">
       <h1 className="text-lg font-semibold text-neutral-900">Edit Produk</h1>
       <ProductForm key={loaded} initial={product} />
-      {isOwner && <FlashSaleEditor product={product} />}
+      {isOwner && <FlashSaleEditor product={product} hpp={product.base_hpp ?? 0} />}
       {canCount && <StockCount productId={product.id} onCounted={() => setLoaded((n) => n + 1)} />}
       <StockHistory productId={product.id} />
     </div>
