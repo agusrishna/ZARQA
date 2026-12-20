@@ -11,7 +11,7 @@ const UNREAD_BADGE_LIMIT = 10;
 export interface BuyerNotification {
   id: string;
   orderId: string;
-  kind: 'payment' | 'shipping' | 'return' | 'chat' | 'cart';
+  kind: 'payment' | 'shipping' | 'return' | 'chat' | 'cart' | 'product';
   title: string;
   body: string;
   link: string;
@@ -70,6 +70,7 @@ export const NOTICE_KIND_OPTIONS: Array<{ kind: BuyerNotification['kind']; label
   { kind: 'shipping', label: 'Pengiriman', hint: 'Paket dijemput, dalam perjalanan, dan tiba' },
   { kind: 'return', label: 'Retur', hint: 'Keputusan pengajuan retur' },
   { kind: 'chat', label: 'Pesan', hint: 'Balasan tim ZARQA untuk pertanyaan Anda' },
+  { kind: 'product', label: 'Stok dan harga', hint: 'Ukuran yang Anda tunggu tersedia lagi, atau favorit turun harga' },
   { kind: 'cart', label: 'Pengingat keranjang', hint: 'Satu pengingat bila barang di keranjang belum dipesan setelah sehari' },
 ];
 

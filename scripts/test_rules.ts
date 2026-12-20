@@ -160,6 +160,11 @@ async function main() {
   check('customer CANNOT delete a bundle', await assertFails(deleteDoc(doc(customer, 'zarqa_bundles/b1'))).then(() => true, () => false));
   check('owner CAN delete a bundle', await assertSucceeds(deleteDoc(doc(owner, 'zarqa_bundles/b1'))).then(() => true, () => false));
 
+  check('customer CAN ask for a restock notice', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/stock_alerts/p1__SKU-RED-M'), { productId: 'p1', sku: 'SKU-RED-M', createdAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT mismatch a restock id', await assertFails(setDoc(doc(customer, 'users/customer-uid/stock_alerts/other'), { productId: 'p1', sku: 'SKU-RED-M', createdAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT ask for restock on a missing product', await assertFails(setDoc(doc(customer, 'users/customer-uid/stock_alerts/nope__X'), { productId: 'nope', sku: 'X', createdAt: serverTimestamp() })).then(() => true, () => false));
+  check('customer CANNOT read another buyer restock list', await assertFails(getDoc(doc(otherCustomer, 'users/customer-uid/stock_alerts/p1__SKU-RED-M'))).then(() => true, () => false));
+  check('customer CAN mute product notices', await assertSucceeds(setDoc(doc(customer, 'users/customer-uid/preferences/notifications'), { muted: ['product'], updatedAt: serverTimestamp() })).then(() => true, () => false));
   check('anyone CAN read loyalty rules', await assertSucceeds(getDoc(doc(anon, 'zarqa_settings/loyalty'))).then(() => true, () => false));
   check('owner CAN set loyalty rules', await assertSucceeds(setDoc(doc(owner, 'zarqa_settings/loyalty'), { enabled: true, earnPer: 1000, pointValue: 1, maxRedeemPercent: 50, expiryMonths: 12, updatedAt: serverTimestamp() })).then(() => true, () => false));
   check('owner CANNOT set a zero point value', await assertFails(setDoc(doc(owner, 'zarqa_settings/loyalty'), { enabled: true, earnPer: 1000, pointValue: 0, maxRedeemPercent: 50, expiryMonths: 12, updatedAt: serverTimestamp() })).then(() => true, () => false));
