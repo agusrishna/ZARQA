@@ -12,6 +12,8 @@ if (Test-Path "$toolchain/bin/cargo.exe") {
 
 node --test scripts/staging-web.test.cjs scripts/staging-preflight.test.cjs
 if ($LASTEXITCODE -ne 0) { throw 'Staging workflow checks failed' }
+& node_modules/.bin/tsx.cmd --test scripts/seller-bulk-actions.test.ts
+if ($LASTEXITCODE -ne 0) { throw 'Seller bulk action checks failed' }
 
 & node_modules/.bin/tsc.cmd --noEmit --incremental false
 if ($LASTEXITCODE -ne 0) { throw 'TypeScript check failed' }

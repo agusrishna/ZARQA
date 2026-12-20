@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Order } from '@/lib/types/order';
 import { shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
+import { canPrintLabel, canRequestPickup } from '@/lib/seller/bulkActions';
 
 function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
@@ -17,7 +18,7 @@ export function OrdersTable({
   onToggle: (id: string) => void;
   onToggleAll: () => void;
 }) {
-  const eligible = orders.filter((order) => order.payment.status === 'paid');
+  const eligible = orders.filter((order) => canRequestPickup(order) || canPrintLabel(order));
   const allSelected = eligible.length > 0 && eligible.every((order) => selected.has(order.id));
 
   return (
@@ -26,7 +27,7 @@ export function OrdersTable({
         <thead className="bg-neutral-50 text-left text-xs text-neutral-500">
           <tr>
             <th className="w-10 p-3">
-              <input type="checkbox" aria-label="Pilih semua pesanan lunas di halaman ini" checked={allSelected} onChange={onToggleAll} disabled={eligible.length === 0} />
+              <input type="checkbox" aria-label="Pilih semua pesanan yang bisa diproses di halaman ini" checked={allSelected} onChange={onToggleAll} disabled={eligible.length === 0} />
             </th>
             <th className="p-3">No. Pesanan</th>
             <th className="p-3">Pelanggan</th>
@@ -41,9 +42,10 @@ export function OrdersTable({
               <td className="p-3">
                 <input
                   type="checkbox"
+                  aria-label={`Pilih pesanan ${order.id}`}
                   checked={selected.has(order.id)}
                   onChange={() => onToggle(order.id)}
-                  disabled={order.payment.status !== 'paid'}
+                  disabled={!canRequestPickup(order) && !canPrintLabel(order)}
                 />
               </td>
               <td className="p-3">

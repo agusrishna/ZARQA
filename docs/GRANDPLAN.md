@@ -26,6 +26,7 @@ Antrean pesanan seller kini menyediakan filter status pembayaran atau pengiriman
 
 Dashboard seller menyediakan pintasan ke antrean pembayaran, pesanan lunas, kiriman menunggu kurir, retur, dan rekonsiliasi owner. Filter pesanan tersimpan di parameter URL `queue`, sehingga tautan dari dashboard, refresh, dan navigasi kembali membuka antrean yang sama. Kartu pintasan tidak menampilkan jumlah antrean karena belum ada hitungan terpisah yang tervalidasi; dashboard tidak menambah pembacaan order.
 Seller juga dapat membuka pesanan dengan ID lengkap langsung dari antrean; ini memakai satu pembacaan detail, bukan memindai halaman atau menjalankan pencarian tanpa batas. Detail membedakan sedang memuat, pesanan tidak ditemukan, dan gagal membaca.
+Pilihan massal kini memisahkan kelayakan pickup dan cetak label. Pickup hanya ditawarkan untuk order lunas yang masih `paid` dengan pengiriman `pending` dan belum memiliki klaim atau ID kurir. Label hanya ditawarkan bila kiriman sudah tercatat dan memiliki resi. Toolbar menampilkan jumlah untuk setiap tindakan; server tetap memvalidasi ulang status terbaru sebelum berinteraksi dengan kurir. Tes lokal memeriksa batas kedua tindakan tanpa jaringan provider.
 
 ## Pembaruan Phase 3 • pengalaman belanja
 
