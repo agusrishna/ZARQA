@@ -418,6 +418,21 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Visit and funnel counters from the track_visit callable. Session
+    // markers stay server-only; they expire through a TTL policy.
+    match /zarqa_traffic_daily/{date} {
+      allow read: if isStaff();
+      allow write: if false;
+      match /products/{productId} {
+        allow read: if isStaff();
+        allow write: if false;
+      }
+    }
+
+    match /zarqa_visit_sessions/{sessionId} {
+      allow read, write: if false;
+    }
+
     match /daily_stats_financials/{date} {
       allow read: if isOwner() || hasRole('finance');
       allow write: if false;

@@ -82,6 +82,12 @@ async function main() {
   check('warehouse_manager CANNOT read attribution', await assertFails(getDoc(doc(warehouse, 'zarqa_attribution_daily/2026-12-20'))).then(() => true, () => false));
   check('customer CANNOT read attribution', await assertFails(getDoc(doc(customer, 'zarqa_attribution_daily/2026-12-20'))).then(() => true, () => false));
   check('owner CANNOT edit attribution', await assertFails(setDoc(doc(owner, 'zarqa_attribution_daily/2026-12-20'), { orders: 9 })).then(() => true, () => false));
+  check('warehouse_manager CAN read traffic', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_traffic_daily/2026-12-20'))).then(() => true, () => false));
+  check('warehouse_manager CAN read product traffic', await assertSucceeds(getDoc(doc(warehouse, 'zarqa_traffic_daily/2026-12-20/products/p1'))).then(() => true, () => false));
+  check('customer CANNOT read traffic', await assertFails(getDoc(doc(customer, 'zarqa_traffic_daily/2026-12-20'))).then(() => true, () => false));
+  check('anyone CANNOT inflate traffic', await assertFails(setDoc(doc(anon, 'zarqa_traffic_daily/2026-12-20'), { sessions: 999 })).then(() => true, () => false));
+  check('owner CANNOT edit traffic', await assertFails(setDoc(doc(owner, 'zarqa_traffic_daily/2026-12-20'), { sessions: 1 })).then(() => true, () => false));
+  check('owner CANNOT read visit sessions', await assertFails(getDoc(doc(owner, 'zarqa_visit_sessions/2026-12-20_abc'))).then(() => true, () => false));
   const flash = (extra: Record<string, unknown> = {}) => ({
     id: 'fs-rules-1', price: 80000, startsAt: Timestamp.fromMillis(Date.now()), endsAt: Timestamp.fromMillis(Date.now() + 3600_000), quota: 5, sold: 0, ...extra,
   });

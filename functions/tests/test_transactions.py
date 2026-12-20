@@ -59,6 +59,8 @@ def test_weight_and_total(shop):
     {'discountType': 'fixed', 'discountValue': 1000, 'minSpend': -1},
     {'discountType': 'percentage', 'discountValue': 10, 'maxDiscount': -1},
 ])
+
+
 def test_invalid_voucher_cannot_reserve_stock(shop, invalid):
     ref, buy, _ = shop
     code = uuid.uuid4().hex.upper()
@@ -394,6 +396,29 @@ def test_paid_order_attribution_counts_once(shop):
     after = day.get().to_dict()
     assert after['campaigns']['tes-atribusi']['orders'] == before.get('campaigns', {}).get('tes-atribusi', {}).get('orders', 0) + 1
     assert after['channels']['social']['revenue'] == before.get('channels', {}).get('social', {}).get('revenue', 0) + 215000
+def test_visit_events_count_once_per_session_day():
+    from services import visit_analytics as va
+    now = 1_900_000_000
+    date = va.utc_date(now)
+    day = db.collection('zarqa_traffic_daily').document(date)
+    session = 'visit-test-session-0001'
+    body = {'session': session, 'referrer': 'www.google.com',
+            'events': [{'type': 'visit'}, {'type': 'product_view', 'productId': 'PV1'}]}
+    try:
+        assert va.record_events(db, body, now=now) > 0
+        assert va.record_events(db, body, now=now + 5) == 0
+        va.record_events(db, {'session': 'visit-test-session-0002', 'events': [{'type': 'visit'}]}, now=now)
+        data = day.get().to_dict()
+        assert data['sessions'] == 2 and data['product_views'] == 1
+        assert data['sources'] == {'search': 1, 'direct': 1}
+        assert day.collection('products').document('PV1').get().to_dict()['views'] == 1
+    finally:
+        day.collection('products').document('PV1').delete()
+        day.delete()
+        for s in (session, 'visit-test-session-0002'):
+            db.collection('zarqa_visit_sessions').document(f'{date}_{s}').delete()
+
+
 def test_flash_sale_price_claims_and_returns_quota(shop):
     import datetime
     ref, buy, _ = shop
@@ -430,6 +455,8 @@ def test_flash_sale_outside_its_window_is_ignored(shop):
                               'endsAt': now + datetime.timedelta(hours=2), 'quota': 5, 'sold': 0}})
     assert buy('S')['total'] == 100000 + 15000
     assert ref.get().get('flashSale')['sold'] == 0
+
+
 def test_bundle_saving_applies_per_complete_set(shop):
     ref, _, _ = shop
     other = db.collection('products').document()
