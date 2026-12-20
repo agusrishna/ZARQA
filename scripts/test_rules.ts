@@ -148,6 +148,8 @@ async function main() {
 
   check('owner CAN set a purchase limit', await assertSucceeds(updateDoc(doc(owner, 'products/p1'), { maxPerOrder: 2 })).then(() => true, () => false));
   check('owner CANNOT set a zero purchase limit', await assertFails(updateDoc(doc(owner, 'products/p1'), { maxPerOrder: 0 })).then(() => true, () => false));
+  check('owner CAN set a per-buyer limit', await assertSucceeds(updateDoc(doc(owner, 'products/p1'), { maxPerBuyer: 2 })).then(() => true, () => false));
+  check('owner CANNOT set a per-buyer limit above 99', await assertFails(updateDoc(doc(owner, 'products/p1'), { maxPerBuyer: 100 })).then(() => true, () => false));
   check('owner CANNOT set a text purchase limit', await assertFails(updateDoc(doc(owner, 'products/p1'), { maxPerOrder: '2' })).then(() => true, () => false));
 
   check('customer CANNOT change a size guide', await assertFails(updateDoc(doc(customer, 'products/p1'), { sizeGuide: 'palsu' })).then(() => true, () => false));
