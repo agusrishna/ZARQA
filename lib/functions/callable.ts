@@ -4,6 +4,7 @@ import { httpsCallable } from 'firebase/functions';
 import { functionName } from './name';
 import { submitCheckout } from './checkout-request';
 import { auth, functions } from '@/lib/firebase/client';
+import { processPickupBatch, type PickupResponse } from '@/lib/shipping/pickupBatch';
 
 export interface CourierOption {
   courier_code: string;
@@ -87,30 +88,14 @@ export async function checkoutPayment(
   return res.data;
 }
 
-type PickupResult = { orderId: string; waybill_number: string };
-type PickupResponse = {
-  results: PickupResult[];
-  issues?: Array<{ orderId: string; code: string }>;
-};
-
 const biteshipRequestPickupFn = httpsCallable<{ orderIds: string[] }, PickupResponse>(
   functions,
   functionName('biteship_request_pickup')
 );
 
 export async function biteshipRequestPickup(orderIds: string[]) {
-  const results: PickupResult[] = [];
-  let issueCount = 0;
   // Keep sequential provider work within the callable client's timeout.
-  for (let start = 0; start < orderIds.length; start += 3) {
-    const { data } = await biteshipRequestPickupFn({ orderIds: orderIds.slice(start, start + 3) });
-    results.push(...data.results);
-    issueCount += data.issues?.length ?? 0;
-  }
-  if (issueCount > 0) {
-    throw new Error(`Periksa status pickup untuk ${issueCount} pesanan sebelum mencoba kembali.`);
-  }
-  return results;
+  return processPickupBatch(orderIds, async (chunk) => (await biteshipRequestPickupFn({ orderIds: chunk })).data);
 }
 
 const completeOrderFn = httpsCallable<{ orderId: string }, { ok: boolean }>(functions, functionName('complete_order'));

@@ -22,7 +22,7 @@ Buyer notifications,buyer support,should,yes,no,No notification center
 Seller task dashboard,seller dashboard,must,yes,partial,GMV and order count plus task shortcuts exist; queue counts and SLA remain open
 Seller order queue and filters,seller orders,must,yes,partial,Bounded status filters have shareable URLs and exact ID lookup; combined filters SLA and saved views remain open
 Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and labels exist; live provider unverified
-Bulk shipment and label print,seller logistics,must,yes,partial,Bulk pickup and label selection now have separate eligibility counts; live provider and partial batch recovery remain open
+Bulk shipment and label print,seller logistics,must,yes,partial,Bulk pickup and label selection have separate eligibility counts and partial response feedback; live provider recovery remains open
 Shipment exception handling,seller logistics,must,yes,partial,Open PR 15 proposes returned shipment actions
 Return and refund review,seller aftersales,must,yes,partial,Return review exists; money movement manual
 Product CRUD with SKU matrix,seller catalog,must,yes,partial,Product pages exist; media and validation gaps

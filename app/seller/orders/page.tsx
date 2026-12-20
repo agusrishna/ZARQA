@@ -7,6 +7,8 @@ import { OrdersTable } from '@/components/seller/OrdersTable';
 import { BulkActionBar } from '@/components/seller/BulkActionBar';
 import { biteshipRequestPickup } from '@/lib/functions/callable';
 import { canPrintLabel, canRequestPickup } from '@/lib/seller/bulkActions';
+import { PickupBatchFeedback } from '@/components/seller/PickupBatchFeedback';
+import type { PickupBatchOutcome } from '@/lib/shipping/pickupBatch';
 
 function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
   const router = useRouter();
@@ -16,6 +18,7 @@ function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
   const [lookupError, setLookupError] = useState('');
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pickupOutcome, setPickupOutcome] = useState<PickupBatchOutcome | null>(null);
 
   const eligibleOrders = orders.filter((order) => canRequestPickup(order) || canPrintLabel(order));
   const selected = new Set((loading || loadError ? [] : eligibleOrders).filter((order) => selectedIds.has(order.id)).map((order) => order.id));
@@ -61,11 +64,15 @@ function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
     if (pickupIds.length === 0) return;
     setProcessing(true);
     setError(null);
+    setPickupOutcome(null);
     try {
-      await biteshipRequestPickup(pickupIds);
+      const outcome = await biteshipRequestPickup(pickupIds);
+      setPickupOutcome(outcome);
+      // Require a fresh, deliberate selection after an uncertain response.
       setSelectedIds(new Set());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memproses pesanan.');
+      setSelectedIds(new Set());
+      setError(err instanceof Error ? err.message : 'Status pickup belum pasti. Periksa pesanan sebelum mencoba lagi.');
     } finally {
       setProcessing(false);
     }
@@ -113,6 +120,7 @@ function SellerOrdersContent({ filter }: { filter: SellerOrderFilter }) {
       <p className="text-sm text-neutral-600">Halaman {pageIndex + 1} · maksimal {SELLER_ORDER_PAGE_SIZE} pesanan per halaman</p>
       <BulkActionBar count={selected.size} pickupCount={pickupIds.length} labelCount={labelIds.length} onMarkReady={handleMarkReady} onPrintAwb={handlePrintAwb} processing={processing} />
       {error && <p className="text-sm text-red-600">{error}</p>}
+      {pickupOutcome && <PickupBatchFeedback outcome={pickupOutcome} />}
       {loadError && <p role="alert" className="text-sm text-red-700">{loadError}</p>}
       {loading ? (
         <p className="text-neutral-500">Memuat pesanan...</p>
