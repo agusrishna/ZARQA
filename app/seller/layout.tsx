@@ -44,6 +44,7 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
           <Link href="/seller/performance">Performa</Link>
           {isOwner && <Link href="/seller/storefront">Beranda toko</Link>}
           {isOwner && <Link href="/seller/users">Pengguna</Link>}
+          {isOwner && <Link href="/seller/audit">Audit</Link>}
         </nav>
       </header>
       <main className="flex-1 p-4 pb-24 lg:pb-4">{children}</main>
@@ -55,7 +56,7 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
           { href: '/seller/marketing', label: 'Promosi', icon: Megaphone },
           { href: '/seller/menu', label: 'Menu', icon: UserRound },
         ].map(({ href, label, icon: Icon }) => {
-          const active = pathname === href || (href === '/seller/menu' && ['/seller/products', '/seller/returns', '/seller/finance', '/seller/payments', '/seller/users', '/seller/storefront', '/seller/performance'].some((prefix) => pathname.startsWith(prefix)));
+          const active = pathname === href || (href === '/seller/menu' && ['/seller/products', '/seller/returns', '/seller/finance', '/seller/payments', '/seller/users', '/seller/storefront', '/seller/performance', '/seller/audit'].some((prefix) => pathname.startsWith(prefix)));
           return <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] ${active ? 'text-accent' : 'text-neutral-700'}`}>
             <Icon size={19} aria-hidden="true" />{label}
           </Link>;

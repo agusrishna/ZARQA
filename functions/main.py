@@ -31,6 +31,7 @@ from services.webhook_ledger import apply_webhook, PaymentMismatch
 from services.payment_recovery import settle_expired_order
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.order_chat import record_message
+from services.audit_log import purge_old_audit, record_action, record_write
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
@@ -247,6 +248,27 @@ def on_order_notify_buyer(event: firestore_fn.Event) -> None:
     deliver_order_notices(event.params['orderId'], before, after)
 
 
+@firestore_fn.on_document_written_with_auth_context(document='products/{productId}', database=database_id)
+def on_product_audit(event: firestore_fn.AuthEvent) -> None:
+    record_write(event, 'product', event.params['productId'])
+
+@firestore_fn.on_document_written_with_auth_context(document='products/{productId}/costs/{costId}', database=database_id)
+def on_product_cost_audit(event: firestore_fn.AuthEvent) -> None:
+    record_write(event, 'product_cost', event.params['productId'])
+
+@firestore_fn.on_document_written_with_auth_context(document='vouchers/{code}', database=database_id)
+def on_voucher_audit(event: firestore_fn.AuthEvent) -> None:
+    record_write(event, 'voucher', event.params['code'])
+
+@firestore_fn.on_document_written_with_auth_context(document='zarqa_storefront/home', database=database_id)
+def on_storefront_audit(event: firestore_fn.AuthEvent) -> None:
+    record_write(event, 'storefront', 'home')
+
+@firestore_fn.on_document_written_with_auth_context(document='zarqa_storefront/home/campaigns/{campaignId}', database=database_id)
+def on_campaign_audit(event: firestore_fn.AuthEvent) -> None:
+    record_write(event, 'campaign', event.params['campaignId'])
+
+
 @firestore_fn.on_document_created(document='products/{productId}/reviews/{reviewId}', database=database_id)
 def on_review_created(event: firestore_fn.Event) -> None:
     review = event.data.to_dict() if event.data else None
@@ -337,9 +359,11 @@ def review_return_request(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Keputusan retur tidak valid.')
     try:
-        return {'status': review_return(order_id, reviewer, decision, note)}
+        status = review_return(order_id, reviewer, decision, note)
     except ReturnError as error:
         raise _return_failure(error) from None
+    record_action(reviewer, f'return_{decision}', 'order', order_id, f'Retur {order_id}', {'keputusan': decision, 'catatan': note})
+    return {'status': status}
 
 
 @https_fn.on_call()
@@ -373,9 +397,12 @@ def advance_return_request(req: https_fn.CallableRequest) -> dict:
         details = {'result': result, 'note': note}
 
     try:
-        return {'status': advance_return(order_id, actor, action, details)}
+        status = advance_return(order_id, actor, action, details)
     except ReturnError as error:
         raise _return_failure(error) from None
+    if action != 'ship':
+        record_action(actor, f'return_{action}', 'order', order_id, f'Retur {order_id}', details)
+    return {'status': status}
 
 
 @https_fn.on_call()
@@ -404,9 +431,11 @@ def resolve_return_request(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Tindak lanjut retur tidak valid.')
     try:
-        return {'status': resolve_return(order_id, actor, action, details)}
+        status = resolve_return(order_id, actor, action, details)
     except ReturnError as error:
         raise _return_failure(error) from None
+    record_action(actor, f'refund_{action}', 'order', order_id, f'Retur {order_id}', details)
+    return {'status': status}
 
 
 @https_fn.on_call()
@@ -617,13 +646,15 @@ def resolve_shipment_followup(req: https_fn.CallableRequest) -> dict:
     data = req.data if isinstance(req.data, dict) else {}
     order_id, note = _return_details(data, 'note')
     try:
-        return {'result': resolve_returned_shipment(order_id, actor, data.get('action'), note)}
+        result = resolve_returned_shipment(order_id, actor, data.get('action'), note)
     except FollowupError as error:
         code = {
             'not_found': https_fn.FunctionsErrorCode.NOT_FOUND,
             'invalid': https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
         }.get(error.code, https_fn.FunctionsErrorCode.FAILED_PRECONDITION)
         raise https_fn.HttpsError(code=code, message=str(error)) from None
+    record_action(actor, 'shipment_followup', 'order', order_id, f'Pengiriman {order_id}', {'tindakan': data.get('action'), 'catatan': note})
+    return {'result': result}
 
 
 @https_fn.on_call()
@@ -639,7 +670,7 @@ def resolve_payment_reconciliation(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Keterangan sampai 1000 karakter wajib diisi.')
     try:
-        return {'result': resolve_payment_review(record_id, actor, data.get('action'), note.strip())}
+        result = resolve_payment_review(record_id, actor, data.get('action'), note.strip())
     except ReviewError as error:
         code = {
             'not_found': https_fn.FunctionsErrorCode.NOT_FOUND,
@@ -650,6 +681,8 @@ def resolve_payment_reconciliation(req: https_fn.CallableRequest) -> dict:
         logging.exception('Payment review failed for %s', record_id)
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
                                   message='Stok pesanan tidak konsisten. Periksa pesanan secara manual.') from None
+    record_action(actor, 'payment_review', 'payment', record_id, f'Rekonsiliasi {record_id}', {'tindakan': data.get('action'), 'catatan': note.strip()})
+    return {'result': result}
 
 
 @https_fn.on_call(timeout_sec=540)
@@ -713,6 +746,7 @@ if not is_staging:
                 code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
                 message=str(exc),
             ) from exc
+        record_action(req.auth.uid, 'role_changed', 'user', target_uid, f'Peran diubah menjadi {new_role}', {'peran': new_role})
         return {'ok': True}
 
 
@@ -754,3 +788,6 @@ def purge_old_buyer_notices(event: scheduler_fn.ScheduledEvent) -> None:
     deleted = purge_old_notices()
     if deleted:
         logging.info('Deleted %s buyer notices past retention', deleted)
+    audit_deleted = purge_old_audit()
+    if audit_deleted:
+        logging.info('Deleted %s audit entries past retention', audit_deleted)
