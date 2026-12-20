@@ -22,3 +22,19 @@ test('refuses counts below reserved units and non-integers', () => {
   }
   assert.equal(previewCount(variants, { C: '3' }).error, undefined);
 });
+
+test('history CSV lists one row per changed SKU and defuses formulas', async () => {
+  const { stockCountCsv, netDifference } = await import('../lib/seller/stockCount');
+  const records = [
+    { id: 'c1', productId: 'p1', productName: '=Gamis', createdAtSeconds: 1766300000, actorUid: 'wh-1', note: 'rak "B"', counted: 2,
+      lines: [{ sku: 'A', before: 10, counted: 8, difference: -2 }, { sku: 'B', before: 5, counted: 6, difference: 1 }] },
+    { id: 'c2', productId: 'p2', productName: 'Kerudung', actorUid: 'wh-1', note: '', counted: 1, lines: [] },
+  ];
+  assert.equal(netDifference(records[0]), -1);
+  const rows = stockCountCsv(records).replace('\uFEFF', '').trim().split('\r\n');
+  assert.equal(rows.length, 4);
+  assert.match(rows[1], /"'=Gamis"/);
+  assert.match(rows[1], /"rak ""B"""/);
+  assert.match(rows[1], /"A",10,8,-2$/);
+  assert.match(rows[3], /"Kerudung","wh-1","","",,,0$/);
+});

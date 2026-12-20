@@ -30,3 +30,44 @@ export function previewCount(variants: CountVariant[], entered: Record<string, s
   }
   return { counts, changes };
 }
+
+export interface CountRecord {
+  id: string;
+  productId: string;
+  productName: string;
+  createdAtSeconds?: number;
+  actorUid: string;
+  note: string;
+  counted: number;
+  lines: { sku: string; before: number; counted: number; difference: number }[];
+}
+
+// Net units added (+) or written off (-) by a count.
+export function netDifference(record: Pick<CountRecord, 'lines'>) {
+  return record.lines.reduce((sum, line) => sum + (Number.isInteger(line.difference) ? line.difference : 0), 0);
+}
+
+function textCell(value: string) {
+  // Quote every text cell and defuse spreadsheet formulas (=, +, -, @, tab, CR).
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function wib(seconds: number) {
+  return new Date((seconds + 7 * 60 * 60) * 1000).toISOString().slice(0, 19).replace('T', ' ');
+}
+
+// One row per changed SKU; a count where everything matched gets one row without a SKU.
+export function stockCountCsv(records: CountRecord[]) {
+  const lines = ['counted_at_wib,product_id,product,counter_uid,note,sku,system_before,counted,difference'];
+  for (const record of records) {
+    const head = [textCell(record.createdAtSeconds ? wib(record.createdAtSeconds) : ''), textCell(record.productId),
+      textCell(record.productName), textCell(record.actorUid), textCell(record.note)];
+    const changes = record.lines.length ? record.lines : [null];
+    for (const line of changes) {
+      lines.push([...head, textCell(line?.sku ?? ''), line ? String(line.before) : '', line ? String(line.counted) : '',
+        line ? String(line.difference) : '0'].join(','));
+    }
+  }
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
+}

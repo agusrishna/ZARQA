@@ -75,9 +75,12 @@ def record_stock_count(db, product_id, counts, actor, note, count_id):
         snapshot = product_ref.get(transaction=transaction)
         if not snapshot.exists:
             raise StockCountError('Produk tidak ditemukan.')
-        variants = (snapshot.to_dict() or {}).get('variants') or []
+        product = snapshot.to_dict() or {}
+        variants = product.get('variants') or []
         updated, lines = plan_count(variants, counted)
         transaction.set(count_ref, {
+            # productId and productName let the history page list counts across products.
+            'productId': product_id, 'productName': str(product.get('name') or '')[:120],
             'lines': lines, 'counted': len(counted), 'note': note, 'actorUid': actor,
             'createdAt': firestore.SERVER_TIMESTAMP,
         })

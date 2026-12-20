@@ -9,7 +9,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { Timestamp, addDoc, collection, deleteDoc, deleteField, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { Timestamp, addDoc, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, increment, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 
 const PROJECT_ID = 'zarqa-rules-test';
 
@@ -140,6 +140,12 @@ async function main() {
     await setDoc(doc(admin.firestore(), 'products/p1/stock_history/e1-S'), { sku: 'S', stockBefore: 5, stockAfter: 3, source: 'zarqa_stock' });
     await setDoc(doc(admin.firestore(), 'zarqa_stock_alerts/p1'), { productId: 'p1', lowest: 1, variants: [] });
   });
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), 'products/p1/stock_counts/c1'), { productId: 'p1', lines: [], createdAt: Timestamp.now() });
+  });
+  check('warehouse_manager CAN list stock counts across products', await assertSucceeds(getDocs(query(collectionGroup(warehouse, 'stock_counts'), orderBy('createdAt', 'desc'), limit(5)))).then(() => true, () => false));
+  check('customer CANNOT list stock counts across products', await assertFails(getDocs(query(collectionGroup(customer, 'stock_counts'), limit(5)))).then(() => true, () => false));
+  check('warehouse_manager CANNOT write stock counts', await assertFails(setDoc(doc(warehouse, 'products/p1/stock_counts/c2'), { lines: [] })).then(() => true, () => false));
   check('warehouse_manager CAN read stock history', await assertSucceeds(getDoc(doc(warehouse, 'products/p1/stock_history/e1-S'))).then(() => true, () => false));
   check('customer CANNOT read stock history', await assertFails(getDoc(doc(customer, 'products/p1/stock_history/e1-S'))).then(() => true, () => false));
   check('anon CANNOT read stock history', await assertFails(getDoc(doc(anon, 'products/p1/stock_history/e1-S'))).then(() => true, () => false));
