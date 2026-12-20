@@ -84,7 +84,7 @@ export default async function HomePage() {
 
       <footer className="grid gap-5 border-t border-neutral-200 px-6 py-8 text-sm text-neutral-700 sm:grid-cols-3 sm:px-10">
         <div><p className="font-serif text-2xl text-neutral-900">ZARQA</p><p className="mt-2">Fashion dengan pilihan yang jelas dan pengalaman belanja yang nyaman.</p></div>
-        <div><p className="font-semibold text-neutral-900">Belanja</p><Link className="mt-2 block hover:underline" href="/kategori">Kategori</Link><Link className="mt-1 block hover:underline" href="/search">Cari produk</Link><Link className="mt-1 block hover:underline" href="/orders">Lacak pesanan</Link></div>
+        <div><p className="font-semibold text-neutral-900">Belanja</p><Link className="mt-2 block hover:underline" href="/kategori">Kategori</Link><Link className="mt-1 block hover:underline" href="/search">Cari produk</Link><Link className="mt-1 block hover:underline" href="/artikel">Jurnal ZARQA</Link><Link className="mt-1 block hover:underline" href="/orders">Lacak pesanan</Link></div>
         <div><p className="font-semibold text-neutral-900">Akun</p><Link className="mt-2 block hover:underline" href="/profile">Profil</Link><Link className="mt-1 block hover:underline" href="/wishlist">Favorit</Link><Link className="mt-1 block hover:underline" href="/notifications">Notifikasi</Link></div>
       </footer>
     </div>
