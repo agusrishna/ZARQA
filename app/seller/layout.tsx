@@ -31,7 +31,7 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
         <Link href="/seller/dashboard" className="text-lg font-bold text-neutral-900">
           ZARQA Seller Center
         </Link>
-        <nav aria-label="Navigasi seller desktop" className="hidden flex-wrap items-center gap-3 text-sm text-neutral-600 md:flex">
+        <nav aria-label="Navigasi seller desktop" className="hidden flex-wrap items-center gap-3 text-sm text-neutral-600 lg:flex">
           <Link href="/seller/dashboard">Dashboard</Link>
           <Link href="/seller/orders">Pesanan</Link>
           <Link href="/seller/returns">Retur</Link>
@@ -46,8 +46,8 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
           {isOwner && <Link href="/seller/users">Pengguna</Link>}
         </nav>
       </header>
-      <main className="flex-1 p-4 pb-24 md:pb-4">{children}</main>
-      <nav aria-label="Navigasi seller ponsel" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+      <main className="flex-1 p-4 pb-24 lg:pb-4">{children}</main>
+      <nav aria-label="Navigasi seller ponsel dan tablet" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         {[
           { href: '/seller/dashboard', label: 'Beranda', icon: House },
           { href: '/seller/orders', label: 'Pesanan', icon: Package },

@@ -24,7 +24,7 @@ export function TopSearchBar() {
         <Search size={16} />
         Cari produk...
       </Link>
-      <nav aria-label="Navigasi pembeli desktop" className="hidden items-center gap-4 text-sm text-white md:flex">
+      <nav aria-label="Navigasi pembeli desktop" className="hidden items-center gap-4 text-sm text-white lg:flex">
         <Link href="/kategori" className="hover:underline">Kategori</Link>
         <Link href="/orders" className="hover:underline">Pesanan</Link>
         <Link href="/profile" className="hover:underline">Akun</Link>

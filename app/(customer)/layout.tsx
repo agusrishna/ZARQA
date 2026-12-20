@@ -21,7 +21,7 @@ export default function CustomerLayout({ children }: { children: ReactNode }) {
       )}
       <CartProvider>
         <TopSearchBar />
-        <main className="flex-1 pb-20">{children}</main>
+        <main className="flex-1 pb-20 lg:pb-0">{children}</main>
         <BottomNav />
       </CartProvider>
     </div>

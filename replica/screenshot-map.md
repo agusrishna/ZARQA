@@ -47,7 +47,7 @@ Screenshot seller berasal dari aplikasi ponsel; target ZARQA adalah web responsi
 ## Bukti penerimaan per irisan
 
 1. Owner mengubah hero lewat `/seller/storefront`; pembeli melihat teks baru di `/` setelah muat ulang. Buyer atau klaim `role=owner` aplikasi lain tidak dapat menulisnya.
-2. Beranda di 390 dan 1440 px memuat kategori, koleksi baru, produk populer, detail layanan, dan tautan aktif. Tidak ada aset dari ZIP di hasil build.
-3. Staf membuka antrean order berbentuk kartu dari navigasi seller ponsel; owner membuka pemasaran, performa, dan rincian keuangan sesuai haknya.
+2. Beranda di 390, 768, dan 1440 px memuat kategori, koleksi baru, produk populer, detail layanan, dan tautan aktif. Istilah, status, dan aksi sama di semua ukuran; hanya susunannya yang berubah. Tidak ada aset dari ZIP di hasil build.
+3. Staf membuka antrean order berbentuk kartu dari navigasi seller ponsel/tablet; pada desktop data yang sama tampil sebagai tabel. Owner membuka pemasaran, performa, dan rincian keuangan sesuai haknya.
 4. Performa hanya menghitung dokumen `daily_stats` untuk tujuh tanggal UTC dan lima produk terlaris dari katalog, maksimal tujuh pembacaan agregasi harian dan satu query lima produk per buka. Tampilan tidak menyebut kunjungan atau konversi sebagai angka sebelum pengukuran ada.
 5. Setiap fitur sisanya mengikuti matriks [features.csv](features.csv) dan dinilai `partial` sampai keadaan gagal, izin, dan alur mobile terbukti.

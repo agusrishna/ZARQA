@@ -23,7 +23,7 @@ export function OrdersTable({
 
   return (
     <>
-    <div className="space-y-3 md:hidden">
+    <div className="space-y-3 lg:hidden">
       {orders.map((order) => {
         const actionable = canRequestPickup(order) || canPrintLabel(order);
         return <article key={order.id} className="rounded-xl border border-neutral-200 bg-white p-4 text-sm shadow-sm">
@@ -44,7 +44,7 @@ export function OrdersTable({
       })}
       {orders.length === 0 && <p className="rounded-lg border border-neutral-200 bg-white p-6 text-center text-neutral-600">Belum ada pesanan.</p>}
     </div>
-    <div className="hidden overflow-x-auto rounded-lg border border-neutral-200 md:block">
+    <div className="hidden overflow-x-auto rounded-lg border border-neutral-200 lg:block">
       <table className="w-full text-sm">
         <thead className="bg-neutral-50 text-left text-xs text-neutral-500">
           <tr>
