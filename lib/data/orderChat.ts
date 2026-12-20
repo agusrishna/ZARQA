@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import {
-  addDoc, collection, limit, onSnapshot, orderBy, query, serverTimestamp, where, type Timestamp,
+  addDoc, collection, doc, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, where, type Timestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
+import { decideBuyerMessage, type LimitState } from '@/lib/chat/messageLimit';
 
 export const MESSAGE_MAX_CHARS = 1000;
 export const MESSAGES_SHOWN = 50;
@@ -48,10 +49,47 @@ export function useOrderMessages(orderId: string, enabled: boolean) {
   return state.key === orderId ? state : {};
 }
 
-export function sendOrderMessage(orderId: string, sender: MessageSender, authorId: string, text: string) {
-  return addDoc(collection(db, 'orders', orderId, 'messages'), {
-    sender, authorId, text, createdAt: serverTimestamp(),
+export class MessageLimitError extends Error {
+  constructor(readonly retryAtMs: number) {
+    super('Buyer message limit reached');
+  }
+}
+
+const limitRef = (orderId: string) => doc(db, 'orders', orderId, 'chat_limits', 'buyer');
+
+function toLimitState(data: Record<string, unknown> | undefined): LimitState | null {
+  const start = data?.windowStart as Timestamp | undefined;
+  return start && typeof data?.count === 'number' ? { windowStartMs: start.toMillis(), count: data.count } : null;
+}
+
+// The buyer's message counter for this order, for showing what is left.
+export function useBuyerMessageLimit(orderId: string, enabled: boolean) {
+  const [state, setState] = useState<{ key?: string; limit?: LimitState | null }>({});
+  useEffect(() => {
+    if (!enabled) return;
+    return onSnapshot(limitRef(orderId),
+      (snapshot) => setState({ key: orderId, limit: toLimitState(snapshot.data()) }),
+      () => setState({ key: orderId, limit: null }));
+  }, [orderId, enabled]);
+  return state.key === orderId ? state.limit : undefined;
+}
+
+export async function sendOrderMessage(orderId: string, sender: MessageSender, authorId: string, text: string) {
+  const messages = collection(db, 'orders', orderId, 'messages');
+  if (sender === 'staff') {
+    return addDoc(messages, { sender, authorId, text, createdAt: serverTimestamp() });
+  }
+  // Buyers write the message and their hourly counter together; rules check both.
+  const message = doc(messages);
+  await runTransaction(db, async (transaction) => {
+    const current = await transaction.get(limitRef(orderId));
+    const decision = decideBuyerMessage(toLimitState(current.data()), Date.now());
+    if (!decision.allowed) throw new MessageLimitError(decision.retryAtMs);
+    transaction.set(message, { sender, authorId, text, createdAt: serverTimestamp() });
+    const windowStart = decision.reset ? serverTimestamp() : current.data()?.windowStart;
+    transaction.set(limitRef(orderId), { windowStart, count: decision.count, lastMessageId: message.id });
   });
+  return message;
 }
 
 // Staff inbox: conversations, newest first; optionally only those waiting on staff.

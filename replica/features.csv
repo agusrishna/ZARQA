@@ -17,7 +17,7 @@ Order list and status tabs,buyer orders,must,yes,partial,Bounded cursor pages no
 Shipment tracking timeline,buyer orders,must,yes,partial,History and status display merged; live provider validation pending
 Cancel and return request,buyer aftersales,must,yes,partial,Return routes exist; refund execution manual
 Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exists; end to end validation pending
-Buyer seller messaging,buyer support,should,yes,partial,Asynchronous order messages and staff inbox exist; general realtime chat and attachments remain open
+Buyer seller messaging,buyer support,should,yes,partial,Asynchronous order messages staff inbox and reply templates that learn from staff habits exist with a buyer limit of 10 messages per order per hour; general realtime chat and attachments remain open
 Buyer notifications,buyer support,should,yes,partial,In-app order notices with unread badge and preferences exist; push and email remain open
 Seller task dashboard,seller dashboard,must,yes,partial,GMV order count task shortcuts and queue counts exist; formal SLA and mobile acceptance remain open
 Seller order queue and filters,seller orders,must,yes,partial,Bounded filters exact ID lookup saved views and mobile order cards exist; paid orders unprepared for 24 hours get a review marker; staging validation remains open
@@ -45,7 +45,7 @@ Editorial and brand content,buyer discovery,should,yes,partial,Service-value sec
 Loyalty points and membership,buyer retention,could,yes,no,Requires owner-defined accrual redemption accounting and terms
 Seller mobile navigation,seller dashboard,must,yes,yes,Responsive five-tab navigation to existing tools
 Seller marketing hub,seller promotion,should,yes,partial,Links to vouchers catalog and storefront; campaigns live and attribution absent
-Seller notification inbox,seller dashboard,should,yes,no,Task counts exist but no dedicated seller notice inbox or read state
+Seller notification inbox,seller dashboard,should,yes,yes,Shared staff inbox for paid orders buyer questions new returns and shipping problems with a per-staff unread badge; push and email remain open
 Seven-day sales performance,seller analytics,should,yes,partial,Bounded seven-day transaction aggregate and top five sold products exist; visitors conversion and attribution absent
 Seller settlement and transaction history,seller finance,should,yes,partial,Order and finance views exist; provider settlement ledger absent
 Seller assistant,seller settings,could,yes,no,Documentation and safe task-aware assistance not implemented

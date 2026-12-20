@@ -27,6 +27,7 @@ function Inbox({ onlyAwaiting, pages, onFilter, onMore }: {
       <div>
         <h1 className="text-xl font-semibold text-neutral-900">Pesan pembeli</h1>
         <p className="text-sm text-neutral-600">Pertanyaan pembeli per pesanan. Balas dari halaman pesanannya.</p>
+        <Link href="/seller/messages/templates" className="text-sm text-accent underline">Kelola template balasan</Link>
       </div>
       <div role="group" aria-label="Saring pesan" className="flex gap-2">
         {tabs.map(([value, label]) => (

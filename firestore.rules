@@ -33,6 +33,47 @@ service cloud.firestore {
 
     // A single ZARQA-owned merchandising document. This does not overlap
     // with generic collections used by other apps in the shared project.
+    // Staff notices, written only by Cloud Functions (paid orders, buyer
+    // questions, return requests, shipping problems).
+    match /zarqa_staff_notices/{noticeId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    // Staff reply templates. Staff write the text; sending a reply that used a
+    // template teaches it one more use: the buyer's words and the order status.
+    match /zarqa_reply_templates/{templateId} {
+      function validTemplateText() {
+        return request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 40
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000;
+      }
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && request.resource.data.keys().hasAll(['title', 'text', 'uses', 'words', 'statuses', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['title', 'text', 'uses', 'words', 'statuses', 'updatedAt'])
+        && validTemplateText()
+        && request.resource.data.uses == 0
+        && request.resource.data.words == {}
+        && request.resource.data.statuses == {}
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isStaff() && (
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'text', 'updatedAt'])
+          && validTemplateText()
+          && request.resource.data.updatedAt == request.time)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uses', 'words', 'statuses'])
+          && request.resource.data.uses == resource.data.uses + 1
+          && request.resource.data.words is map
+          && request.resource.data.words.size() <= 300
+          && request.resource.data.statuses is map
+          && request.resource.data.statuses.size() <= 6)
+      );
+      allow delete: if isStaff();
+    }
+
     match /zarqa_storefront/home {
       allow read: if true;
       allow create, update: if isOwner()
@@ -103,6 +144,16 @@ service cloud.firestore {
 
       // Which notice kinds the buyer has turned off. Functions read it
       // before writing a notice.
+      // When this staff member last opened the staff notices; unread counts
+      // are notices created after it.
+      match /preferences/staff_inbox {
+        allow read: if isStaff() && request.auth.uid == uid;
+        allow create, update: if isStaff() && request.auth.uid == uid
+                              && request.resource.data.keys().hasOnly(['seenAt'])
+                              && request.resource.data.seenAt == request.time;
+        allow delete: if false;
+      }
+
       match /preferences/notifications {
         allow read: if isSignedIn() && request.auth.uid == uid;
         allow create, update: if isSignedIn() && request.auth.uid == uid
@@ -186,8 +237,37 @@ service cloud.firestore {
                       && request.resource.data.text.size() <= 1000
                       && request.resource.data.createdAt == request.time
                       && ((request.resource.data.sender == 'staff' && isStaff())
-                          || (request.resource.data.sender == 'buyer' && orderBuyer() == request.auth.uid));
+                          || (request.resource.data.sender == 'buyer' && orderBuyer() == request.auth.uid
+                              // The buyer's hourly counter moves in the same write.
+                              && getAfter(/databases/$(database)/documents/orders/$(orderId)/chat_limits/buyer).data.lastMessageId == messageId));
         allow update, delete: if false;
+      }
+
+      // Buyer message counter: at most 10 messages per order in a window of
+      // one hour. Written together with each buyer message.
+      match /chat_limits/buyer {
+        function isOrderBuyer() {
+          return isSignedIn() && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid;
+        }
+        function wroteMessage() {
+          return request.resource.data.keys().hasAll(['windowStart', 'count', 'lastMessageId'])
+            && request.resource.data.keys().hasOnly(['windowStart', 'count', 'lastMessageId'])
+            && request.resource.data.lastMessageId is string
+            && existsAfter(/databases/$(database)/documents/orders/$(orderId)/messages/$(request.resource.data.lastMessageId));
+        }
+        function startsWindow() {
+          return request.resource.data.windowStart == request.time && request.resource.data.count == 1;
+        }
+        allow read: if isStaff() || isOrderBuyer();
+        allow create: if isOrderBuyer() && wroteMessage() && startsWindow();
+        allow update: if isOrderBuyer() && wroteMessage()
+          && request.resource.data.lastMessageId != resource.data.lastMessageId
+          && ((resource.data.windowStart > request.time - duration.value(1, 'h')
+                && request.resource.data.windowStart == resource.data.windowStart
+                && request.resource.data.count == resource.data.count + 1
+                && request.resource.data.count <= 10)
+              || (resource.data.windowStart <= request.time - duration.value(1, 'h') && startsWindow()));
+        allow delete: if false;
       }
     }
 
