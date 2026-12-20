@@ -204,7 +204,7 @@ service cloud.firestore {
         allow create, update: if isSignedIn() && request.auth.uid == uid
                               && request.resource.data.keys().hasOnly(['muted', 'updatedAt'])
                               && request.resource.data.muted is list
-                              && request.resource.data.muted.hasOnly(['payment', 'shipping', 'return', 'chat', 'product'])
+                              && request.resource.data.muted.hasOnly(['payment', 'shipping', 'return', 'chat', 'cart', 'product'])
                               && request.resource.data.updatedAt == request.time;
         allow delete: if false;
       }
@@ -422,6 +422,12 @@ service cloud.firestore {
     // Distributed aggregation targets — written only by Cloud Functions.
     match /daily_stats/{date} {
       allow read: if isOwner() || hasRole('operations') || hasRole('marketing') || hasRole('finance');
+      allow write: if false;
+    }
+
+    // Paid orders per channel, utm campaign and voucher; written by Functions.
+    match /zarqa_attribution_daily/{date} {
+      allow read: if isOwner();
       allow write: if false;
     }
 

@@ -3,6 +3,7 @@ import Script from 'next/script';
 import { TopSearchBar } from '@/components/customer/TopSearchBar';
 import { CartProvider } from '@/lib/data/cart';
 import { BottomNav } from '@/components/customer/BottomNav';
+import { AttributionCapture } from '@/components/customer/AttributionCapture';
 import { VisitTracker } from '@/components/customer/VisitTracker';
 
 const SNAP_JS_SRC =
@@ -20,6 +21,7 @@ export default function CustomerLayout({ children }: { children: ReactNode }) {
           strategy="afterInteractive"
         />
       )}
+      <AttributionCapture />
       <VisitTracker />
       <CartProvider>
         <TopSearchBar />
