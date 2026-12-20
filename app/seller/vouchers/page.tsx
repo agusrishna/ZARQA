@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, orderBy, query, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, updateDoc, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Voucher } from '@/lib/types/voucher';
 import { formatRupiah } from '@/lib/format';
+import { useRole } from '@/lib/auth/useRole';
+import { createVoucher, loadVoucherPage, VOUCHER_PAGE_SIZE, VoucherCodeExistsError } from '@/lib/data/voucher-admin';
 
 const emptyForm = {
   code: '',
@@ -20,15 +22,55 @@ function toggledFields(voucher: Voucher) {
 }
 
 export default function SellerVouchersPage() {
+  const { isOwner } = useRole();
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageStarts, setPageStarts] = useState<Array<QueryDocumentSnapshot | null>>([null]);
+  const [lastVisible, setLastVisible] = useState<QueryDocumentSnapshot | null>(null);
+  const [hasNext, setHasNext] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const pageStart = pageStarts[pageIndex];
 
   useEffect(() => {
-    const q = query(collection(db, 'vouchers'), orderBy('createdAt', 'desc'));
-    return onSnapshot(q, (snap) => setVouchers(snap.docs.map((d) => d.data() as Voucher)));
-  }, []);
+    let active = true;
+    loadVoucherPage(db, pageStart).then((page) => {
+      if (!active) return;
+      setVouchers(page.vouchers);
+      setLastVisible(page.lastVisible);
+      setHasNext(page.hasNext);
+      setLoadError('');
+      setLoading(false);
+    }).catch(() => {
+      if (!active) return;
+      setLoadError('Daftar voucher belum dapat dimuat. Coba lagi.');
+      setVouchers([]);
+      setLastVisible(null);
+      setHasNext(false);
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [pageStart, refresh]);
+
+  function goToPage(index: number, start?: QueryDocumentSnapshot) {
+    if (start) setPageStarts((previous) => [...previous.slice(0, index), start]);
+    setVouchers([]);
+    setLastVisible(null);
+    setHasNext(false);
+    setLoading(true);
+    setLoadError('');
+    setPageIndex(index);
+  }
+
+  function reloadFirstPage() {
+    setPageStarts([null]);
+    setPageIndex(0);
+    setRefresh((n) => n + 1);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -46,20 +88,18 @@ export default function SellerVouchersPage() {
     setError('');
     const now = Date.now();
     try {
-      await setDoc(doc(db, 'vouchers', code), {
-        code,
-        discountType: form.discountType,
-        discountValue: Number(form.discountValue),
-        minSpend: Number(form.minSpend),
+      await createVoucher(db, {
+        code, discountType: form.discountType,
+        discountValue: Number(form.discountValue), minSpend: Number(form.minSpend),
         ...(form.maxDiscount ? { maxDiscount: Number(form.maxDiscount) } : {}),
-        isActive: true,
-        expiresAt,
-        createdAt: now,
-        updatedAt: now,
+        isActive: true, expiresAt, createdAt: now, updatedAt: now,
       });
       setForm(emptyForm);
-    } catch {
-      setError('Voucher gagal disimpan. Coba lagi.');
+      reloadFirstPage();
+    } catch (err) {
+      setError(err instanceof VoucherCodeExistsError
+        ? 'Kode voucher sudah dipakai. Pilih kode lain.'
+        : 'Voucher gagal disimpan. Coba lagi.');
     } finally {
       setSaving(false);
     }
@@ -68,6 +108,7 @@ export default function SellerVouchersPage() {
   async function toggleActive(voucher: Voucher) {
     try {
       await updateDoc(doc(db, 'vouchers', voucher.code), toggledFields(voucher));
+      setRefresh((n) => n + 1);
     } catch {
       setError('Status voucher gagal diubah. Coba lagi.');
     }
@@ -76,6 +117,7 @@ export default function SellerVouchersPage() {
   async function handleDelete(code: string) {
     try {
       await deleteDoc(doc(db, 'vouchers', code));
+      reloadFirstPage();
     } catch {
       setError('Voucher gagal dihapus. Periksa izin akun.');
     }
@@ -104,6 +146,10 @@ export default function SellerVouchersPage() {
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+        <p className="px-3 pt-3 text-xs text-neutral-600">Halaman {pageIndex + 1} · maksimal {VOUCHER_PAGE_SIZE} voucher per halaman</p>
+        {loading && <p role="status" className="p-3 text-sm text-neutral-600">Memuat voucher…</p>}
+        {loadError && <p role="alert" className="p-3 text-sm text-red-700">{loadError}</p>}
+        {!loading && !loadError && vouchers.length === 0 && <p className="p-3 text-sm text-neutral-600">Belum ada voucher pada halaman ini.</p>}
         <table className="w-full text-sm">
           <thead className="bg-neutral-50 text-left text-xs text-neutral-500">
             <tr>
@@ -127,14 +173,17 @@ export default function SellerVouchersPage() {
                   <button onClick={() => toggleActive(v)} className="text-xs underline">
                     {v.isActive ? 'Nonaktifkan' : 'Aktifkan'}
                   </button>
-                  <button onClick={() => handleDelete(v.code)} className="text-xs text-red-600 underline">
-                    Hapus
-                  </button>
+                  {isOwner && <button onClick={() => handleDelete(v.code)} className="text-xs text-red-600 underline">Hapus</button>}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
+      <div className="flex items-center justify-end gap-2">
+        <button type="button" onClick={() => { setLoading(true); setRefresh((n) => n + 1); }} disabled={loading} className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40">Muat ulang</button>
+        <button type="button" onClick={() => goToPage(pageIndex - 1)} disabled={loading || pageIndex === 0} className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40">Sebelumnya</button>
+        <button type="button" onClick={() => lastVisible && goToPage(pageIndex + 1, lastVisible)} disabled={loading || !hasNext || !lastVisible} className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-40">Berikutnya</button>
       </div>
     </div>
   );

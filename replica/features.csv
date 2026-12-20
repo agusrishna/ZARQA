@@ -29,7 +29,7 @@ Product CRUD with SKU matrix,seller catalog,must,yes,partial,Product pages and c
 Product media management,seller catalog,must,yes,partial,Storage integration needs production verification
 Bulk product import export,seller catalog,should,yes,no,No preview and per row result flow
 Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; stock tools limited
-Store vouchers,seller promotion,must,yes,partial,Value and expiry validation exists; quotas and margin guard absent
+Store vouchers,seller promotion,must,yes,partial,Bounded admin pages and duplicate-safe creation exist; quotas and margin guard absent
 Bundles and flash sales,seller promotion,should,yes,no,No campaign engine
 Internal promotion attribution,seller promotion,should,yes,no,No campaign attribution
 Shopee advertising network,seller promotion,could,yes,skip,Shopee owned ad inventory is unavailable to ZARQA
