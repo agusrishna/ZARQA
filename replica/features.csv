@@ -29,7 +29,7 @@ Product CRUD with SKU matrix,seller catalog,must,yes,partial,Product pages and c
 Product media management,seller catalog,must,yes,partial,Storage integration needs production verification
 Bulk product import export,seller catalog,should,yes,no,No preview and per row result flow
 Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; stock tools limited
-Store vouchers,seller promotion,must,yes,partial,Bounded admin pages and atomic payment-aware quota exist; margin guard and campaign rules pending
+Store vouchers,seller promotion,must,yes,partial,Bounded admin pages atomic payment-aware quota and an owner margin guard that lists products a voucher could sell below HPP and needs explicit confirmation; campaign stacking rules pending
 Bundles and flash sales,seller promotion,should,yes,no,No campaign engine
 Internal promotion attribution,seller promotion,should,yes,no,No campaign attribution
 Shopee advertising network,seller promotion,could,yes,skip,Shopee owned ad inventory is unavailable to ZARQA
