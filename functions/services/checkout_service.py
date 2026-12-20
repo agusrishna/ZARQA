@@ -39,20 +39,29 @@ def _resolve_voucher(transaction, voucher_code: str | None, subtotal: int) -> tu
     voucher = voucher_snap.to_dict()
     if not voucher.get('isActive'):
         raise CheckoutError('Voucher tidak aktif')
-    if voucher.get('expiresAt', 0) < time.time() * 1000:
+    expires_at = voucher.get('expiresAt')
+    if type(expires_at) is not int or expires_at <= time.time() * 1000:
         raise CheckoutError('Voucher sudah kedaluwarsa')
-    if subtotal < voucher.get('minSpend', 0):
+    minimum = voucher.get('minSpend', 0)
+    value = voucher.get('discountValue')
+    maximum = voucher.get('maxDiscount', 0)
+    kind = voucher.get('discountType')
+    if (type(minimum) is not int or minimum < 0
+            or type(value) is not int or value <= 0
+            or type(maximum) is not int or maximum < 0
+            or kind not in ('percentage', 'fixed')
+            or (kind == 'percentage' and value > 100)):
+        raise CheckoutError('Nilai voucher tidak valid')
+    if subtotal < minimum:
         raise CheckoutError('Belanja belum memenuhi syarat minimum voucher')
 
-    if voucher['discountType'] == 'percentage':
-        discount = subtotal * voucher['discountValue'] // 100
-        if voucher.get('maxDiscount'):
-            discount = min(discount, voucher['maxDiscount'])
+    if kind == 'percentage':
+        discount = subtotal * value // 100
+        if maximum:
+            discount = min(discount, maximum)
     else:
-        discount = voucher['discountValue']
+        discount = value
 
-    if type(discount) is not int or discount < 0:
-        raise CheckoutError('Nilai voucher tidak valid')
     discount = min(discount, subtotal)
     return voucher, discount
 
