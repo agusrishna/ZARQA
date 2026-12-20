@@ -77,6 +77,14 @@ def read_redeem(db, transaction, uid, points, goods):
     return points, points_value(points, settings)
 
 
+def points_below_cost(goods, points_value_rp, hpp_total):
+    """True when points would take the goods (after bundles and the voucher) below cost.
+
+    Products without a recorded cost (hpp_total 0) never trigger this.
+    """
+    return points_value_rp > 0 and hpp_total > 0 and goods - points_value_rp < hpp_total
+
+
 def stage_redeem(db, transaction, uid, order_id, points, value):
     if not points:
         return

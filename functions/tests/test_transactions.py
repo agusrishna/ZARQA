@@ -532,3 +532,24 @@ def test_points_redeem_refund_and_earn(shop):
         for d in account.collection('ledger').stream():
             d.reference.delete()
         account.delete()
+
+
+def test_points_cannot_take_goods_below_cost(shop):
+    from services import loyalty
+    ref, buy, _ = shop
+    settings = loyalty.settings_ref(db)
+    account = loyalty.account_ref(db, 'u')
+    ref.collection('costs').document('current').set({'base_hpp': 90000})
+    settings.set({'enabled': True})
+    account.set({'balance': 60000})
+    try:
+        with pytest.raises(checkout.CheckoutError, match='Kurangi poin'):
+            buy('S', points=20000)
+        assert account.get().to_dict()['balance'] == 60000
+        assert buy('S', points=10000)['total'] == 100000 - 10000 + 15000
+    finally:
+        settings.delete()
+        for d in account.collection('ledger').stream():
+            d.reference.delete()
+        account.delete()
+        ref.collection('costs').document('current').delete()

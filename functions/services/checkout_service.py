@@ -11,7 +11,7 @@ from adapters import biteship
 from services.checkout_timing import CheckoutTiming
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
-from services.loyalty import LoyaltyError, read_redeem, stage_redeem
+from services.loyalty import LoyaltyError, points_below_cost, read_redeem, stage_redeem
 from services.shipping_settings import load_shipping_settings
 from services.bundles import active_bundles, bundle_savings
 from shared.transactions import transact
@@ -287,6 +287,8 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         redeem_points, points_discount = read_redeem(db, transaction, uid, points, voucher_base - discount)
     except LoyaltyError as exc:
         raise CheckoutError(str(exc)) from exc
+    if points_below_cost(voucher_base - discount, points_discount, hpp_total):
+        raise CheckoutError('Poin sebanyak ini tidak dapat dipakai untuk barang di keranjang. Kurangi poin untuk melanjutkan.')
 
     # Shipping fee is validated server-side against live Biteship rates —
     # the client-provided price is never used directly.

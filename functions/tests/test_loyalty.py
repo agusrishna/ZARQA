@@ -21,3 +21,11 @@ def test_earning_excludes_shipping_and_is_off_by_default():
     assert goods_paid(order) == 180_000
     assert earned_points(180_000, ON) == 180
     assert earned_points(180_000, clean_settings(None)) == 0
+
+
+def test_points_are_refused_only_below_recorded_cost():
+    from services.loyalty import points_below_cost
+    assert points_below_cost(100000, 20000, 90000) is True
+    assert points_below_cost(100000, 10000, 90000) is False
+    assert points_below_cost(100000, 0, 150000) is False
+    assert points_below_cost(100000, 50000, 0) is False
