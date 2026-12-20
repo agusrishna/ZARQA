@@ -33,6 +33,13 @@ service cloud.firestore {
 
     // A single ZARQA-owned merchandising document. This does not overlap
     // with generic collections used by other apps in the shared project.
+    // Staff notices, written only by Cloud Functions (paid orders, buyer
+    // questions, return requests, shipping problems).
+    match /zarqa_staff_notices/{noticeId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
     match /zarqa_storefront/home {
       allow read: if true;
       allow create, update: if isOwner()
@@ -103,6 +110,16 @@ service cloud.firestore {
 
       // Which notice kinds the buyer has turned off. Functions read it
       // before writing a notice.
+      // When this staff member last opened the staff notices; unread counts
+      // are notices created after it.
+      match /preferences/staff_inbox {
+        allow read: if isStaff() && request.auth.uid == uid;
+        allow create, update: if isStaff() && request.auth.uid == uid
+                              && request.resource.data.keys().hasOnly(['seenAt'])
+                              && request.resource.data.seenAt == request.time;
+        allow delete: if false;
+      }
+
       match /preferences/notifications {
         allow read: if isSignedIn() && request.auth.uid == uid;
         allow create, update: if isSignedIn() && request.auth.uid == uid
