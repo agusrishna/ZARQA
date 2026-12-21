@@ -8,6 +8,10 @@ import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '@/lib/firebase/client';
 import { functionName } from '@/lib/functions/name';
 import type { Order } from '@/lib/types/order';
+import {
+  RESI_PAPER_SIZES, RESI_TEMPLATES, buildResiDocument, openResiPrintWindow, paperMm, writeResiPrintWindow, type ResiDesign,
+} from '@/lib/seller/resiLabel';
+import { ZARQA_WATERMARK, loadResiDesign, orderToResiView, saveResiDesign, type ResiSender } from '@/lib/seller/orderResiLabel';
 
 type Paper = 'a4' | '8x10cm' | '10x15cm';
 type LabelResult = {mode?: 'pdf'|'preview'; status?: string; jobId?: string; url?: string; partial?: boolean; count?: number; total?: number};
@@ -42,6 +46,10 @@ function SelectedLabels({selection}: {selection:string}) {
   const [error,setError] = useState('');
   const [result,setResult] = useState<LabelResult>();
   const [busy,setBusy] = useState(false);
+  const [sender,setSender] = useState<ResiSender|null>(null);
+  const [design,setDesign] = useState<ResiDesign>(()=>loadResiDesign(typeof window==='undefined'?undefined:window.localStorage));
+  const [preview,setPreview] = useState('');
+  const [printError,setPrintError] = useState('');
 
   const ids = useMemo(()=>{
     const raw=selection.split(',').filter(Boolean);
@@ -57,6 +65,41 @@ function SelectedLabels({selection}: {selection:string}) {
     }).catch(()=>{if(active)setError('Data label belum bisa dimuat.');});
     return ()=>{active=false;};
   },[ids]);
+
+  useEffect(()=>{
+    let active=true;
+    // The warehouse line is optional: a label still prints without it.
+    getDoc(doc(db,'zarqa_settings','shipping')).then(snap=>{if(active)setSender((snap.data() as ResiSender|undefined) ?? null);}).catch(()=>{});
+    return ()=>{active=false;};
+  },[]);
+  useEffect(()=>{
+    if(!orders?.length)return;
+    let active=true;
+    buildResiDocument(orders.map(order=>orderToResiView(order,sender)),design,{origin:window.location.origin,title:'Pratinjau resi ZARQA',watermark:ZARQA_WATERMARK})
+      .then(html=>{if(active)setPreview(html);},()=>{if(active)setPrintError('Pratinjau resi belum bisa dibuat.');});
+    return ()=>{active=false;};
+  },[orders,sender,design]);
+  function changeDesign(patch: Partial<ResiDesign>){
+    const next={...design,...patch};
+    setDesign(next);
+    saveResiDesign(window.localStorage,next);
+  }
+  async function printZarqaLabels(){
+    if(!orders?.length)return;
+    setPrintError('');
+    // Opened inside the click so popup blockers allow it.
+    const win=openResiPrintWindow();
+    if(!win){setPrintError('Jendela cetak diblokir browser. Izinkan pop-up lalu coba lagi.');return;}
+    try{
+      const html=await buildResiDocument(orders.map(order=>orderToResiView(order,sender)),design,
+        {origin:window.location.origin,autoPrint:true,printedAt:new Date(),title:'Resi ZARQA',watermark:ZARQA_WATERMARK});
+      writeResiPrintWindow(win,html);
+    }catch{
+      win.close();
+      setPrintError('Resi belum bisa dicetak. Coba lagi.');
+    }
+  }
+  const sheet=paperMm(design);
 
   const eligible=orders?.map(order=>order.id) ?? [];
   const linked=orders?.every(order=>Boolean(order.shipping.biteship_order_id)) ?? false;
@@ -114,24 +157,27 @@ function SelectedLabels({selection}: {selection:string}) {
           {result?.status && statusMessages[result.status] && <p role="status">{statusMessages[result.status]}</p>}
           {result?.partial && <p role="status">{result.count} dari {result.total} label siap. Periksa sisanya.</p>}
           {result?.url?.startsWith('https://') && <a href={result.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="underline">Buka PDF resmi</a>}
-          <button onClick={()=>window.print()} className="justify-self-start rounded bg-neutral-900 px-4 py-2 text-white">Cetak pratinjau</button>
+          <div className="grid gap-2 rounded border p-3">
+            <p className="font-medium">Resi ZARQA (desain Order List)</p>
+            <div className="flex flex-wrap gap-3 text-sm">
+              <label>Template<select value={design.template} onChange={event=>changeDesign({template:event.target.value as ResiDesign['template']})} className="block rounded border p-2">
+                {RESI_TEMPLATES.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}
+              </select></label>
+              <label>Isi paket<select value={design.posisiIsi} onChange={event=>changeDesign({posisiIsi:event.target.value as ResiDesign['posisiIsi']})} className="block rounded border p-2">
+                <option value="atas">Di atas penerima</option><option value="bawah">Di bawah penerima</option>
+              </select></label>
+              <label className="flex items-end gap-1"><input type="checkbox" checked={design.showWatermark} onChange={event=>changeDesign({showWatermark:event.target.checked})}/>Watermark ZARQA</label>
+              <label>Kertas<select value={design.ukuran} onChange={event=>changeDesign({ukuran:event.target.value as ResiDesign['ukuran']})} className="block rounded border p-2">
+                {RESI_PAPER_SIZES.filter(p=>p.id!=='custom').map(p=>(<option key={p.id} value={p.id}>{p.label} mm</option>))}
+              </select></label>
+            </div>
+            <button onClick={printZarqaLabels} className="justify-self-start rounded bg-neutral-900 px-4 py-2 text-white">Cetak resi ZARQA</button>
+            {printError && <p role="alert">{printError}</p>}
+          </div>
         </>}
       </div>
-      <div className="space-y-4 print:space-y-0">
-        {orders?.map(order=>(
-          <article key={order.id} className="break-inside-avoid rounded border-2 p-4 text-sm print:break-after-page print:last:break-after-auto">
-            <p>ZARQA · Pratinjau internal</p>
-            <p className="font-mono text-lg font-bold">{order.shipping.waybill_number}</p>
-            <p>{order.shipping.courier} {order.shipping.courier_service}</p>
-            <p>{order.shipping.customer_name} · {order.shipping.phone}</p>
-            <p>{[
-              order.shipping.address?.detail, order.shipping.address?.district, order.shipping.address?.city,
-              order.shipping.address?.province, order.shipping.address?.postalCode,
-            ].filter(Boolean).join(', ')}</p>
-            <p>Pesanan {order.id}</p>
-          </article>
-        ))}
-      </div>
+      {preview && <iframe title="Pratinjau resi ZARQA" srcDoc={preview} className="w-full rounded border bg-white print:hidden"
+        style={{height:`calc(${sheet.h}mm * ${Math.min(orders?.length ?? 1,3)} + 24px)`,maxWidth:`calc(${sheet.w}mm + 24px)`}}/>}
     </section>
   );
 }
