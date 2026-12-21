@@ -242,6 +242,15 @@ def test_emulator_always_uses_mock_providers_even_with_local_keys():
     assert result.stdout.split() == ['None', 'None', 'None', 'None']
 
 
+def test_emulator_accepts_a_webhook_secret_but_no_provider_keys():
+    result = load_config(
+        FUNCTIONS_EMULATOR='true', MIDTRANS_SERVER_KEY='SB-Mid-server-local',
+        BITESHIP_API_KEY='biteship_test.local', BITESHIP_WEBHOOK_SECRET='demo-zarqa-biteship-secret',
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ['None', 'None', 'None', 'demo-zarqa-biteship-secret']
+
+
 def test_staging_rejects_production_provider_settings():
     for values, message in (
         ({'ZARQA_STAGING_MIDTRANS_SERVER_KEY': 'Mid-server-live'}, 'sandbox server key'),

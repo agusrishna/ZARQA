@@ -33,7 +33,17 @@ MIDTRANS_SIGNATURE_SECRET_KEY = _provider_value('MIDTRANS_SIGNATURE_SECRET_KEY')
 MIDTRANS_IS_PRODUCTION = not IS_EMULATOR and os.environ.get('MIDTRANS_IS_PRODUCTION', 'false').lower() == 'true'
 
 BITESHIP_API_KEY = _provider_value('BITESHIP_API_KEY')
-BITESHIP_WEBHOOK_SECRET = _provider_value('BITESHIP_WEBHOOK_SECRET')
+def _webhook_secret() -> str | None:
+    # Our own shared secret for incoming Biteship calls, not a provider
+    # credential: nothing is charged or booked with it. The emulator may use
+    # one, so the release check can prove a wrong secret gets 401 and the
+    # right one is accepted, instead of every call getting 503.
+    if IS_EMULATOR:
+        return os.environ.get('BITESHIP_WEBHOOK_SECRET') or None
+    return _provider_value('BITESHIP_WEBHOOK_SECRET')
+
+
+BITESHIP_WEBHOOK_SECRET = _webhook_secret()
 
 if IS_STAGING:
     # Fail closed rather than let staging charge real money or book real couriers.
