@@ -23,6 +23,11 @@ function stagingEnvironment(): NextConfig['env'] {
       process.env.NEXT_PUBLIC_FUNCTIONS_PREFIX !== APPROVED_STAGING_FUNCTIONS_PREFIX) {
     throw new Error('Staging database, storage bucket, and functions prefix must be explicitly configured.');
   }
+  // Without it snap.js is not loaded and buyers cannot open the payment window.
+  const midtransClientKey = process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY?.trim();
+  if (!midtransClientKey) {
+    throw new Error('Set NEXT_PUBLIC_MIDTRANS_CLIENT_KEY (Midtrans Sandbox Client Key) for staging.');
+  }
   const appCheckSiteKey = process.env.NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY?.trim();
   if (!appCheckSiteKey) {
     throw new Error('The project enforces App Check; set NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY for staging.');
@@ -43,6 +48,7 @@ function stagingEnvironment(): NextConfig['env'] {
     NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY: appCheckSiteKey,
     NEXT_PUBLIC_USE_EMULATOR: 'false',
     NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION: 'false',
+    NEXT_PUBLIC_MIDTRANS_CLIENT_KEY: midtransClientKey,
   };
 }
 

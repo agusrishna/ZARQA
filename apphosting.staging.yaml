@@ -25,6 +25,13 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # Midtrans Sandbox Client Key for snap.js; public by design (every buyer's
+  # browser sees it). Server and Signature keys stay in Secret Manager.
+  - variable: NEXT_PUBLIC_MIDTRANS_CLIENT_KEY
+    value: Mid-client-HSTRU1Pw2mYRlfTX
+    availability:
+      - BUILD
+      - RUNTIME
   - variable: NEXT_PUBLIC_FUNCTIONS_PREFIX
     value: zarqa-staging
     availability:

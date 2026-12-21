@@ -103,3 +103,5 @@ jobs:
             | while read -r chunk; do curl -s "$ZARQA_STAGING_WEB_URL$chunk"; done > "$RUNNER_TEMP/chunks.js"
           grep -q 'zarqa-erp-system-staging' "$RUNNER_TEMP/chunks.js"
           grep -q '"zarqa-staging"' "$RUNNER_TEMP/chunks.js"
+          # Buyers pay through Midtrans Sandbox snap.js, loaded with the client key.
+          curl -s "$ZARQA_STAGING_WEB_URL/" | grep -q 'app.sandbox.midtrans.com/snap/snap.js'
