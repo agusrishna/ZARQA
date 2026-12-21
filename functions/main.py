@@ -582,6 +582,10 @@ def biteship_webhook(req: https_fn.Request) -> https_fn.Response:
     secret = BITESHIP_WEBHOOK_SECRET
     if not secret:
         return https_fn.Response('Webhook is not configured.', status=503)
+    # Biteship checks a new endpoint with an empty POST. It may not include
+    # the configured header on this probe; accepting it cannot update an order.
+    if not req.get_data(cache=True):
+        return https_fn.Response(status=204)
     supplied = req.headers.get('X-Zarqa-Biteship-Secret', '')
     if not hmac.compare_digest(supplied.encode(), secret.encode()):
         return https_fn.Response(status=401)
