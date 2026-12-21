@@ -90,9 +90,12 @@ export async function checkoutPayment(
     items, shipping, courier, expectedTotal, destination_district_id: shipping.address.district_id,
     voucherCode: voucherCode ?? null,
     ...(points ? { points } : {}),
-    ...(paymentChannel ? { paymentChannel } : {}),
-  // The touch is left out of the retry key so a new touch never makes a second order.
-  }, (request) => checkoutPaymentFn({ ...request, attribution: currentTouch() }));
+  // The touch and the payment channel are left out of the retry key: a new touch never
+  // makes a second order, and picking another channel after Midtrans rejected one pays
+  // for the same order.
+  }, (request) => checkoutPaymentFn({
+    ...request, attribution: currentTouch(), ...(paymentChannel ? { paymentChannel } : {}),
+  }));
   return res.data;
 }
 

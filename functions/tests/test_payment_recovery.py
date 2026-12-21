@@ -127,6 +127,7 @@ def test_snap_expiry_closes_payment_before_reservation_ends():
 
 def test_snap_request_carries_expiry():
     with patch.object(midtrans, 'IS_MOCK', False), patch.object(midtrans.requests, 'post') as post:
+        post.return_value.status_code = 200
         post.return_value.json.return_value = {'token': 't'}
         midtrans.create_snap_transaction('ZRQ-1', 1000, [], {}, reservation_expires_at=10_000_000_000)
         expiry = post.call_args.kwargs['json']['expiry']

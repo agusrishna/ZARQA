@@ -337,6 +337,50 @@ def test_timeout(shop,monkeypatch):
     assert stock(ref)==[(1,0),(1,1)]
 
 
+def test_rejected_snap_retries_same_order(shop,monkeypatch):
+    import main
+    from types import SimpleNamespace
+    monkeypatch.setenv('FUNCTIONS_EMULATOR','true')
+    ref,_,_=shop
+    payload={'items':[{'productId':ref.id,'sku':'M','quantity':1}],
+             'requestId':uuid.uuid4().hex,'destination_district_id':'A',
+             'shipping':shipping,'courier':rate,'paymentChannel':'bca_va'}
+    req=SimpleNamespace(auth=SimpleNamespace(uid='customer'),data=payload)
+    rejected=Mock(side_effect=main.midtrans.SnapRejected(400,['Payment channel is not activated']))
+    monkeypatch.setattr(main.midtrans,'create_snap_transaction',rejected)
+    with pytest.raises(main.https_fn.HttpsError) as error:
+        unwrap(main.checkout_payment)(req)
+    assert error.value.details['reason']=='PAYMENT_CHANNEL_REJECTED'
+    oid=rejected.call_args.kwargs['order_id']
+    order=db.collection('orders').document(oid)
+    assert order.get().get('payment.snap_rejected') is True
+    assert not db.collection('payment_reconciliation').document(oid).get().exists
+
+    # Another channel pays for the same order and the same reserved stock.
+    created=Mock(return_value={'token':'tok'})
+    monkeypatch.setattr(main.midtrans,'create_snap_transaction',created)
+    req.data={**payload,'paymentChannel':'bni_va'}
+    assert unwrap(main.checkout_payment)(req)=={'orderId':oid,'snap_token':'tok'}
+    assert created.call_args.kwargs['order_id']==oid
+    assert created.call_args.kwargs['enabled_payments']==['bni_va']
+    assert created.call_args.kwargs['gross_amount']==order.get().get('financials.total')
+    data=order.get().to_dict()['payment']
+    assert data['snap_token']=='tok' and data['channel']=='bni_va' and 'snap_rejected' not in data
+    assert stock(ref)==[(1,0),(1,1)]
+    assert unwrap(main.checkout_payment)(req)=={'orderId':oid,'snap_token':'tok'}
+    created.assert_called_once()
+
+
+def test_rejected_snap_not_retried_near_expiry(shop):
+    ref,buy,_=shop
+    key=uuid.uuid4().hex
+    oid=buy(request_id=key)['order_id']
+    db.collection('orders').document(oid).update({'payment.snap_rejected':True,
+                                                  'reservation_expires_at':time.time()+60})
+    with pytest.raises(checkout.CheckoutError):
+        buy(request_id=key)
+
+
 @pytest.mark.parametrize("iteration", range(3))
 def test_payment_expiry_race(shop,iteration):
     ref,buy,_=shop
