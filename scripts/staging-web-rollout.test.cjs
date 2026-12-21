@@ -13,6 +13,7 @@ const env = {
 test('targets one build and rollout for the verified ZARQA commit', () => {
   const value = target(sha, env);
   assert.equal(value.build, `projects/zarqa-erp-system/locations/asia-southeast1/backends/zarqa-staging/builds/ci-${sha.slice(0, 24)}`);
+  assert.equal(value.archive, `gs://zarqa-erp-system-staging-web-source/ci/${sha}.tar.gz`);
   assert.equal(value.rollout, `projects/zarqa-erp-system/locations/asia-southeast1/backends/zarqa-staging/rollouts/ci-${sha.slice(0, 24)}`);
 });
 
