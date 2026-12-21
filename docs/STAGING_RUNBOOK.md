@@ -12,11 +12,13 @@ Status rilis dan pekerjaan terbuka ada di [RELEASE_STATUS.md](RELEASE_STATUS.md)
 | Storage | `zarqa-erp-system-staging` di `ASIA-SOUTHEAST2` | Sudah dibuat dan ditautkan ke Firebase; bucket lain tidak boleh diubah |
 | RTDB | Belum dipakai | Tidak ada target deploy RTDB |
 | Auth | Project bersama | Akun uji dibatasi; fungsi pengelolaan role tidak dideploy ke staging saat ini |
-| App Hosting | Backend `zarqa-staging` di `asia-southeast1`, environment `staging`, URL https://zarqa-staging--zarqa-erp-system.asia-southeast1.hosted.app | Rollout otomatis nonaktif; tidak ada backend lain di project saat dibuat. Site Hosting klasik `store-zarqa` (domain `zarqa.co.id`) terpisah dan tidak bisa menjalankan server Next.js |
+| App Hosting | Backend `zarqa-staging` di `asia-southeast1`, environment `staging`, URL https://zarqa-staging--zarqa-erp-system.asia-southeast1.hosted.app | Rollout otomatis nonaktif; tidak ada backend lain di project saat dibuat. Site Hosting klasik `store-zarqa` dan `seller-zarqa` hanya mengalihkan (302, path ikut) ke URL ini dan ke `/seller`, supaya tautannya mudah: https://store-zarqa.web.app dan https://seller-zarqa.web.app |
 
 Daftar resource dibaca pada 19 Desember 2026 dan diperbarui 21 Desember 2026.
 
 ### App Hosting staging
+
+Tautan mudah (21 Desember 2026): site Hosting `store-zarqa` dirilis tanpa file, hanya redirect 302 `^/(?P<path>.*)$` ke URL `hosted.app` staging, sehingga `store-zarqa.web.app` dan `store-zarqa.firebaseapp.com` membuka staging. Site `seller-zarqa` (dibuat pemilik) dirilis dengan cara yang sama ke `/seller/<path>`, sehingga `seller-zarqa.web.app` membuka Seller Center; tanpa sesi, proxy mengarahkan ke `/login`. `zarqa.co.id` belum terdaftar di PANDI (RDAP 404), jadi tidak dipasang di mana pun: dilepas dari site Hosting, App Hosting, authorized domain Auth, dan key App Check, karena domain yang belum dimiliki tidak boleh diizinkan di Auth. Setelah domain dibeli, pasang ke backend (production bila sudah ada), tambahkan ke Auth dan key App Check, lalu isi record DNS yang diminta Console. `seller.<domain>/` diarahkan ke `/seller` oleh `lib/sellerHost.ts`; sesi login berlaku per host.
 
 Backend `zarqa-staging` memakai koneksi GitHub `apphosting-github-conn-c445pxo` (repo `agusrishna/ZARQA`, root `/`), Web App `ZARQA Staging`, dan service account `firebase-app-hosting-compute` yang sudah ada sejak sebelumnya. Tidak ada grant IAM baru; akun itu memegang `firebaseapphosting.computeRunner`, `firebase.sdkAdminServiceAgent`, `developerconnect.readTokenAccessor`, `storage.objectViewer`, dan `aiplatform.user` di tingkat project. Environment `staging` memuat `apphosting.staging.yaml`, dan guard `next.config.ts` menolak build bila project, database, bucket, prefix Functions, atau Web App tidak cocok.
 
