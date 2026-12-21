@@ -9,7 +9,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { Timestamp, addDoc, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, increment, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { Timestamp, addDoc, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, increment, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 
 const PROJECT_ID = 'zarqa-rules-test';
 
@@ -44,6 +44,8 @@ async function main() {
     await db.doc('orders/o1/internal/financials').set({ net_profit: 60000 });
     await db.doc('orders/o1/messages/m1').set({ sender: 'buyer', authorId: 'customer-uid', text: 'Halo', createdAt: new Date() });
     await db.doc('order_chats/o1').set({ orderId: 'o1', lastSender: 'buyer' });
+    await db.doc('order_chats/o2').set({ orderId: 'o2', userId: 'customer-uid', lastSender: 'staff', lastMessageAt: new Date() });
+    await db.doc('order_chats/o3').set({ orderId: 'o3', userId: 'someone-else', lastSender: 'staff', lastMessageAt: new Date() });
     await db.doc('payment_reconciliation/o1').set({ orderId: 'o1', reason: 'late_payment' });
     await db.doc('users/customer-uid/notifications/o1-paid').set({ orderId: 'o1', title: 'Pembayaran diterima', read: false });
   });
@@ -361,6 +363,10 @@ async function main() {
   check('nobody CAN delete a message', await assertFails(deleteDoc(doc(owner, 'orders/o1/messages/m1'))).then(() => true, () => false));
   check('support CAN read the chat inbox', await assertSucceeds(getDoc(doc(supportMarketing, 'order_chats/o1'))).then(() => true, () => false));
   check('buyer CANNOT read the chat inbox', await assertFails(getDoc(doc(customer, 'order_chats/o1'))).then(() => true, () => false));
+  check('buyer CAN read their own conversation', await assertSucceeds(getDoc(doc(customer, 'order_chats/o2'))).then(() => true, () => false));
+  check('buyer CAN list their own conversations', await assertSucceeds(getDocs(query(collection(customer, 'order_chats'), where('userId', '==', 'customer-uid')))).then(() => true, () => false));
+  check('buyer CANNOT read another buyer conversation', await assertFails(getDoc(doc(customer, 'order_chats/o3'))).then(() => true, () => false));
+  check('buyer CANNOT list every conversation', await assertFails(getDocs(collection(customer, 'order_chats'))).then(() => true, () => false));
   check('staff CANNOT write the chat inbox', await assertFails(setDoc(doc(owner, 'order_chats/o1'), { lastSender: 'staff' })).then(() => true, () => false));
 
   const prefs = 'users/customer-uid/preferences/notifications';

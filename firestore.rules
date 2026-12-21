@@ -475,7 +475,9 @@ service cloud.firestore {
 
     // Staff inbox summary per order conversation, written by Cloud Functions.
     match /order_chats/{orderId} {
-      allow read: if isOwner() || hasRole('customer_support') || hasRole('operations');
+      // The buyer reads their own conversations for the Shopee-style chat list.
+      allow read: if isOwner() || hasRole('customer_support') || hasRole('operations')
+                  || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow write: if false;
     }
 

@@ -115,3 +115,17 @@ export function useOrderChatThreads(onlyAwaiting: boolean, pageCount: number) {
   }, [key, onlyAwaiting, pageCount]);
   return state.key === key ? state : {};
 }
+
+// The buyer's own conversations, newest first, for the chat list.
+export function useBuyerChatThreads(uid: string | undefined) {
+  const [state, setState] = useState<{ uid?: string; threads?: OrderChatThread[]; error?: string }>({});
+  useEffect(() => {
+    if (!uid) return;
+    return onSnapshot(
+      query(collection(db, 'order_chats'), where('userId', '==', uid), orderBy('lastMessageAt', 'desc'), limit(50)),
+      (snapshot) => setState({ uid, threads: snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<OrderChatThread, 'id'>) })) }),
+      () => setState({ uid, error: 'Chat belum dapat dimuat.' }),
+    );
+  }, [uid]);
+  return state.uid === uid ? state : {};
+}

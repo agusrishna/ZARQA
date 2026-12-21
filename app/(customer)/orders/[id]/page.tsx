@@ -1,6 +1,7 @@
 'use client';
 
 import { use, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
@@ -11,7 +12,6 @@ import { ReviewFormSheet } from '@/components/customer/ReviewFormSheet';
 import { OrderReturnPanel } from '@/components/customer/OrderReturnPanel';
 import { OrderTimeline } from '@/components/customer/OrderTimeline';
 import { ShippingStatus } from '@/components/customer/ShippingStatus';
-import { OrderChat } from '@/components/OrderChat';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import type { Order, OrderItem } from '@/lib/types/order';
@@ -211,7 +211,11 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         </Button>
       )}
 
-      {user && user.uid === order.userId && <OrderChat orderId={order.id} viewer="buyer" uid={user.uid} />}
+      {user && user.uid === order.userId && (
+        <Link href={`/chat/${encodeURIComponent(order.id)}`} className="flex items-center justify-center gap-2 rounded-lg border border-accent py-2.5 text-sm font-semibold text-accent">
+          Chat ZARQA tentang pesanan ini
+        </Link>
+      )}
 
       {reviewTarget && (
         <ReviewFormSheet

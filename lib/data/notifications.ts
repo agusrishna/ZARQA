@@ -118,3 +118,17 @@ export function savePromotionsOptIn(uid: string, optedIn: boolean) {
 export function saveMutedNoticeKinds(uid: string, muted: string[]) {
   return setDoc(preferencesDoc(uid), { muted, updatedAt: serverTimestamp() });
 }
+
+// Unread "Balasan dari ZARQA" notices: the chat icon's badge and each conversation's dot.
+export function useUnreadChatNotices(uid: string | undefined) {
+  const [state, setState] = useState<{ uid?: string; items: Array<{ id: string; orderId: string }> }>({ items: [] });
+  useEffect(() => {
+    if (!uid) return;
+    return onSnapshot(
+      query(inbox(uid), where('kind', '==', 'chat'), where('read', '==', false), limit(50)),
+      (snapshot) => setState({ uid, items: snapshot.docs.map((d) => ({ id: d.id, orderId: String(d.get('orderId') ?? '') })) }),
+      () => setState({ uid, items: [] }),
+    );
+  }, [uid]);
+  return state.uid === uid ? state.items : [];
+}
