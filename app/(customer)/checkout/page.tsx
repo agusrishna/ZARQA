@@ -84,8 +84,9 @@ function CheckoutPageInner() {
   const [savingAddress, setSavingAddress] = useState(false);
   const [addressError, setAddressError] = useState(false);
   const { vouchers } = useActiveVouchers();
-  const [voucherCode, setVoucherCode] = useState<string | null>(null);
-  const [usePoints, setUsePoints] = useState(false);
+  // The cart can hand over the voucher and points choice, like Shopee's cart bar.
+  const [voucherCode, setVoucherCode] = useState<string | null>(() => params.get('voucher')?.trim().toUpperCase().slice(0, 40) || null);
+  const [usePoints, setUsePoints] = useState(() => params.get('points') === '1');
   const [voucherSheetOpen, setVoucherSheetOpen] = useState(false);
   // Like Shopee, start from the method this buyer used last time on this device.
   const [paymentChannelId, setPaymentChannelId] = useState<string | null>(
