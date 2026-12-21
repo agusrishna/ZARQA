@@ -8,6 +8,7 @@ import { availableStock, type Product } from '@/lib/types/product';
 import { useCart } from '@/lib/data/cart';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { RestockAlerts } from '@/components/customer/RestockAlerts';
+import { formatRupiah } from '@/lib/format';
 
 export function VariantBottomSheet({
   product,
@@ -28,6 +29,8 @@ export function VariantBottomSheet({
   const [qty, setQty] = useState(1);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState(false);
+  // The time the sheet was rendered first; the server sets the final price.
+  const [shownAt] = useState(() => Date.now());
 
   const sizes = useMemo(() => Array.from(new Set(product.variants.map((v) => v.size))), [product.variants]);
   const colors = useMemo(() => Array.from(new Set(product.variants.map((v) => v.color))), [product.variants]);
@@ -76,7 +79,7 @@ export function VariantBottomSheet({
         name: product.name,
         image: product.images[0] ?? '',
         // The server sets the final price at checkout.
-        price: effectivePrice(product, Date.now()),
+        price: effectivePrice(product, Date.now(), selectedVariant),
         size: selectedVariant.size,
         color: selectedVariant.color,
         quantity: qty,
@@ -94,9 +97,12 @@ export function VariantBottomSheet({
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/40" />
         <Drawer.Content className="fixed bottom-0 left-0 right-0 z-50 mx-auto flex max-h-[85vh] w-full max-w-3xl flex-col rounded-t-2xl bg-white p-4">
-          <Drawer.Title className="mb-3 text-sm font-semibold text-neutral-900">
+          <Drawer.Title className="mb-1 text-sm font-semibold text-neutral-900">
             Pilih Varian — {product.name}
           </Drawer.Title>
+          {selectedVariant && (
+            <p className="mb-3 text-base font-bold text-neutral-900">{formatRupiah(effectivePrice(product, shownAt, selectedVariant))}</p>
+          )}
 
           <div className="flex-1 overflow-y-auto">
             <p className="mb-1 text-xs font-medium text-neutral-500">Warna</p>

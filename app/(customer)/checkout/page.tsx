@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/Button';
 import { availableStock } from '@/lib/types/product';
 import { formatRupiah } from '@/lib/format';
 import { liveFlash } from '@/lib/product/flashSale';
+import { variantPrice } from '@/lib/product/variantPrice';
 import { useActiveBundles } from '@/lib/data/bundles';
 import { FLASH_NOT_IN_BUNDLES, bundleQuantitiesOf, bundleSavings, quantitiesOf } from '@/lib/product/bundles';
 import { useLoyaltySettings, usePointBalance } from '@/lib/data/loyalty';
@@ -94,7 +95,7 @@ function CheckoutPageInner() {
     const flashApplied = !!flash && Number.isSafeInteger(item.quantity) && item.quantity > 0
       && claimed + item.quantity <= flash.remaining;
     if (flashApplied) flashClaims.set(item.productId, claimed + item.quantity);
-    const price = product ? (flashApplied ? flash!.price : product.price) : 0;
+    const price = product ? (flashApplied ? flash!.price : variantPrice(product, variant)) : 0;
     const weight = variant?.weight_grams ?? product?.weight_grams ?? 0;
     let issue = '';
     if (!product?.isActive || !variant) issue = 'Produk atau varian tidak tersedia.';

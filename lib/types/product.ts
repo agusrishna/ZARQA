@@ -5,6 +5,8 @@ export interface ProductVariant {
   stock: number;
   reserved: number;
   weight_grams?: number;
+  // Own unit price when it differs from the product price (the lowest).
+  price?: number;
 }
 
 // Set by the owner; times are Firestore Timestamps or epoch ms after mapping.
