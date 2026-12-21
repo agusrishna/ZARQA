@@ -86,6 +86,22 @@ function useCartState() {
     removeItem(line: CartLine) {
       return updateCart(uid, existing => existing.filter(item => !sameLine(item, line)));
     },
+    removeItems(lines: CartLine[]) {
+      return updateCart(uid, existing => existing.filter(item => !lines.some(line => sameLine(item, line))));
+    },
+    /** Swap a line to another size or colour, merging into a line that already has it. */
+    changeVariant(line: CartLine, next: Pick<CartItem, 'sku' | 'size' | 'color' | 'price'>) {
+      return updateCart(uid, existing => {
+        const current = existing.find(item => sameLine(item, line));
+        if (!current || current.sku === next.sku) return existing;
+        const target = { ...current, ...next };
+        const rest = existing.filter(item => !sameLine(item, line));
+        const twin = rest.findIndex(item => sameLine(item, target));
+        if (twin === -1) return existing.map(item => sameLine(item, line) ? target : item);
+        rest[twin] = { ...rest[twin], quantity: rest[twin].quantity + current.quantity };
+        return rest;
+      });
+    },
     removePurchased(purchased: CartQuantity[]) {
       return updateCart(uid, existing => existing.flatMap(item => {
         const bought = purchased.find(line => sameLine(item, line));
