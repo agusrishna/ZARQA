@@ -15,7 +15,8 @@ class PaymentMismatch(ValueError):
 @pytest.fixture
 def svc():
     db = Mock()
-    ledger = SimpleNamespace(PaymentMismatch=PaymentMismatch, apply_webhook=Mock(), record_instructions=Mock())
+    ledger = SimpleNamespace(PaymentMismatch=PaymentMismatch, apply_webhook=Mock(), record_instructions=Mock(),
+                             provider_order_id=lambda o: (o.get('payment') or {}).get('provider_order_id') or o['id'])
     provider = SimpleNamespace(IS_MOCK=False, order_payment_status=Mock())
     spec = spec_from_file_location('payment_status_under_test',
                                    Path(__file__).parents[1] / 'services' / 'payment_status.py')
@@ -63,13 +64,13 @@ def test_instructions_keep_only_payment_details(svc):
 def test_pending_status_records_instructions(svc):
     svc.module.apply_verified(ORDER, 'trx-1', status('pending', bill_key='123', biller_code='70012'))
     svc.ledger.record_instructions.assert_called_once_with(
-        ORDER, 'trx-1', {'bill_key': '123', 'biller_code': '70012'})
+        ORDER, 'trx-1', {'bill_key': '123', 'biller_code': '70012'}, ORDER)
     svc.ledger.apply_webhook.assert_not_called()
 
 
 def test_settlement_applies_payment(svc):
     svc.module.apply_verified(ORDER, 'trx-1', status('settlement'))
-    svc.ledger.apply_webhook.assert_called_once_with(ORDER, 'trx-1', 'settlement', '203000.00')
+    svc.ledger.apply_webhook.assert_called_once_with(ORDER, 'trx-1', 'settlement', '203000.00', ORDER)
 
 
 @pytest.mark.parametrize('verified', [
@@ -108,3 +109,20 @@ def test_refresh_before_the_buyer_opens_snap(svc):
     order(svc)
     svc.provider.order_payment_status.return_value = None
     assert svc.module.refresh('buyer', ORDER, now=100.0) == 'not_started'
+
+
+def test_instructions_keep_qr_and_safe_app_links(svc):
+    got = svc.module.instructions(status('pending', payment_type='gopay', qr_string='00020101021226',
+                                         actions=[{'name': 'generate-qr-code', 'url': 'https://api.sandbox.midtrans.com/qr'},
+                                                  {'name': 'deeplink-redirect', 'url': 'gojek://gopay/merchanttransfer?t=1'}]))
+    assert got['qr_string'] == '00020101021226' and got['deeplink'] == 'gojek://gopay/merchanttransfer?t=1'
+    bad = svc.module.instructions(status('pending', actions=[{'name': 'deeplink-redirect', 'url': 'javascript:alert(1)'}]))
+    assert 'deeplink' not in bad
+
+
+def test_refresh_asks_about_the_current_attempt(svc):
+    order(svc, provider_order_id=ORDER + '-2')
+    svc.provider.order_payment_status.return_value = {**status('settlement'), 'order_id': ORDER + '-2'}
+    assert svc.module.refresh('buyer', ORDER, now=100) == 'settlement'
+    svc.provider.order_payment_status.assert_called_once_with(ORDER + '-2')
+    svc.ledger.apply_webhook.assert_called_once_with(ORDER, 'trx-1', 'settlement', '203000.00', ORDER + '-2')

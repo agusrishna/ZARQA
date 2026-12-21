@@ -72,7 +72,7 @@ const checkoutPaymentFn = httpsCallable<
     paymentChannel?: string;
     attribution?: Touch | null;
   },
-  { orderId: string; snap_token: string }
+  { orderId: string; snap_token: string | null }
 >(functions, functionName('checkout_payment'));
 
 export async function checkoutPayment(
@@ -106,6 +106,24 @@ const refreshPaymentStatusFn = httpsCallable<{ orderId: string }, { result: stri
 /** Asks the server to check Midtrans for one of the buyer's pending orders. */
 export async function refreshPaymentStatus(orderId: string) {
   return (await refreshPaymentStatusFn({ orderId })).data.result;
+}
+
+const changePaymentMethodFn = httpsCallable<{ orderId: string; channel: string }, { result: 'started' | 'paid' }>(
+  functions, functionName('change_payment_method')
+);
+
+/** Closes the order's current bill and opens one on another channel. */
+export async function changePaymentMethod(orderId: string, channel: string) {
+  return (await changePaymentMethodFn({ orderId, channel })).data.result;
+}
+
+const cancelUnpaidOrderFn = httpsCallable<{ orderId: string; reason: string }, { result: 'cancelled' | 'paid' }>(
+  functions, functionName('cancel_unpaid_order')
+);
+
+/** Cancels an order the buyer has not paid; the server checks Midtrans first. */
+export async function cancelUnpaidOrder(orderId: string, reason: string) {
+  return (await cancelUnpaidOrderFn({ orderId, reason })).data.result;
 }
 
 const biteshipRequestPickupFn = httpsCallable<{ orderIds: string[] }, PickupResponse>(
