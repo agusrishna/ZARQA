@@ -20,7 +20,7 @@ Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exi
 Buyer seller messaging,buyer support,should,yes,partial,Asynchronous order messages staff inbox and reply templates that learn from staff habits exist with a buyer limit of 10 messages per order per hour; general realtime chat and attachments remain open
 Buyer notifications,buyer support,should,yes,partial,In-app order notices with unread badge and preferences plus restock requests per size and favourite price drops; push and email remain open
 Seller task dashboard,seller dashboard,must,yes,partial,GMV order count task shortcuts and queue counts exist; formal SLA and mobile acceptance remain open
-Seller order queue and filters,seller orders,must,yes,partial,Bounded filters exact ID lookup saved views and mobile order cards exist; staging validation remains open
+Seller order queue and filters,seller orders,must,yes,partial,Bounded filters exact ID lookup saved views and mobile order cards exist; paid orders unprepared for 24 hours get a review marker; staging validation remains open
 Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and labels exist; live provider unverified
 Bulk shipment and label print,seller logistics,must,yes,partial,Bulk pickup and label selection have separate eligibility counts and partial response feedback; live provider recovery remains open
 Shipment exception handling,seller logistics,must,yes,partial,Staff reship or cancel for refund a failed or returned parcel with buyer notices and record which returned units go back to stock; actual refund transfer stays manual
@@ -49,7 +49,7 @@ Seven-day sales performance,seller analytics,should,yes,yes,Bounded seven-day tr
 Seller settlement and transaction history,seller finance,should,yes,partial,Order and finance views exist; provider settlement ledger absent
 Seller assistant,seller settings,could,yes,no,Documentation and safe task-aware assistance not implemented
 Newsletter opt in,buyer retention,could,yes,no,Requires consent record unsubscribe and delivery provider
-Staff roles and audit,seller settings,must,yes,partial,Owner assigns multiple roles and audit log records staff writes and actions; removing a role ends the staff member's sessions at once; the last owner guard remains a release gate
+Staff roles and audit,seller settings,must,yes,partial,Owner assigns multiple roles and audit log records staff writes and actions; owners cannot be demoted from the staff page and a dry-run owner transfer tool exists; removing a role ends the staff member's sessions at once; live transfer verification remains a release gate
 Warehouse and courier settings,seller settings,should,yes,yes,Owner sets warehouse contact address origin area and enabled couriers; rates checkout and pickups use them with the server config as fallback; multiple warehouses remain open
 Shopee wallet and seller balance,seller finance,could,yes,skip,Shopee financial account cannot be reproduced
 Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision

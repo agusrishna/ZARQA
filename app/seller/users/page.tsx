@@ -103,8 +103,12 @@ export default function UsersPage() {
           const changed = JSON.stringify([...selected].sort()) !== JSON.stringify([...assignedRoles(u)].sort());
           return <div key={u.uid} className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4">
             <div><strong>{u.displayName || 'Tanpa nama'}</strong><p className="text-sm text-neutral-600">{u.email}</p></div>
+            {assignedRoles(u).includes('owner') ? (
+              <p className="text-xs text-neutral-700" title="Role owner dilindungi dari perubahan di halaman ini">Owner · terlindungi. Pemindahan owner dilakukan lewat skrip transfer.</p>
+            ) : (<>
             <RolePicker selected={selected} onChange={(roles) => setDrafts((previous) => ({ ...previous, [u.uid]: roles }))} />
             <button type="button" disabled={!changed || savingUid !== null} onClick={() => handleChangeRole(u.uid, selected)} className="rounded-lg border border-emerald-900 px-4 py-2 text-sm text-emerald-900 disabled:opacity-50">Simpan akses</button>
+            </>)}
           </div>;
         })}
       </div>
