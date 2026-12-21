@@ -18,6 +18,13 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # reCAPTCHA Enterprise key registered in App Check for the ZARQA Staging
+  # Web App; public by design, limited to the staging hosted.app domain.
+  - variable: NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY
+    value: 6LeeD00uAAAAALbBdktZMRu3eH9ByDuRhmnAS8mC
+    availability:
+      - BUILD
+      - RUNTIME
   - variable: NEXT_PUBLIC_FUNCTIONS_PREFIX
     value: zarqa-staging
     availability:
