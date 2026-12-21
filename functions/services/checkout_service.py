@@ -196,10 +196,30 @@ def snap_items(result):
 def replay(order, fingerprint):
     if order.get('requestHash') != fingerprint:
         raise CheckoutError('Permintaan checkout sudah berubah')
-    token = order['payment'].get('snap_token')
-    if not token or order['payment']['status'] != 'pending':
+    payment = order['payment']
+    token = payment.get('snap_token')
+    if payment['status'] != 'pending' or order.get('status') != 'awaiting_payment':
         raise CheckoutError(f"Periksa status pesanan {order['id']} sebelum mencoba lagi")
-    return {'order_id': order['id'], 'snap_token': token}
+    if token:
+        return {'order_id': order['id'], 'snap_token': token}
+    # Only a Snap request Midtrans rejected outright may be sent again: after a
+    # timeout the transaction may already exist, so that order waits for review.
+    if not payment.get('snap_rejected') or order.get('reservation_expires_at', 0) < time.time() + 300:
+        raise CheckoutError(f"Periksa status pesanan {order['id']} sebelum mencoba lagi")
+    financials, shipping = order['financials'], order['shipping']
+    return {
+        'order_id': order['id'],
+        'snap_token': None,
+        'total': financials['total'],
+        'shipping_fee': financials['shipping_fee'],
+        'discount': financials.get('discount', 0),
+        'bundle_discount': financials.get('bundle_discount', 0),
+        'points_discount': financials.get('points_discount', 0),
+        'order_items': order['items'],
+        'customer_name': shipping['customer_name'],
+        'phone': shipping['phone'],
+        'reservation_expires_at': order['reservation_expires_at'],
+    }
 
 
 def _buyer_units(transaction, uid, product_ids):

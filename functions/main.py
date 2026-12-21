@@ -211,10 +211,26 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
         with timing.measure('payment_token_write'):
             db.collection('orders').document(order_id).update({
                 'payment.snap_token': snap['token'],
+                'payment.snap_rejected': firestore.DELETE_FIELD,
+                'payment.snap_error': firestore.DELETE_FIELD,
                 **({'payment.channel': payment_channel} if payment_channel else {}),
             })
 
+    except midtrans.SnapRejected as exc:
+        # Nothing was created at Midtrans, so the buyer may try again (another
+        # channel) on the same order while its stock is still reserved.
+        logging.warning('Midtrans rejected Snap for %s (channel %s): %s', order_id, payment_channel, exc)
+        db.collection('orders').document(order_id).update({
+            'payment.snap_rejected': True,
+            'payment.snap_error': '; '.join(exc.messages)[:300],
+        })
+        raise https_fn.HttpsError(
+            https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+            'Metode pembayaran ini belum bisa dipakai. Pilih metode lain lalu tekan Buat Pesanan lagi.',
+            details={'reason': 'PAYMENT_CHANNEL_REJECTED', 'orderId': order_id},
+        ) from exc
     except Exception as exc:
+        logging.exception('Snap transaction for %s is unconfirmed', order_id)
         db.collection('payment_reconciliation').document(order_id).set({
             'orderId': order_id, 'reason': 'snap_unconfirmed', 'updatedAt': firestore.SERVER_TIMESTAMP,
             'resolution': firestore.DELETE_FIELD,

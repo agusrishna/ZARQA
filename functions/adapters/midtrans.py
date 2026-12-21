@@ -5,6 +5,7 @@ https://docs.midtrans.com/reference/snap-api-overview.
 import base64
 import hashlib
 import hmac
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -18,6 +19,25 @@ SNAP_URL = (
     else 'https://app.sandbox.midtrans.com/snap/v1/transactions'
 )
 IS_MOCK = not MIDTRANS_SERVER_KEY
+
+
+class SnapRejected(Exception):
+    """Midtrans answered a Snap request with 4xx: no transaction was created."""
+
+    def __init__(self, status: int, messages: list[str]):
+        super().__init__(f'Snap rejected ({status}): ' + '; '.join(messages))
+        self.status = status
+        self.messages = messages
+
+
+def _error_messages(resp) -> list[str]:
+    try:
+        raw = resp.json().get('error_messages')
+    except ValueError:
+        raw = None
+    if not isinstance(raw, list):
+        return []
+    return [re.sub(r'[^\x20-\x7e]', '', str(m))[:160] for m in raw[:3]]
 STATUS_HOST = 'api.midtrans.com' if MIDTRANS_IS_PRODUCTION else 'api.sandbox.midtrans.com'
 # Snap closes this long before the stock reservation ends, so a payment
 # cannot arrive after the scheduler has released the items.
@@ -62,6 +82,8 @@ def create_snap_transaction(order_id: str, gross_amount: int, item_details: list
         # Snap opens straight on the channel the buyer chose at checkout.
         payload['enabled_payments'] = enabled_payments
     resp = requests.post(SNAP_URL, headers=_auth_header(), json=payload, timeout=10)
+    if 400 <= resp.status_code < 500:
+        raise SnapRejected(resp.status_code, _error_messages(resp))
     resp.raise_for_status()
     return resp.json()
 
