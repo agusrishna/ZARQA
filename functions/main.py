@@ -36,7 +36,8 @@ from services.bulk_labels import check_labels, provider_label_id, start_labels
 from services.shipment_sync import (
     ConcurrentShipmentUpdate, reconcile_shipment, recover_due_shipments, sync_shipping_notice,
 )
-from services.webhook_ledger import apply_webhook, PaymentMismatch
+from services.webhook_ledger import PaymentMismatch
+from services.payment_status import NotYourOrder, apply_verified, enabled_payments, refresh as refresh_payment
 from services.payment_recovery import settle_expired_order
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.order_chat import record_message
@@ -134,6 +135,11 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
     shipping = req.data.get('shipping')
     courier = req.data.get('courier')
     voucher_code = req.data.get('voucherCode') or None
+    payment_channel = req.data.get('paymentChannel') or None
+    try:
+        channel_payments = enabled_payments(payment_channel)
+    except ValueError as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
     if (midtrans.IS_MOCK or biteship.IS_MOCK) and os.getenv('FUNCTIONS_EMULATOR') != 'true':
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
                                   'Provider pembayaran atau pengiriman belum dikonfigurasi.')
@@ -199,11 +205,13 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
                     'phone': result['phone'],
                 },
                 reservation_expires_at=result.get('reservation_expires_at'),
+                enabled_payments=channel_payments,
             )
 
         with timing.measure('payment_token_write'):
             db.collection('orders').document(order_id).update({
                 'payment.snap_token': snap['token'],
+                **({'payment.channel': payment_channel} if payment_channel else {}),
             })
 
     except Exception as exc:
@@ -234,13 +242,7 @@ def midtrans_webhook(req: https_fn.Request) -> https_fn.Response:
         return https_fn.Response('Forbidden', status=403)
     try:
         verified = body if midtrans.IS_MOCK else midtrans.transaction_status(transaction_id)
-        if verified.get('order_id') != order_id or verified.get('transaction_id') != transaction_id:
-            raise PaymentMismatch('Identity mismatch')
-        status = verified['transaction_status']
-        if status in ('capture', 'settlement') and (
-                verified.get('fraud_status', 'accept' if status == 'settlement' else None) != 'accept'):
-            raise PaymentMismatch('Review fraud status')
-        apply_webhook(order_id, transaction_id, status, verified['gross_amount'])
+        apply_verified(order_id, transaction_id, verified)
     except PaymentMismatch as exc:
         db.collection('payment_reconciliation').document(transaction_id).set({
             'orderId': order_id, 'reason': str(exc), 'updatedAt': firestore.SERVER_TIMESTAMP,
@@ -251,6 +253,29 @@ def midtrans_webhook(req: https_fn.Request) -> https_fn.Response:
         logging.exception('Payment processing failed for %s', order_id)
         return https_fn.Response('Retry', status=503)
     return https_fn.Response('OK', status=200)
+
+
+@https_fn.on_call(timeout_sec=20)
+def refresh_payment_status(req: https_fn.CallableRequest) -> dict:
+    """The buyer asks Midtrans about their own pending order."""
+    if req.auth is None:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAUTHENTICATED, 'Login is required.')
+    order_id = req.data.get('orderId') if isinstance(req.data, dict) else None
+    if not isinstance(order_id, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', order_id):
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, 'orderId is required')
+    try:
+        return {'result': refresh_payment(req.auth.uid, order_id)}
+    except NotYourOrder:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.NOT_FOUND, 'Pesanan tidak ditemukan.')
+    except PaymentMismatch as exc:
+        db.collection('payment_reconciliation').document(order_id).set({
+            'orderId': order_id, 'reason': str(exc), 'updatedAt': firestore.SERVER_TIMESTAMP,
+            'resolution': firestore.DELETE_FIELD,
+        }, merge=True)
+        return {'result': 'review'}
+    except midtrans.requests.RequestException as exc:
+        logging.warning('Payment status lookup failed for %s: %s', order_id, type(exc).__name__)
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAVAILABLE, 'Status pembayaran belum bisa dicek. Coba lagi.')
 
 
 @firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)

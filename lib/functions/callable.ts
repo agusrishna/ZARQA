@@ -69,6 +69,7 @@ const checkoutPaymentFn = httpsCallable<
     requestId: string;
     expectedTotal: number;
     voucherCode?: string | null;
+    paymentChannel?: string;
     attribution?: Touch | null;
   },
   { orderId: string; snap_token: string }
@@ -80,7 +81,8 @@ export async function checkoutPayment(
   courier: CourierOption,
   expectedTotal: number,
   voucherCode?: string,
-  points?: number
+  points?: number,
+  paymentChannel?: string
 ) {
   if (!auth.currentUser) throw new Error('Silakan masuk terlebih dahulu.');
   // The server compares this quoted price with a fresh provider rate.
@@ -88,9 +90,19 @@ export async function checkoutPayment(
     items, shipping, courier, expectedTotal, destination_district_id: shipping.address.district_id,
     voucherCode: voucherCode ?? null,
     ...(points ? { points } : {}),
+    ...(paymentChannel ? { paymentChannel } : {}),
   // The touch is left out of the retry key so a new touch never makes a second order.
   }, (request) => checkoutPaymentFn({ ...request, attribution: currentTouch() }));
   return res.data;
+}
+
+const refreshPaymentStatusFn = httpsCallable<{ orderId: string }, { result: string }>(
+  functions, functionName('refresh_payment_status')
+);
+
+/** Asks the server to check Midtrans for one of the buyer's pending orders. */
+export async function refreshPaymentStatus(orderId: string) {
+  return (await refreshPaymentStatusFn({ orderId })).data.result;
 }
 
 const biteshipRequestPickupFn = httpsCallable<{ orderIds: string[] }, PickupResponse>(

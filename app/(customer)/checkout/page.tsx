@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { MapPin, ChevronRight, Plus } from 'lucide-react';
@@ -24,6 +24,9 @@ import { useActiveBundles } from '@/lib/data/bundles';
 import { FLASH_NOT_IN_BUNDLES, bundleQuantitiesOf, bundleSavings, quantitiesOf } from '@/lib/product/bundles';
 import { useLoyaltySettings, usePointBalance } from '@/lib/data/loyalty';
 import { redeemLimit } from '@/lib/loyalty/points';
+import { PaymentMethodPicker } from '@/components/customer/PaymentMethodPicker';
+import { lastPaymentChannel, rememberPaymentChannel } from '@/lib/payment/channels';
+import { cheapestCourier } from '@/lib/shipping/cheapest';
 
 const MAX_CHECKOUT_LINES = 100;
 
@@ -84,6 +87,9 @@ function CheckoutPageInner() {
   const [voucherCode, setVoucherCode] = useState<string | null>(null);
   const [usePoints, setUsePoints] = useState(false);
   const [voucherSheetOpen, setVoucherSheetOpen] = useState(false);
+  // Like Shopee, start from the method this buyer used last time on this device.
+  const [paymentChannelId, setPaymentChannelId] = useState<string | null>(
+    () => typeof window === 'undefined' ? null : lastPaymentChannel(window.localStorage));
 
   const flashClaims = new Map<string, number>();
   const lineItems = selection.map(item => {
@@ -164,7 +170,7 @@ function CheckoutPageInner() {
     try {
       const options = await calculateShipping(checkoutItems, selectedAddress.district_id);
       const result: ShippingQuote = options.length > 0
-        ? { key: shippingKey, status: 'ready', options, selected: null }
+        ? { key: shippingKey, status: 'ready', options, selected: cheapestCourier(options) }
         : { key: shippingKey, status: 'error', message: 'Belum ada ekspedisi untuk alamat ini.' };
       setShipping(current => current === pending ? result : current);
     } catch (err) {
@@ -175,6 +181,14 @@ function CheckoutPageInner() {
       });
     }
   }
+
+  // Rates load on their own once an address and valid items are known.
+  const autoQuote = quote.status === 'idle' && canOrder && !!user && !!selectedAddress?.district_id && !submitting;
+  useEffect(() => {
+    if (autoQuote) void handleCheckShipping();
+    // handleCheckShipping reads the same render's values; shippingKey names them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoQuote, shippingKey]);
 
   async function handleSaveNewAddress(address: Address) {
     setSavingAddress(true);
@@ -205,6 +219,10 @@ function CheckoutPageInner() {
       setError('Pilih ekspedisi terlebih dahulu.');
       return;
     }
+    if (!paymentChannelId) {
+      setError('Pilih metode pembayaran terlebih dahulu.');
+      return;
+    }
 
     if (selectedVoucher && selectedVoucher.expiresAt <= Date.now()) {
       setVoucherCode(null);
@@ -233,8 +251,10 @@ function CheckoutPageInner() {
         selectedCourier,
         subtotal + selectedCourier.price - discount - bundleSaving - pointsDiscount,
         selectedVoucher?.code,
-        redeemPoints || undefined
+        redeemPoints || undefined,
+        paymentChannelId
       );
+      rememberPaymentChannel(window.localStorage, paymentChannelId);
       if (mode === 'cart') {
         // The order already exists. A cart write failure should still leave payment available.
         await cart.removePurchased(purchased).catch(() => {});
@@ -392,6 +412,11 @@ function CheckoutPageInner() {
         </label>
       )}
 
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold text-neutral-900">Metode Pembayaran</h2>
+        <PaymentMethodPicker selected={paymentChannelId} onSelect={setPaymentChannelId} disabled={submitting} />
+      </section>
+
       <PriceBreakdown
         subtotal={subtotal}
         shippingFee={selectedCourier?.price ?? null}
@@ -405,10 +430,10 @@ function CheckoutPageInner() {
 
       <button
         onClick={handlePay}
-        disabled={submitting || !canOrder || !user || !selectedCourier}
+        disabled={submitting || !canOrder || !user || !selectedCourier || !paymentChannelId}
         className="w-full rounded-md bg-neutral-900 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {submitting ? 'Memproses...' : 'Bayar Sekarang'}
+        {submitting ? 'Memproses...' : 'Buat Pesanan'}
       </button>
 
       <BottomSheet

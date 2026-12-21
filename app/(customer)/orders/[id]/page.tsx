@@ -4,7 +4,7 @@ import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
-import { completeOrder } from '@/lib/functions/callable';
+import { completeOrder, refreshPaymentStatus } from '@/lib/functions/callable';
 import { hasReviewed } from '@/lib/data/reviews';
 import { useCart } from '@/lib/data/cart';
 import { ReviewFormSheet } from '@/components/customer/ReviewFormSheet';
@@ -17,6 +17,19 @@ import { Button } from '@/components/ui/Button';
 import type { Order, OrderItem } from '@/lib/types/order';
 import { formatRupiah } from '@/lib/format';
 import { OrderAmounts } from '@/components/OrderAmounts';
+import { PaymentInstructions } from '@/components/customer/PaymentInstructions';
+
+const CHECK_MESSAGE: Record<string, string> = {
+  settlement: 'Pembayaran diterima.',
+  capture: 'Pembayaran diterima.',
+  pending: 'Pembayaran belum diterima. Selesaikan pembayaran lalu cek lagi.',
+  not_started: 'Belum ada pembayaran. Tekan Bayar Sekarang untuk memulai.',
+  throttled: 'Baru saja dicek. Tunggu beberapa detik lalu coba lagi.',
+  expire: 'Batas waktu pembayaran sudah habis.',
+  cancel: 'Pembayaran dibatalkan.',
+  deny: 'Pembayaran ditolak.',
+  review: 'Pembayaran sedang diperiksa tim ZARQA.',
+};
 
 const STATUS_LABEL: Record<Order['status'], string> = {
   awaiting_payment: 'Menunggu Pembayaran',
@@ -39,6 +52,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const [reorderError, setReorderError] = useState(false);
   const [reviewedSkus, setReviewedSkus] = useState<Set<string>>(new Set());
   const [reviewTarget, setReviewTarget] = useState<OrderItem | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkMessage, setCheckMessage] = useState('');
   const invalidId = !id || id.includes('/');
   const order = orderState?.id === id ? orderState.order : null;
 
@@ -50,6 +65,14 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
       setOrderState({ id, order: null, error: 'Pesanan belum dapat dimuat. Coba lagi.' });
     });
   }, [id, invalidId]);
+
+  const pendingPayment = order?.payment.status === 'pending' && !!order.payment.snap_token
+    && !order.payment.snap_token.startsWith('MOCK-');
+  useEffect(() => {
+    // A late payment notification must not leave a paid order waiting:
+    // ask Midtrans once when a pending order opens. The snapshot shows the result.
+    if (pendingPayment) refreshPaymentStatus(id).catch(() => {});
+  }, [id, pendingPayment]);
 
   useEffect(() => {
     if (!order || order.status !== 'completed') return;
@@ -75,6 +98,29 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     } finally {
       setCompleting(false);
     }
+  }
+
+  async function handleCheckPayment() {
+    setChecking(true);
+    setCheckMessage('');
+    try {
+      const result = await refreshPaymentStatus(id);
+      setCheckMessage(CHECK_MESSAGE[result] ?? 'Status pembayaran diperbarui.');
+    } catch {
+      setCheckMessage('Status pembayaran belum bisa dicek. Coba lagi.');
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  function handlePay() {
+    const token = order?.payment.snap_token;
+    if (!token || !window.snap) return;
+    window.snap.pay(token, {
+      onSuccess: () => { void handleCheckPayment(); },
+      onPending: () => { void handleCheckPayment(); },
+      onClose: () => { refreshPaymentStatus(id).catch(() => {}); },
+    });
   }
 
   async function handleReorder() {
@@ -110,6 +156,18 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         </p>
       </div>
 
+      {order.payment.status === 'pending' && order.payment.snap_token && (
+        order.payment.snap_token.startsWith('MOCK-') ? (
+          <p className="rounded-md bg-amber-50 p-3 text-xs text-amber-800">
+            Pembayaran (mode simulasi) — Midtrans belum terhubung dengan API key asli.
+            Snap token: <span className="font-mono">{order.payment.snap_token}</span>
+          </p>
+        ) : (
+          <PaymentInstructions order={order} onPay={handlePay} onCheck={handleCheckPayment}
+            checking={checking} checkMessage={checkMessage} />
+        )
+      )}
+
       <OrderTimeline order={order} />
       <ShippingStatus order={order} />
       <OrderReturnPanel key={order.id} order={order} />
@@ -138,18 +196,6 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         {order.shipping.waybill_number && <p className="mt-1">No. Resi: <span className="font-mono">{order.shipping.waybill_number}</span></p>}
       </div>
 
-      {order.payment.status === 'pending' && order.payment.snap_token && (
-        order.payment.snap_token.startsWith('MOCK-') ? (
-          <p className="rounded-md bg-amber-50 p-3 text-xs text-amber-800">
-            Pembayaran (mode simulasi) — Midtrans belum terhubung dengan API key asli.
-            Snap token: <span className="font-mono">{order.payment.snap_token}</span>
-          </p>
-        ) : (
-          <Button className="w-full" onClick={() => window.snap?.pay(order.payment.snap_token!)}>
-            Lanjutkan Pembayaran
-          </Button>
-        )
-      )}
 
       {order.shipping.status === 'delivered' && order.status !== 'completed' && (
         <Button className="w-full" onClick={handleComplete} disabled={completing}>

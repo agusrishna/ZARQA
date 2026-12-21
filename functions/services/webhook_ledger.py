@@ -104,6 +104,22 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
                              'processedAt': now, 'rawStatus': status})
 
 
+def _record_instructions(transaction, order_id, transaction_id, details):
+    ref = db.collection('orders').document(order_id)
+    order = ref.get(transaction=transaction).to_dict()
+    if not order or order['payment']['status'] != 'pending':
+        return
+    transaction.update(ref, {'payment.instructions': details,
+                             'payment.instructions_transaction_id': transaction_id,
+                             'updatedAt': firestore.SERVER_TIMESTAMP})
+
+
+def record_instructions(order_id, transaction_id, details):
+    """Keep how to pay a pending order; never touches a settled or cancelled one."""
+    if details:
+        transact(_record_instructions, order_id, transaction_id, details)
+
+
 def apply_webhook(order_id, transaction_id, transaction_status, gross_amount):
     transact(_apply, order_id, transaction_id,
              transaction_status, gross_amount, False)

@@ -76,6 +76,10 @@ export interface Order {
     method: 'midtrans';
     transaction_id?: string;
     snap_token?: string;
+    // The channel chosen at checkout (see lib/payment/channels.ts).
+    channel?: string;
+    // How to pay a pending order, copied from Midtrans by the server.
+    instructions?: PaymentInstructions;
     status: PaymentStatus;
     // Server timestamp; read it with toEpochSeconds.
     paid_at?: FirestoreTime;
@@ -85,6 +89,18 @@ export interface Order {
   reservation_expires_at?: number;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface PaymentInstructions {
+  payment_type?: string;
+  bank?: string;
+  va_number?: string;
+  bill_key?: string;
+  biller_code?: string;
+  payment_code?: string;
+  store?: string;
+  // Jakarta time, "YYYY-MM-DD HH:mm:ss".
+  expiry_time?: string;
 }
 
 export interface OrderInternalFinancials {

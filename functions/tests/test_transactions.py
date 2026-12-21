@@ -270,7 +270,7 @@ def test_handlers(shop, monkeypatch):
     assert stock(ref)==[(1,1)]*2
     body['fraud_status']='accept'
     with monkeypatch.context() as m:
-        m.setattr(main,'apply_webhook',Mock(side_effect=RuntimeError('offline')))
+        m.setattr(main,'apply_verified',Mock(side_effect=RuntimeError('offline')))
         assert webhook(event).status_code==503
     assert webhook(event).status_code==200
     assert webhook(event).status_code==200
