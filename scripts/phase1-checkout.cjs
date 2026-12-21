@@ -1103,6 +1103,10 @@ module.exports=async function verify(page,browser){
         })
       })
     const webhookSecret=process.env.BITESHIP_WEBHOOK_SECRET
+    const endpoint='http://127.0.0.1:5001/demo-zarqa/us-central1/biteship_webhook'
+    assert.equal((await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json'}})).status,204)
+    assert.equal((await shipment.get()).get('shipping.status'),'ready_to_ship')
+    assert.equal((await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json'},body:'{}'})).status,401)
     assert.equal((await shippingNotice('delivered','wrong')).status,401)
     assert.equal((await shipment.get()).get('shipping.status'),'ready_to_ship')
     assert.equal((await shippingNotice('in_transit',webhookSecret)).status,204)
