@@ -18,7 +18,7 @@ from services.purchase_limit import (BUYER_ORDERS_SCANNED, PurchaseLimitError, b
 from services.shipping_settings import load_shipping_settings
 from services.bundles import active_bundles, below_cost_with_voucher, bundle_quantities, bundle_savings
 from shared.transactions import transact
-from services.flash_sale import flash_price
+from services.flash_sale import flash_price, unit_price
 from services.stock_service import InsufficientStockError, find_variant, with_reserved_delta
 
 
@@ -150,7 +150,7 @@ def weight_of(product, variant):
 
 
 def package(product, variant, quantity):
-    price = product.get('price')
+    price = unit_price(product, variant)
     if type(price) is not int or price <= 0:
         raise CheckoutError('Harga produk tidak valid')
     return {'name': product['name'], 'value': price,
@@ -266,7 +266,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         # Server is the only source of truth for price — any client-sent
         # price is ignored entirely, preventing checkout price manipulation.
         # A live flash sale lowers the price while its quota lasts.
-        price, flash_id = flash_price(data, qty, flash_claims.get(product_ref, 0), now_utc)
+        price, flash_id = flash_price(data, qty, flash_claims.get(product_ref, 0), now_utc, variant)
         if type(price) is not int or price <= 0:
             raise CheckoutError('Harga produk tidak valid')
         if flash_id:
@@ -284,7 +284,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
             'color': variant['color'],
             'quantity': qty,
             'price_at_purchase': price,
-            **({'flash_sale_id': flash_id, 'regular_price': data['price']} if flash_id else {}),
+            **({'flash_sale_id': flash_id, 'regular_price': unit_price(data, variant)} if flash_id else {}),
             'weight_grams': shipping_item['weight'],
             'image': (data.get('images') or [''])[0],
         })
