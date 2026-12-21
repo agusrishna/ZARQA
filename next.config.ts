@@ -22,6 +22,10 @@ function stagingEnvironment(): NextConfig['env'] {
       process.env.NEXT_PUBLIC_FUNCTIONS_PREFIX !== APPROVED_STAGING_FUNCTIONS_PREFIX) {
     throw new Error('Staging database, storage bucket, and functions prefix must be explicitly configured.');
   }
+  const appCheckSiteKey = process.env.NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY?.trim();
+  if (!appCheckSiteKey) {
+    throw new Error('The project enforces App Check; set NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY for staging.');
+  }
   if (![web.apiKey, web.appId, web.authDomain].every(value => typeof value === 'string' && value.length > 0)) {
     throw new Error('Link the App Hosting staging backend to a Firebase Web App.');
   }
@@ -35,6 +39,7 @@ function stagingEnvironment(): NextConfig['env'] {
     NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: APPROVED_STAGING_BUCKET,
     NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: web.messagingSenderId ?? '',
     NEXT_PUBLIC_FUNCTIONS_PREFIX: APPROVED_STAGING_FUNCTIONS_PREFIX,
+    NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY: appCheckSiteKey,
     NEXT_PUBLIC_USE_EMULATOR: 'false',
     NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION: 'false',
   };

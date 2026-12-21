@@ -5,6 +5,8 @@ import { getAuth, connectAuthEmulator, type Auth } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator, type Firestore } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator, type FirebaseStorage } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator, type Functions } from 'firebase/functions';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { appCheckSiteKey } from './appCheck';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -24,6 +26,23 @@ if (process.env.NEXT_PUBLIC_ZARQA_ENVIRONMENT === 'staging' &&
 }
 
 const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
+
+// App Check must start before Auth, Firestore, or Storage send a request, and
+// only once per page (Fast Refresh re-runs this module). It needs a browser,
+// so server rendering skips it; the Admin SDK on the server is exempt.
+const siteKey = appCheckSiteKey({
+  environment: process.env.NEXT_PUBLIC_ZARQA_ENVIRONMENT,
+  useEmulator: process.env.NEXT_PUBLIC_USE_EMULATOR,
+  siteKey: process.env.NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY,
+});
+const globalForAppCheck = globalThis as unknown as { __zarqaAppCheckStarted?: boolean };
+if (siteKey && typeof window !== 'undefined' && !globalForAppCheck.__zarqaAppCheckStarted) {
+  initializeAppCheck(app, {
+    provider: new ReCaptchaEnterpriseProvider(siteKey),
+    isTokenAutoRefreshEnabled: true,
+  });
+  globalForAppCheck.__zarqaAppCheckStarted = true;
+}
 
 const auth: Auth = getAuth(app);
 const databaseId = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID;
