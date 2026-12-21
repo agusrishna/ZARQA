@@ -17,19 +17,36 @@ import { Button } from '@/components/ui/Button';
 import type { Order, OrderItem } from '@/lib/types/order';
 import { formatRupiah } from '@/lib/format';
 import { OrderAmounts } from '@/components/OrderAmounts';
-import { PaymentInstructions } from '@/components/customer/PaymentInstructions';
+import { paymentDeadline, useSecondsLeft } from '@/components/customer/PaymentInstructions';
+import { CancelOrderSheet } from '@/components/customer/OrderPaymentSheets';
+import { CANCEL_REASONS, formatCountdown, formatDeadline, paymentChannel } from '@/lib/payment/channels';
 
-const CHECK_MESSAGE: Record<string, string> = {
-  settlement: 'Pembayaran diterima.',
-  capture: 'Pembayaran diterima.',
-  pending: 'Pembayaran belum diterima. Selesaikan pembayaran lalu cek lagi.',
-  not_started: 'Belum ada pembayaran. Tekan Bayar Sekarang untuk memulai.',
-  throttled: 'Baru saja dicek. Tunggu beberapa detik lalu coba lagi.',
-  expire: 'Batas waktu pembayaran sudah habis.',
-  cancel: 'Pembayaran dibatalkan.',
-  deny: 'Pembayaran ditolak.',
-  review: 'Pembayaran sedang diperiksa tim ZARQA.',
-};
+/** Shopee's unpaid-order banner and payment method row. */
+function UnpaidSummary({ order }: { order: Order }) {
+  const deadline = paymentDeadline(order);
+  const left = useSecondsLeft(deadline);
+  const due = formatDeadline(deadline);
+  const pay = `/orders/${encodeURIComponent(order.id)}/pay`;
+  return (
+    <>
+      <section aria-label="Menunggu pembayaran" className="rounded-lg bg-accent p-4 text-white">
+        <p className="font-semibold">Menunggu Pembayaran</p>
+        <p className="text-sm opacity-90">
+          {left !== null && left > 0
+            ? <>Bayar dalam <span className="font-mono font-semibold">{formatCountdown(left)}</span>{due && <> · sebelum {due} WIB</>}</>
+            : 'Batas waktu pembayaran habis. Pesanan akan dibatalkan otomatis.'}
+        </p>
+      </section>
+      <Link href={`${pay}?ubah=1`} className="flex items-center justify-between gap-2 rounded-lg border border-neutral-200 p-3 text-sm">
+        <span>
+          <span className="block text-xs text-neutral-500">Metode Pembayaran</span>
+          <span className="font-medium text-neutral-900">{paymentChannel(order.payment.channel)?.label ?? 'Belum dipilih'}</span>
+        </span>
+        <span className="text-sm font-medium text-accent">Ubah ›</span>
+      </Link>
+    </>
+  );
+}
 
 const STATUS_LABEL: Record<Order['status'], string> = {
   awaiting_payment: 'Menunggu Pembayaran',
@@ -52,8 +69,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const [reorderError, setReorderError] = useState(false);
   const [reviewedSkus, setReviewedSkus] = useState<Set<string>>(new Set());
   const [reviewTarget, setReviewTarget] = useState<OrderItem | null>(null);
-  const [checking, setChecking] = useState(false);
-  const [checkMessage, setCheckMessage] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+  const [notice, setNotice] = useState('');
   const invalidId = !id || id.includes('/');
   const order = orderState?.id === id ? orderState.order : null;
 
@@ -66,8 +83,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     });
   }, [id, invalidId]);
 
-  const pendingPayment = order?.payment.status === 'pending' && !!order.payment.snap_token
-    && !order.payment.snap_token.startsWith('MOCK-');
+  const pendingPayment = order?.payment.status === 'pending' && order.status === 'awaiting_payment';
   useEffect(() => {
     // A late payment notification must not leave a paid order waiting:
     // ask Midtrans once when a pending order opens. The snapshot shows the result.
@@ -100,29 +116,6 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     }
   }
 
-  async function handleCheckPayment() {
-    setChecking(true);
-    setCheckMessage('');
-    try {
-      const result = await refreshPaymentStatus(id);
-      setCheckMessage(CHECK_MESSAGE[result] ?? 'Status pembayaran diperbarui.');
-    } catch {
-      setCheckMessage('Status pembayaran belum bisa dicek. Coba lagi.');
-    } finally {
-      setChecking(false);
-    }
-  }
-
-  function handlePay() {
-    const token = order?.payment.snap_token;
-    if (!token || !window.snap) return;
-    window.snap.pay(token, {
-      onSuccess: () => { void handleCheckPayment(); },
-      onPending: () => { void handleCheckPayment(); },
-      onClose: () => { refreshPaymentStatus(id).catch(() => {}); },
-    });
-  }
-
   async function handleReorder() {
     if (!order) return;
     setReordering(true);
@@ -147,7 +140,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   }
 
   return (
-    <div className="space-y-4 p-4">
+    <div className={`space-y-4 p-4 ${pendingPayment ? 'pb-24' : ''}`}>
       <div className="rounded-lg border border-neutral-200 p-3">
         <p className="text-xs text-neutral-500">No. Pesanan</p>
         <p className="font-mono text-sm font-semibold">{order.id}</p>
@@ -156,17 +149,13 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         </p>
       </div>
 
-      {order.payment.status === 'pending' && order.payment.snap_token && (
-        order.payment.snap_token.startsWith('MOCK-') ? (
-          <p className="rounded-md bg-amber-50 p-3 text-xs text-amber-800">
-            Pembayaran (mode simulasi) — Midtrans belum terhubung dengan API key asli.
-            Snap token: <span className="font-mono">{order.payment.snap_token}</span>
-          </p>
-        ) : (
-          <PaymentInstructions order={order} onPay={handlePay} onCheck={handleCheckPayment}
-            checking={checking} checkMessage={checkMessage} />
-        )
+      {pendingPayment && <UnpaidSummary order={order} />}
+      {order.status === 'cancelled' && order.cancellation && (
+        <p className="rounded-lg bg-neutral-100 p-3 text-sm text-neutral-700">
+          Dibatalkan oleh kamu · {CANCEL_REASONS.find(r => r.id === order.cancellation?.reason)?.label ?? 'Lainnya'}
+        </p>
       )}
+      {notice && <p role="status" className="rounded-lg bg-accent-soft p-3 text-sm text-neutral-800">{notice}</p>}
 
       <OrderTimeline order={order} />
       <ShippingStatus order={order} />
@@ -216,6 +205,19 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
           Chat ZARQA tentang pesanan ini
         </Link>
       )}
+
+      {pendingPayment && (
+        <div className="fixed bottom-0 left-0 right-0 z-30 mx-auto grid w-full max-w-3xl grid-cols-2 gap-2 border-t border-neutral-200 bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+          <button type="button" onClick={() => setCancelling(true)} className="rounded-md border border-neutral-300 py-2.5 text-sm font-semibold text-neutral-800">
+            Batalkan Pesanan
+          </button>
+          <Link href={`/orders/${encodeURIComponent(order.id)}/pay`} className="rounded-md bg-accent py-2.5 text-center text-sm font-semibold text-white">
+            Bayar Sekarang
+          </Link>
+        </div>
+      )}
+      <CancelOrderSheet orderId={order.id} open={cancelling} onOpenChange={setCancelling}
+        onDone={(result) => setNotice(result === 'paid' ? 'Pesanan ini ternyata sudah dibayar, jadi tidak dibatalkan.' : 'Pesanan dibatalkan. Voucher dan poin sudah dikembalikan.')} />
 
       {reviewTarget && (
         <ReviewFormSheet

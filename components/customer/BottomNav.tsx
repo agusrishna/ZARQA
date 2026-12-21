@@ -25,7 +25,8 @@ export function BottomNav() {
   const profileHref = user ? '/profile' : '/login';
   const profileActive = pathname.startsWith('/profile') || pathname.startsWith('/login') || pathname.startsWith('/register');
 
-  if (hiddenPrefixes.some((prefix) => pathname.startsWith(prefix))) return null;
+  // An order's own pages carry their action bar too (pay, cancel, complete).
+  if (hiddenPrefixes.some((prefix) => pathname.startsWith(prefix)) || /^\/orders\/[^/]+/.test(pathname)) return null;
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-30 mx-auto flex w-full max-w-3xl items-stretch border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">

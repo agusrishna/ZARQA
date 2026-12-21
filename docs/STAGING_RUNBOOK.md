@@ -107,6 +107,8 @@ Untuk key Midtrans yang dibuat setelah pemisahan kredensial 28 Oktober 2026, amb
 
 Di dashboard Midtrans Sandbox (Settings › Payment), isi **Payment Notification URL** dengan `https://us-central1-zarqa-erp-system.cloudfunctions.net/zarqa-staging-midtrans_webhook` dan **Finish Redirect URL** dengan `https://zarqa-staging--zarqa-erp-system.asia-southeast1.hosted.app/orders`. Halaman `/orders` membuka pesanan dari `?order_id=` yang dikirim Midtrans. Kalau notifikasi terlambat, halaman pesanan pembeli tetap menanyakan status langsung ke Midtrans lewat `refresh_payment_status`.
 
+Pembayaran selain kartu dibuat lewat Core API (`/v2/charge`), jadi nomor VA, kode bayar, dan QR tampil di halaman `/orders/<id>/pay` milik ZARQA. Kartu tetap lewat Snap. Ganti metode membuat transaksi baru `<order id>-<n>`: transaksi lama ditutup lewat `/v2/<id>/expire` dan dibaca ulang dulu sebelum tagihan baru dibuat. Pembeli bisa membatalkan pesanan yang belum dibayar lewat `cancel_unpaid_order`.
+
 Buat secret dari mesin pemilik project, bukan dari CI, dan jangan simpan nilainya di repository atau log:
 
 ```powershell

@@ -113,7 +113,9 @@ def test_provider_outage_changes_nothing(recovery):
     recovery.provider.order_payment_status.side_effect = requests.ConnectionError()
     assert recovery.service.settle_expired_order(ORDER) == 'retry'
     recovery.ledger.expire_order.assert_not_called()
-    recovery.db.collection.assert_not_called()
+    ref = recovery.db.collection.return_value.document.return_value
+    ref.update.assert_not_called()
+    ref.set.assert_not_called()
 
 
 def test_snap_expiry_closes_payment_before_reservation_ends():
