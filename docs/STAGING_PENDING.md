@@ -4,7 +4,7 @@ Daftar ini mengumpulkan apa yang perlu diterbitkan ke staging (`zarqa-staging`) 
 
 Diperbarui 21 Desember 2026.
 
-**Status:** Functions staging untuk semua PR di bawah sudah terbit pada `766b2df` ([run](https://github.com/agusrishna/ZARQA/actions/runs/50736616557)), dan invoker Cloud Run sudah terekonsiliasi. Yang masih tertinggal adalah indeks/TTL dan Rules: terakhir terbit pada `63e21e4`, sebelum PR ini merge. Kolom Functions di tabel tinggal sebagai catatan.
+**Status:** Functions staging untuk semua PR di bawah sudah terbit pada `766b2df` ([run](https://github.com/agusrishna/ZARQA/actions/runs/50736616557)), dan invoker Cloud Run sudah terekonsiliasi. Indeks/TTL ([run](https://github.com/agusrishna/ZARQA/actions/runs/50742469264)) dan Rules ([run](https://github.com/agusrishna/ZARQA/actions/runs/50742720149)) juga sudah terbit dari `49a24df`. Semua PR di tabel ini sudah terbit di staging; tabel disimpan sebagai catatan sampai status `READY` indeks baru diperiksa.
 
 ## Per PR
 
