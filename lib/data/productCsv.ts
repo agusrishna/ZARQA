@@ -8,6 +8,7 @@ import { db } from '@/lib/firebase/client';
 import type { Product, ProductVariant } from '@/lib/types/product';
 import { reconcileVariants } from '@/lib/seller/reconcileVariants';
 import { EXPORT_MAX_PRODUCTS, mergedVariants, productFields, type PlanItem } from '@/lib/seller/productCsv';
+import { copyShopeeImages } from '@/lib/data/shopeeImages';
 
 function toProduct(id: string, data: DocumentData): Product {
   return {
@@ -52,9 +53,12 @@ export async function applyPlanItem(item: PlanItem): Promise<string> {
   const compare = group.compareAtPrice > 0 ? { compareAtPrice: group.compareAtPrice } : {};
   if (item.action === 'create') {
     const ref = doc(collection(db, 'products'));
+    const fields = productFields(group);
+    // Images from a Shopee export are copied to Storage first.
+    const images = await copyShopeeImages(ref.id, fields.images);
     const batch = writeBatch(db);
     batch.set(ref, {
-      ...productFields(group), ...compare, id: ref.id, soldCount: 0,
+      ...fields, images, ...compare, id: ref.id, soldCount: 0,
       variants: reconcileVariants([], group.variants, []),
       createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     });
@@ -64,13 +68,15 @@ export async function applyPlanItem(item: PlanItem): Promise<string> {
   if (item.action !== 'update' || !item.base) throw new Error('Baris ini tidak bisa disimpan.');
   const base = item.base;
   const ref = doc(db, 'products', base.id);
+  const fields = productFields(group, base);
+  const images = await copyShopeeImages(base.id, fields.images);
   await runTransaction(db, async (transaction) => {
     const latest = await transaction.get(ref);
     if (!latest.exists()) throw new Error('Produk sudah dihapus.');
     const current = latest.data().variants;
     if (!Array.isArray(current)) throw new Error('Data varian produk tidak valid.');
     transaction.update(ref, {
-      ...productFields(group, base),
+      ...fields, images,
       compareAtPrice: group.compareAtPrice > 0 ? group.compareAtPrice : deleteField(),
       variants: reconcileVariants(base.variants, mergedVariants(base, group), current as ProductVariant[]),
       updatedAt: serverTimestamp(),

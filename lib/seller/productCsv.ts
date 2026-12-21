@@ -5,8 +5,11 @@ import { validateProductForSale } from '@/lib/seller/validateProduct';
 // with an empty product_id and the same name form one new product.
 export const PRODUCT_CSV_HEADER = [
   'product_id', 'name', 'category', 'price', 'compare_at_price', 'weight_grams', 'is_active',
-  'description', 'image_url', 'sku', 'size', 'color', 'stock',
+  'description', 'image_url', 'sku', 'size', 'color', 'stock', 'variant_price', 'extra_image_urls',
 ] as const;
+// Optional: a file without them keeps variant prices and other images as they are.
+// variant_price is empty when the variant costs the product price.
+// extra_image_urls lists the images after the main one, separated by spaces.
 export const IMPORT_MAX_ROWS = 1000;
 export const IMPORT_MAX_PRODUCTS = 200;
 export const EXPORT_MAX_PRODUCTS = 2000;
@@ -36,6 +39,7 @@ export function productsToCsv(products: Product[]) {
         textCell(p.id), textCell(p.name), textCell(p.category), intCell(p.price), intCell(p.compareAtPrice),
         intCell(p.weight_grams), p.isActive ? 'ya' : 'tidak', textCell(p.description ?? ''), textCell(p.images?.[0] ?? ''),
         textCell(v.sku), textCell(v.size), textCell(v.color), intCell(v.stock),
+        intCell(v.price), textCell((p.images ?? []).slice(1).join(' ')),
       ].join(','));
     }
   }
@@ -89,6 +93,10 @@ export interface ImportGroup {
   isActive: boolean;
   description: string;
   imageUrl: string;
+  // null when the file has no extra_image_urls column.
+  extraImages: string[] | null;
+  // The file has a variant_price column, so an empty cell clears a variant price.
+  variantPrices: boolean;
   variants: ProductVariant[];
 }
 
@@ -135,24 +143,36 @@ export function parseProductCsv(text: string): ParseResult {
     const compare = get('compare_at_price') ? parseInt0(get('compare_at_price')) : 0;
     const weight = parseInt0(get('weight_grams'));
     const stock = parseInt0(get('stock'));
+    const variantPrice = get('variant_price') ? parseInt0(get('variant_price')) : undefined;
     const active = parseActive(get('is_active'));
     const fail = (message: string) => { errors.push({ line, message }); bad.add(key); };
     if (!name) return fail('Nama produk kosong.');
     if ([price, compare, weight].some(Number.isNaN)) return fail('Harga, harga coret, dan berat harus angka bulat.');
     if (Number.isNaN(stock)) return fail('Stok harus angka bulat nol atau lebih.');
+    if (Number.isNaN(variantPrice)) return fail('Harga varian harus angka bulat atau kosong.');
     if (active === null) return fail('is_active harus "ya" atau "tidak".');
 
-    const variant: ProductVariant = { sku: get('sku'), size: get('size'), color: get('color'), stock, reserved: 0 };
+    const variant: ProductVariant = {
+      sku: get('sku'), size: get('size'), color: get('color'), stock, reserved: 0,
+      ...(variantPrice !== undefined ? { price: variantPrice } : {}),
+    };
+    const extra = index.has('extra_image_urls') ? get('extra_image_urls').split(/\s+/).filter(Boolean).join(' ') : null;
     const fields = {
       name, category: get('category'), price, compareAtPrice: compare, weight, isActive: active,
-      description: get('description'), imageUrl: get('image_url'),
+      description: get('description'), imageUrl: get('image_url'), extra,
     };
     const existing = groups.get(key);
     if (!existing) {
-      groups.set(key, { key, ...(productId ? { productId } : {}), lines: [line], ...fields, variants: [variant] });
+      const { extra: extraText, ...rest } = fields;
+      groups.set(key, {
+        key, ...(productId ? { productId } : {}), lines: [line], ...rest,
+        extraImages: extraText === null ? null : extraText.split(' ').filter(Boolean),
+        variantPrices: index.has('variant_price'), variants: [variant],
+      });
       return;
     }
-    const differs = (Object.keys(fields) as (keyof typeof fields)[]).find((f) => existing[f] !== fields[f]);
+    const current = { ...existing, extra: existing.extraImages === null ? null : existing.extraImages.join(' ') };
+    const differs = (Object.keys(fields) as (keyof typeof fields)[]).find((f) => current[f] !== fields[f]);
     if (differs) return fail(`Data produk berbeda dengan baris ${existing.lines[0]} untuk produk yang sama (${differs}).`);
     existing.lines.push(line);
     existing.variants.push(variant);
@@ -191,7 +211,13 @@ export function mergedVariants(base: Product, group: ImportGroup): ProductVarian
   const bySku = new Map(group.variants.map((v) => [v.sku, v]));
   const kept = base.variants.map((v) => {
     const incoming = bySku.get(v.sku);
-    return incoming ? { ...v, size: incoming.size, color: incoming.color, stock: incoming.stock } : v;
+    if (!incoming) return v;
+    const merged: ProductVariant = { ...v, size: incoming.size, color: incoming.color, stock: incoming.stock };
+    if (group.variantPrices) {
+      delete merged.price;
+      if (incoming.price !== undefined) merged.price = incoming.price;
+    }
+    return merged;
   });
   const known = new Set(base.variants.map((v) => v.sku));
   return [...kept, ...group.variants.filter((v) => !known.has(v.sku))];
@@ -211,6 +237,7 @@ export function planImport(groups: ImportGroup[], existing: Map<string, Product>
     if (base.isActive !== group.isActive) changes.push('status');
     if ((base.description ?? '') !== group.description) changes.push('deskripsi');
     if ((base.images?.[0] ?? '') !== group.imageUrl) changes.push('gambar utama');
+    if (group.extraImages !== null && (base.images ?? []).slice(1).join(' ') !== group.extraImages.join(' ')) changes.push('gambar lain');
     const known = new Map(base.variants.map((v) => [v.sku, v]));
     for (const v of group.variants) {
       const old = known.get(v.sku);
@@ -223,15 +250,17 @@ export function planImport(groups: ImportGroup[], existing: Map<string, Product>
           changes.push(`stok ${v.sku} ${old.stock}→${v.stock}`);
         }
         if (old.size !== v.size || old.color !== v.color) changes.push(`varian ${v.sku}`);
+        if (group.variantPrices && old.price !== v.price) changes.push(`harga ${v.sku}`);
       }
     }
     return { group, action: changes.length ? 'update' : 'unchanged', changes, base };
   });
 }
 
-// The import sets the main image; other images of an existing product stay.
+// The import sets the main image; other images of an existing product stay
+// unless the file lists them.
 export function importedImages(group: ImportGroup, base?: Product) {
-  const rest = base?.images?.slice(1) ?? [];
+  const rest = group.extraImages ?? base?.images?.slice(1) ?? [];
   return group.imageUrl ? [group.imageUrl, ...rest] : rest;
 }
 

@@ -6,11 +6,14 @@ import {
   EXPORT_MAX_PRODUCTS, IMPORT_MAX_PRODUCTS, IMPORT_MAX_ROWS, parseProductCsv, planImport, productCsvName, productsToCsv,
   type PlanItem,
 } from '@/lib/seller/productCsv';
+import { readFirstSheet } from '@/lib/seller/xlsx';
+import { shopeeToCsv } from '@/lib/seller/shopeeImport';
 
 const ACTION_LABEL: Record<PlanItem['action'], string> = {
   create: 'Produk baru', update: 'Diubah', unchanged: 'Tidak berubah', error: 'Tidak bisa disimpan',
 };
 const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+const SHOPEE_MAX_BYTES = 20 * 1024 * 1024;
 
 type Result = { ok: boolean; message: string };
 
@@ -28,6 +31,8 @@ export function ProductCsvPanel({ onImported }: { onImported: () => void }) {
   const [results, setResults] = useState<Record<string, Result>>({});
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState('');
+  const [shopeeNotes, setShopeeNotes] = useState<string[]>([]);
+  const [convertedCsv, setConvertedCsv] = useState('');
 
   async function exportCsv() {
     setExporting(true);
@@ -48,11 +53,60 @@ export function ProductCsvPanel({ onImported }: { onImported: () => void }) {
     }
   }
 
-  async function readFile(file: File | undefined) {
+  function reset() {
     setPlan(null);
     setResults({});
     setRowErrors([]);
     setError('');
+    setShopeeNotes([]);
+    setConvertedCsv('');
+  }
+
+  async function preview(csv: string) {
+    const parsed = parseProductCsv(csv);
+    setRowErrors(parsed.errors);
+    const ids = parsed.groups.flatMap((g) => (g.productId ? [g.productId] : []));
+    setPlan(planImport(parsed.groups, await fetchProductsById(ids)));
+  }
+
+  // Shopee Seller Centre > Produk Saya > Mass Update exports, several files at once.
+  async function readShopee(files: File[]) {
+    reset();
+    if (files.length === 0) return;
+    setFileName(files.length === 1 ? files[0].name : `${files.length} file Shopee`);
+    if (files.some((file) => file.size > SHOPEE_MAX_BYTES)) {
+      setError('File Shopee lebih dari 20 MB.');
+      return;
+    }
+    setReading(true);
+    try {
+      const sheets = await Promise.all(files.map(async (file) => ({ fileName: file.name, rows: await readFirstSheet(await file.arrayBuffer()) })));
+      const { products } = await fetchProductsForExport();
+      const converted = shopeeToCsv(sheets, products);
+      setConvertedCsv(converted.csv);
+      setShopeeNotes([
+        `${converted.products} produk dan ${converted.variants} varian dari Shopee; ${converted.matched} cocok dengan nama produk ZARQA dan akan diperbarui.`,
+        ...converted.warnings,
+      ]);
+      await preview(converted.csv);
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message ? cause.message : 'File Shopee belum dapat dibaca.');
+    } finally {
+      setReading(false);
+    }
+  }
+
+  function downloadConverted() {
+    const url = URL.createObjectURL(new Blob([convertedCsv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = productCsvName().replace('zarqa-produk', 'zarqa-dari-shopee');
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function readFile(file: File | undefined) {
+    reset();
     if (!file) return;
     setFileName(file.name);
     if (file.size > IMPORT_MAX_BYTES) {
@@ -61,10 +115,7 @@ export function ProductCsvPanel({ onImported }: { onImported: () => void }) {
     }
     setReading(true);
     try {
-      const parsed = parseProductCsv(await file.text());
-      setRowErrors(parsed.errors);
-      const ids = parsed.groups.flatMap((g) => (g.productId ? [g.productId] : []));
-      setPlan(planImport(parsed.groups, await fetchProductsById(ids)));
+      await preview(await file.text());
     } catch {
       setError('File belum dapat dibaca. Pastikan formatnya CSV dari tombol Ekspor.');
     } finally {
@@ -113,6 +164,26 @@ export function ProductCsvPanel({ onImported }: { onImported: () => void }) {
           onChange={(e) => { void readFile(e.target.files?.[0]); e.target.value = ''; }}
           className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-neutral-300 file:bg-white file:px-3 file:py-1.5" />
       </label>
+      <div className="space-y-1 rounded-md bg-neutral-50 p-2">
+        <p className="text-xs text-neutral-600">
+          Dari Shopee: di Seller Centre buka Produk Saya › Mass Update, unduh file Informasi Penjualan (sales_info) dan Pengiriman (shipping_info),
+          ditambah Informasi Dasar dan Media untuk deskripsi, kategori, dan gambar. Pilih semua file sekaligus. Gambar disalin ke penyimpanan ZARQA saat disimpan.
+        </p>
+        <label className="block text-sm">
+          <span className="sr-only">Pilih file Mass Update Shopee</span>
+          <input type="file" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={reading || applying}
+            onChange={(e) => { void readShopee([...(e.target.files ?? [])]); e.target.value = ''; }}
+            className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-neutral-300 file:bg-white file:px-3 file:py-1.5" />
+        </label>
+      </div>
+      {shopeeNotes.length > 0 && (
+        <div role="status" className="space-y-1 text-xs text-neutral-700">
+          <ul className="max-h-32 list-disc overflow-y-auto pl-5">{shopeeNotes.map((note, i) => <li key={i}>{note}</li>)}</ul>
+          {convertedCsv && (
+            <button type="button" onClick={downloadConverted} className="underline">Unduh hasil konversi (CSV) untuk diperiksa atau diubah</button>
+          )}
+        </div>
+      )}
       {reading && <p role="status" className="text-sm text-neutral-600">Membaca {fileName}…</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
