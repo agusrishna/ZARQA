@@ -7,14 +7,20 @@ Status rilis dan pekerjaan terbuka ada di [RELEASE_STATUS.md](RELEASE_STATUS.md)
 | Resource | Target staging | Batas |
 |---|---|---|
 | Firebase project | `zarqa-erp-system` | Project ini juga menampung aplikasi lain |
-| Firebase Web App | `ZARQA` | App ID `1:1035955203879:web:0c17431ddbbb66e6320302`; pendaftaran sudah ada |
+| Firebase Web App | `ZARQA Staging` | App ID `1:1035955203879:web:897ea9bcb23dea76320302`, dibuat 21 Desember 2026. Web App `ZARQA` lama (`…0c17431ddbbb66e6320302`) sudah tidak ada di project; `.env.local` lama masih menyebut ID itu |
 | Firestore | `zarqa-staging` di `asia-southeast2` | Sudah dibuat dengan delete protection; `(default)` dan database lain tidak boleh diubah |
 | Storage | `zarqa-erp-system-staging` di `ASIA-SOUTHEAST2` | Sudah dibuat dan ditautkan ke Firebase; bucket lain tidak boleh diubah |
 | RTDB | Belum dipakai | Tidak ada target deploy RTDB |
 | Auth | Project bersama | Akun uji dibatasi; fungsi pengelolaan role tidak dideploy ke staging saat ini |
-| App Hosting | Backend ZARQA khusus belum dibuat | Backend `wealth-os` yang sudah ada tidak boleh diubah |
+| App Hosting | Backend `zarqa-staging` di `asia-southeast1`, environment `staging`, URL https://zarqa-staging--zarqa-erp-system.asia-southeast1.hosted.app | Rollout otomatis nonaktif; tidak ada backend lain di project saat dibuat. Site Hosting klasik `store-zarqa` (domain `zarqa.co.id`) terpisah dan tidak bisa menjalankan server Next.js |
 
-Daftar resource dibaca pada 19 Desember 2026. Periksa ulang sebelum provisioning karena resource cloud bisa berubah.
+Daftar resource dibaca pada 19 Desember 2026 dan diperbarui 21 Desember 2026.
+
+### App Hosting staging
+
+Backend `zarqa-staging` memakai koneksi GitHub `apphosting-github-conn-c445pxo` (repo `agusrishna/ZARQA`, root `/`), Web App `ZARQA Staging`, dan service account `firebase-app-hosting-compute` yang sudah ada sejak sebelumnya. Tidak ada grant IAM baru; akun itu memegang `firebaseapphosting.computeRunner`, `firebase.sdkAdminServiceAgent`, `developerconnect.readTokenAccessor`, `storage.objectViewer`, dan `aiplatform.user` di tingkat project. Environment `staging` memuat `apphosting.staging.yaml`, dan guard `next.config.ts` menolak build bila project, database, bucket, prefix Functions, atau Web App tidak cocok.
+
+Rollout tidak otomatis. Rilis baru: buat build dari commit `main` yang CI-nya hijau, lalu rollout build itu (Console App Hosting atau `firebase apphosting:rollouts:create zarqa-staging --git_commit <sha>`). Rollout pertama pada 21 Desember 2026 memakai `b5d96c1`: build `READY`, rollout `SUCCEEDED`, `/`, `/login`, `/cart`, `/search` membalas 200, `/seller` mengarah ke `/login`, dan bundel klien memuat App ID staging, database `zarqa-staging`, bucket staging, serta prefix `zarqa-staging`. Login dan checkout belum diuji di peramban. Domain `hosted.app` belum masuk daftar authorized domain Auth; login email/sandi tidak memerlukannya, tetapi tautan email dan login OAuth akan memerlukannya. Rollback: rollout ulang build sehat sebelumnya dari riwayat rollout. Periksa ulang sebelum provisioning karena resource cloud bisa berubah.
 
 ## Jalur rilis yang tersedia
 
