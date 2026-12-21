@@ -681,13 +681,13 @@ def test_closed_earlier_attempt_cannot_cancel_but_can_pay(shop):
     order=db.collection('orders').document(oid)
     order.update({'payment.provider_order_id':oid+'-2','payment.previous_provider_order_ids':[oid]})
     # Closing the first bill sends Midtrans's expiry notice: the order stays open.
-    ledger.apply_webhook(oid,'trx-old','expire','215000.00',oid)
+    ledger.apply_webhook(oid,'trx-old-'+oid,'expire','215000.00',oid)
     assert order.get().get('payment.status')=='pending'
     assert stock(ref)==[(1,1),(1,1)]
     with pytest.raises(ledger.PaymentMismatch):
-        ledger.apply_webhook(oid,'trx-x','settlement','215000.00',oid+'-9')
+        ledger.apply_webhook(oid,'trx-x-'+oid,'settlement','215000.00',oid+'-9')
     # Money that still reached the first bill pays the order.
-    ledger.apply_webhook(oid,'trx-old-paid','settlement','215000.00',oid)
+    ledger.apply_webhook(oid,'trx-old-paid-'+oid,'settlement','215000.00',oid)
     assert order.get().get('payment.status')=='paid'
     assert stock(ref)==[(0,0),(0,0)]
 
