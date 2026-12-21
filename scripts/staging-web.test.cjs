@@ -6,9 +6,9 @@ const project = 'zarqa-test-staging';
 const backendId = 'storefront';
 const host = 'https://storefront--zarqa-test-staging.us-central1.hosted.app';
 const backend = {
-  name: 'projects/123/locations/us-central1/backends/storefront',
+  name: 'projects/zarqa-test-staging/locations/us-central1/backends/storefront',
   environment: 'staging',
-  codebase: {repository: 'connected-repo', rootDirectory: '/'},
+  codebase: {repository: 'projects/zarqa-test-staging/locations/us-central1/connections/apphosting-github-conn-c445pxo/gitRepositoryLinks/agusrishna-ZARQA', rootDirectory: '/'},
   appId: 'web-app',
   uri: host,
 };
@@ -25,8 +25,10 @@ test('rejects ambiguous, inactive, cross-project and incomplete web targets', ()
     [{...backend, deleteTime: '2026-01-01'}],
     [{...backend, environment: 'production'}],
     [{...backend, uri: 'https://storefront--zarqa-test-prod.us-central1.hosted.app'}],
+    [{...backend, name: backend.name.replace('zarqa-test-staging', 'other-project')}],
+    [{...backend, codebase: {...backend.codebase, repository: backend.codebase.repository + '-List-Order'}}],
     [{...backend, appId: undefined}],
-    [{...backend, codebase: {repository: 'connected-repo', rootDirectory: 'other-app'}}],
+    [{...backend, codebase: {...backend.codebase, rootDirectory: 'other-app'}}],
     [{...backend, overrideEnv: [{variable: 'ZARQA_APP_ENVIRONMENT', value: 'production'}]}],
   ]) {
     assert.throws(() => stagingBackendUrl(payload(...targets), project, backendId));

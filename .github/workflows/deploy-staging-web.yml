@@ -58,7 +58,7 @@ jobs:
           : "${GCP_WORKLOAD_IDENTITY_PROVIDER:?Set GCP_WORKLOAD_IDENTITY_PROVIDER in the staging environment}"
           : "${GCP_DEPLOY_SERVICE_ACCOUNT:?Set GCP_DEPLOY_SERVICE_ACCOUNT in the staging environment}"
 
-      - name: Install locked Firebase CLI
+      - name: Install locked deploy dependencies
         run: npm ci
 
       - name: Authenticate to Google Cloud
@@ -85,10 +85,7 @@ jobs:
         run: node scripts/staging-web.cjs indexes
 
       - name: Build and roll out this commit
-        run: >
-          ./node_modules/.bin/firebase apphosting:rollouts:create "$FIREBASE_STAGING_WEB_BACKEND"
-          --git-commit "$GITHUB_SHA" --force --non-interactive
-          --project "$FIREBASE_STAGING_PROJECT"
+        run: node scripts/staging-web-rollout.cjs "$GITHUB_SHA"
 
       - name: Smoke-test the staging web
         run: |
