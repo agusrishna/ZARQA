@@ -3,6 +3,7 @@ import Link from 'next/link';
 import type { Product } from '@/lib/types/product';
 import { formatRupiah, formatSoldCount } from '@/lib/format';
 import { priceTag } from '@/lib/product/flashSale';
+import { priceRange } from '@/lib/product/variantPrice';
 import { Badge } from '@/components/ui/Badge';
 import { StarRating } from '@/components/ui/StarRating';
 import { WishlistButton } from '@/components/customer/WishlistButton';
@@ -13,6 +14,8 @@ export function ProductCard({ product }: { product: Product }) {
   // eslint-disable-next-line react-hooks/purity
   const tag = priceTag(product, Date.now());
   const discount = tag.discountPct;
+  const range = priceRange(product);
+  const fromPrice = !tag.flash && range.max > range.min;
 
   return (
     <div className="group relative flex flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white transition hover:shadow-md">
@@ -42,7 +45,10 @@ export function ProductCard({ product }: { product: Product }) {
         <div className="flex flex-1 flex-col gap-1 p-2.5">
           <p className="line-clamp-2 text-sm text-neutral-800">{product.name}</p>
           <div className="flex items-baseline gap-1.5">
-            <p className="text-base font-semibold text-neutral-900">{formatRupiah(tag.price)}</p>
+            <p className="text-base font-semibold text-neutral-900">
+              {fromPrice && <span className="mr-0.5 text-[11px] font-normal text-neutral-500">Mulai</span>}
+              {formatRupiah(tag.price)}
+            </p>
             {tag.flash && <span className="rounded bg-red-600 px-1 text-[10px] font-semibold text-white">Flash</span>}
             {tag.strike && (
               <p className="text-xs text-neutral-400 line-through">{formatRupiah(tag.strike)}</p>

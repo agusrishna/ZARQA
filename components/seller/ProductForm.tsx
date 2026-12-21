@@ -69,7 +69,11 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
         ...(maxPerOrder ? { maxPerOrder: Number(maxPerOrder) } : initial?.maxPerOrder ? { maxPerOrder: deleteField() } : {}),
         ...(maxPerBuyer ? { maxPerBuyer: Number(maxPerBuyer) } : initial?.maxPerBuyer ? { maxPerBuyer: deleteField() } : {}),
         weight_grams: Number(weight),
-        variants: variants.map((v) => ({ ...v, stock: Number(v.stock), reserved: Number(v.reserved) })),
+        variants: variants.map((v) => {
+          const { price: variantPrice, ...rest } = v;
+          return { ...rest, stock: Number(v.stock), reserved: Number(v.reserved),
+            ...(variantPrice !== undefined ? { price: Number(variantPrice) } : {}) };
+        }),
         images: imageUrl ? [imageUrl] : [],
         isActive,
         soldCount: initial?.soldCount ?? 0,
@@ -172,12 +176,14 @@ export function ProductForm({ initial }: { initial?: Product & { base_hpp?: numb
 
       <div className="space-y-2">
         <p className="text-sm font-semibold text-neutral-900">Varian</p>
+        <p className="text-xs text-neutral-500">Harga varian diisi hanya bila berbeda, misalnya ukuran besar. Tidak boleh di bawah harga jual, yang menjadi harga mulai dari.</p>
         {variants.map((v, i) => (
-          <div key={i} className="grid grid-cols-4 gap-2">
+          <div key={i} className="grid grid-cols-5 gap-2">
             <input required placeholder="SKU" readOnly={Boolean(initial && i < initial.variants.length)} className="rounded-md border border-neutral-300 p-2 text-xs read-only:bg-neutral-100" value={v.sku} onChange={(e) => updateVariant(i, { sku: e.target.value })} />
             <input required placeholder="Ukuran" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.size} onChange={(e) => updateVariant(i, { size: e.target.value })} />
             <input required placeholder="Warna" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.color} onChange={(e) => updateVariant(i, { color: e.target.value })} />
             <input type="number" min="0" step="1" placeholder="Stok" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.stock} onChange={(e) => updateVariant(i, { stock: Number(e.target.value) })} />
+            <input type="number" min="1" step="1" placeholder="Harga varian" aria-label={`Harga varian ${v.sku || i + 1}, kosongkan untuk harga produk`} className="rounded-md border border-neutral-300 p-2 text-xs" value={v.price ?? ''} onChange={(e) => updateVariant(i, { price: e.target.value === '' ? undefined : Number(e.target.value) })} />
           </div>
         ))}
         <button

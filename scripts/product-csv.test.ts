@@ -15,6 +15,8 @@ const product: Product = {
   ],
 };
 const header = PRODUCT_CSV_HEADER.join(',');
+// Files made before variant_price and extra_image_urls existed.
+const legacyHeader = PRODUCT_CSV_HEADER.slice(0, 13).join(',');
 
 test('export round-trips through import, formula guard included', () => {
   const csv = productsToCsv([product]);
@@ -33,7 +35,7 @@ test('csv reader handles quotes, CRLF and blank lines', () => {
 });
 
 test('updates list the changes and keep variants missing from the file', () => {
-  const csv = [header,
+  const csv = [legacyHeader,
     'p1,Kemeja Linen,kemeja,199.000,229000,300,ya,x,https://img/new.jpg,KL-M,M,Putih,8',
     'p1,Kemeja Linen,kemeja,199.000,229000,300,ya,x,https://img/new.jpg,KL-XL,XL,Hitam,4'].join('\n');
   const { groups, errors } = parseProductCsv(csv);
@@ -82,4 +84,20 @@ test('missing columns and oversized files are refused up front', () => {
   assert.match(parseProductCsv('name,price\nA,1').errors[0].message, /Kolom wajib tidak ada: category/);
   const big = [header, ...Array.from({ length: IMPORT_MAX_ROWS + 1 }, (_, i) => `,P${i},x,1000,,1,ya,,,S${i},M,H,1`)].join('\n');
   assert.match(parseProductCsv(big).errors[0].message, /Maksimal 1000 baris/);
+});
+
+test('variant prices and extra images are read, diffed and merged', () => {
+  const base: Product = { ...product, description: 'x', variants: [{ ...product.variants[0], price: 210000 }, product.variants[1]] };
+  const csv = [header,
+    'p1,Kemeja Linen,kemeja,189000,229000,300,ya,x,https://img/1.jpg,KL-M,M,Putih,5,,https://img/3.jpg  https://img/4.jpg',
+    'p1,Kemeja Linen,kemeja,189000,229000,300,ya,x,https://img/1.jpg,KL-L,L,Putih,3,215000,https://img/3.jpg https://img/4.jpg'].join('\n');
+  const { groups, errors } = parseProductCsv(csv);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(groups[0].extraImages, ['https://img/3.jpg', 'https://img/4.jpg']);
+  const [plan] = planImport(groups, new Map([['p1', base]]));
+  assert.deepEqual(plan.changes, ['gambar lain', 'harga KL-M', 'harga KL-L']);
+  assert.deepEqual(mergedVariants(base, groups[0]).map((v) => [v.sku, v.price]), [['KL-M', undefined], ['KL-L', 215000]]);
+  assert.deepEqual(importedImages(groups[0], base), ['https://img/1.jpg', 'https://img/3.jpg', 'https://img/4.jpg']);
+  const low = csv.replace(',215000,', ',150000,');
+  assert.match(parseProductCsv(low).errors[0].message, /Harga varian/);
 });

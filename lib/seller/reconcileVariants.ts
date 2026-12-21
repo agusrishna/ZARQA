@@ -6,6 +6,14 @@ function validStock(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
+// Firestore rejects undefined fields, and an emptied variant price means the
+// variant goes back to the product price.
+function withPrice<T extends ProductVariant>(variant: T, price: number | undefined): T {
+  const rest = { ...variant };
+  delete rest.price;
+  return price !== undefined && Number.isSafeInteger(price) && price > 0 ? { ...rest, price } : rest;
+}
+
 export function reconcileVariants(
   initial: ProductVariant[],
   edited: ProductVariant[],
@@ -34,7 +42,7 @@ export function reconcileVariants(
     const latest = currentBySku.get(sku);
     if (!original) {
       if (latest) throw new StockEditConflict('SKU baru sudah dipakai. Muat ulang produk.');
-      return { ...variant, reserved: 0 };
+      return withPrice({ ...variant, reserved: 0 }, variant.price);
     }
     if (!latest || !validStock(latest.stock) || !validStock(latest.reserved)) {
       throw new StockEditConflict('Data stok berubah. Muat ulang produk.');
@@ -47,7 +55,7 @@ export function reconcileVariants(
     if (stock < latest.reserved) {
       throw new StockEditConflict(`Stok ${sku} tidak boleh kurang dari ${latest.reserved} unit yang dipesan.`);
     }
-    return { ...latest, size: variant.size, color: variant.color, stock, reserved: latest.reserved };
+    return withPrice({ ...latest, size: variant.size, color: variant.color, stock, reserved: latest.reserved }, variant.price);
   });
 
   // A second seller may have added a variant after this form was opened.

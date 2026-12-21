@@ -38,6 +38,9 @@ export function validateProductForSale(draft: ProductDraft): string | null {
     }
     if (!variant.size.trim() || !variant.color.trim()) return 'Isi ukuran dan warna setiap varian.';
     if (!nonnegativeInteger(variant.stock)) return 'Stok varian harus bilangan bulat positif atau nol.';
+    if (variant.price !== undefined && (!Number.isSafeInteger(variant.price) || variant.price < draft.price)) {
+      return 'Harga varian harus rupiah bulat, tidak di bawah harga jual produk.';
+    }
     skus.add(variant.sku);
   }
   return null;

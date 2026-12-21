@@ -1,4 +1,5 @@
-import type { FlashSale, Product } from '@/lib/types/product';
+import type { FlashSale, Product, ProductVariant } from '@/lib/types/product';
+import { variantPrice } from '@/lib/product/variantPrice';
 
 // Mirrors functions/services/flash_sale.py: the server decides the price at
 // checkout; this only shows it.
@@ -32,15 +33,20 @@ export function liveFlash(product: Pick<Product, 'price' | 'flashSale'>, nowMs: 
   return { price, endsAtMs: ends, remaining: quota - sold };
 }
 
-export function effectivePrice(product: Pick<Product, 'price' | 'flashSale'>, nowMs: number): number {
-  return liveFlash(product, nowMs)?.price ?? product.price;
+// A live flash price is below the lowest variant price, so it wins for every
+// variant; otherwise the variant pays its own price.
+export function effectivePrice(product: Pick<Product, 'price' | 'flashSale'>, nowMs: number,
+  variant?: Pick<ProductVariant, 'price'> | null): number {
+  return liveFlash(product, nowMs)?.price ?? variantPrice(product, variant);
 }
 
 // What a price tag shows: the price paid now and the price struck through.
-export function priceTag(product: Pick<Product, 'price' | 'compareAtPrice' | 'flashSale'>, nowMs: number) {
+export function priceTag(product: Pick<Product, 'price' | 'compareAtPrice' | 'flashSale'>, nowMs: number,
+  variant?: Pick<ProductVariant, 'price'> | null) {
   const flash = liveFlash(product, nowMs);
-  const price = flash?.price ?? product.price;
-  const reference = flash ? Math.max(product.price, product.compareAtPrice ?? 0) : product.compareAtPrice;
+  const regular = variantPrice(product, variant);
+  const price = flash?.price ?? regular;
+  const reference = flash ? Math.max(regular, product.compareAtPrice ?? 0) : product.compareAtPrice;
   const strike = reference && reference > price ? reference : undefined;
   return { price, strike, discountPct: strike ? Math.round(((strike - price) / strike) * 100) : null, flash };
 }

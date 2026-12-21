@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/Badge';
 import { StarRating } from '@/components/ui/StarRating';
 import { formatRupiah, formatSoldCount } from '@/lib/format';
 import { formatWibTime, priceTag } from '@/lib/product/flashSale';
+import { priceRange } from '@/lib/product/variantPrice';
 import { sizeGuideText } from '@/lib/product/sizeGuide';
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -24,6 +25,10 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   // eslint-disable-next-line react-hooks/purity
   const tag = priceTag(product, Date.now());
   const discount = tag.discountPct;
+  // Sizes may cost more; the variant sheet shows the exact price.
+  const range = priceRange(product);
+  const priceText = !tag.flash && range.max > range.min
+    ? `${formatRupiah(range.min)} – ${formatRupiah(range.max)}` : formatRupiah(tag.price);
 
   return (
     <div className="pb-24">
@@ -32,7 +37,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       <div className="space-y-2 p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-baseline gap-2">
-            <p className="text-xl font-bold text-neutral-900">{formatRupiah(tag.price)}</p>
+            <p className="text-xl font-bold text-neutral-900">{priceText}</p>
             {tag.strike && (
               <p className="text-sm text-neutral-400 line-through">{formatRupiah(tag.strike)}</p>
             )}

@@ -615,3 +615,16 @@ def test_voucher_cannot_take_goods_below_cost(shop):
     finally:
         voucher.delete()
         ref.collection('costs').document('current').delete()
+
+
+def test_variant_price_sets_the_line_price_and_package_value(shop):
+    ref, buy, rates = shop
+    variants = ref.get().get('variants')
+    variants[1]['price'] = 120000
+    ref.update({'variants': variants})
+    result = buy('SM')
+    prices = {item['sku']: item['price_at_purchase'] for item in result['order_items']}
+    assert prices == {'S': 100000, 'M': 120000}
+    assert result['total'] == 100000 + 120000 + 15000
+    assert sorted(p['value'] for p in rates.call_args.args[1]) == [100000, 120000]
+    assert sum(i['price'] * i['quantity'] for i in checkout.snap_items(result)) == result['total']

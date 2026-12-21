@@ -32,12 +32,28 @@ def valid_flash(product):
     return {**flash, 'startsAt': starts, 'endsAt': ends}
 
 
-def flash_price(product, quantity, claimed, now):
-    """(unit price, flash id or None) for `quantity` more units after `claimed` in this checkout."""
+def unit_price(product, variant=None):
+    """A variant's own price, or the product price when it has none.
+
+    products/{id}.price is the lowest price of the product; a variant may set a
+    higher `price` of its own (for example larger sizes).
+    """
+    own = (variant or {}).get('price')
+    if type(own) is int and own > 0:
+        return own
+    return product.get('price')
+
+
+def flash_price(product, quantity, claimed, now, variant=None):
+    """(unit price, flash id or None) for `quantity` more units after `claimed` in this checkout.
+
+    The flash price sits below the product price, which is the lowest variant
+    price, so it is a discount on every variant.
+    """
     flash = valid_flash(product)
     if flash and flash['startsAt'] <= now < flash['endsAt'] and flash['sold'] + claimed + quantity <= flash['quota']:
         return flash['price'], flash['id']
-    return product.get('price'), None
+    return unit_price(product, variant), None
 
 
 def released_sold(product, items):
