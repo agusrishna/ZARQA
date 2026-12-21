@@ -55,8 +55,12 @@ def order_notices(order_id, before, after):
         if paid_after == 'paid':
             add('paid', 'payment', 'Pembayaran diterima', 'Pembayaran pesanan {order} sudah kami terima.')
         elif paid_before == 'pending' and paid_after in {'expired', 'failed'}:
-            add('payment-closed', 'payment', 'Pesanan dibatalkan',
-                'Pembayaran pesanan {order} tidak selesai, jadi pesanan dibatalkan.')
+            if _get(after, 'cancellation', 'by') == 'buyer':
+                add('payment-closed', 'payment', 'Pesanan dibatalkan',
+                    'Pesanan {order} sudah kamu batalkan. Voucher dan poin yang dipakai sudah dikembalikan.')
+            else:
+                add('payment-closed', 'payment', 'Pesanan dibatalkan',
+                    'Pembayaran pesanan {order} tidak selesai, jadi pesanan dibatalkan.')
 
     # A reship starts a new shipment, so shipment notices are numbered by attempt.
     previous = _get(after, 'shipping', 'previous_shipments')

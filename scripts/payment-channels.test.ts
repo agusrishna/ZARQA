@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  PAYMENT_CHANNELS, formatCountdown, lastPaymentChannel, paymentChannel, paymentSteps, rememberPaymentChannel, secondsLeft,
+  CANCEL_REASONS, PAYMENT_CHANNELS, formatDeadline, paymentGuide, formatCountdown, lastPaymentChannel, paymentChannel, paymentSteps, rememberPaymentChannel, secondsLeft,
 } from '../lib/payment/channels';
 import { cheapestCourier } from '../lib/shipping/cheapest';
 import type { CourierOption } from '../lib/functions/callable';
@@ -45,4 +45,25 @@ test('the cheapest rate is preselected', () => {
   const rate = (price: number, code: string) => ({ price, courier_code: code } as CourierOption);
   assert.equal(cheapestCourier([rate(9000, 'jne'), rate(6400, 'sicepat'), rate(6400, 'anteraja')])?.courier_code, 'sicepat');
   assert.equal(cheapestCourier([]), null);
+});
+
+test('payment guide has a section per place to pay from', () => {
+  const va = paymentGuide({ bank: 'bca', va_number: '123' }, 'bca_va');
+  assert.deepEqual(va.map(s => s.title), ['m-Banking BCA', 'Internet Banking BCA', 'ATM BCA']);
+  assert.equal(paymentGuide({ qr_string: '0002' }, 'qris')[0].title, 'Scan QRIS');
+  assert.equal(paymentGuide({ deeplink: 'gojek://x' }, 'shopeepay')[0].title, 'Bayar dengan ShopeePay');
+  assert.deepEqual(paymentGuide({}, 'credit_card'), []);
+});
+
+test('deadline reads in Jakarta time whichever form it comes in', () => {
+  const fromText = formatDeadline('2026-12-22 21:03:00');
+  assert.equal(fromText, formatDeadline(Date.parse('2026-12-22T14:03:00Z') / 1000));
+  assert.match(fromText ?? '', /22 Des 2026/);
+  assert.match(fromText ?? '', /21[.:]03/);
+  assert.equal(formatDeadline(undefined), null);
+});
+
+test('cancel reasons match the server list', () => {
+  assert.deepEqual(CANCEL_REASONS.map(r => r.id),
+    ['change_address', 'change_items', 'change_payment', 'voucher', 'not_needed', 'other']);
 });

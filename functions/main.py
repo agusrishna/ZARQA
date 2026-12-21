@@ -23,7 +23,7 @@ from services.attribution import record_order_attribution
 from services.visit_analytics import AnalyticsError, record_events
 from adapters import biteship, midtrans
 from services.checkout_timing import CheckoutTiming
-from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items, snap_items
+from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items
 from services.stock_service import InsufficientStockError
 from services.stats_service import apply_paid_order_stats
 from services.review_service import apply_review_created
@@ -39,6 +39,9 @@ from services.shipment_sync import (
 from services.webhook_ledger import PaymentMismatch
 from services.payment_status import NotYourOrder, apply_verified, enabled_payments, refresh as refresh_payment
 from services.payment_recovery import settle_expired_order
+from services.payment_attempts import (
+    PaymentActionError, cancel_order, change_method, split_provider_id, start_payment,
+)
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.order_chat import record_message
 from services.audit_log import purge_old_audit, record_action, record_write
@@ -137,7 +140,7 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
     voucher_code = req.data.get('voucherCode') or None
     payment_channel = req.data.get('paymentChannel') or None
     try:
-        channel_payments = enabled_payments(payment_channel)
+        enabled_payments(payment_channel)
     except ValueError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
     if (midtrans.IS_MOCK or biteship.IS_MOCK) and os.getenv('FUNCTIONS_EMULATOR') != 'true':
@@ -152,7 +155,7 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
     timing = CheckoutTiming(os.getenv('ZARQA_CHECKOUT_TIMINGS') == 'true')
 
     def response(order_id, token):
-        result = {'orderId': order_id, 'snap_token': token}
+        result = {'orderId': order_id, 'snap_token': token, 'channel': payment_channel}
         if timing.enabled:
             logging.info('Checkout stage timings %s', timing.stages)
             if os.getenv('FUNCTIONS_EMULATOR') == 'true' and os.getenv('GCLOUD_PROJECT') == 'demo-zarqa':
@@ -187,34 +190,12 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
         record_order_attribution(db, order_id, req.data.get('attribution'), int(time.time() * 1000))
     except Exception:  # noqa: BLE001 - attribution must never block payment
         logging.exception('Could not record attribution for %s', order_id)
-    if result.get('snap_token'):
-        return response(order_id, result['snap_token'])
-    with timing.measure('payment_payload'):
-        item_details = snap_items(result)
-        name_parts = result['customer_name'].split(' ', 1)
+    if result.get('replayed'):
+        return response(order_id, result.get('snap_token'))
 
     try:
         with timing.measure('payment_provider'):
-            snap = midtrans.create_snap_transaction(
-                order_id=order_id,
-                gross_amount=result['total'],
-                item_details=item_details,
-                customer_details={
-                    'first_name': name_parts[0],
-                    'last_name': name_parts[1] if len(name_parts) > 1 else '',
-                    'phone': result['phone'],
-                },
-                reservation_expires_at=result.get('reservation_expires_at'),
-                enabled_payments=channel_payments,
-            )
-
-        with timing.measure('payment_token_write'):
-            db.collection('orders').document(order_id).update({
-                'payment.snap_token': snap['token'],
-                'payment.snap_rejected': firestore.DELETE_FIELD,
-                'payment.snap_error': firestore.DELETE_FIELD,
-                **({'payment.channel': payment_channel} if payment_channel else {}),
-            })
+            started = start_payment(order_id, payment_channel, result)
 
     except midtrans.SnapRejected as exc:
         # Nothing was created at Midtrans, so the buyer may try again (another
@@ -238,7 +219,7 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAVAILABLE,
                                   f'Periksa pesanan {order_id}. Pembayaran belum terkonfirmasi.') from exc
 
-    return response(order_id, snap.get('token'))
+    return response(order_id, started['snap_token'])
 
 
 @https_fn.on_request()
@@ -258,7 +239,8 @@ def midtrans_webhook(req: https_fn.Request) -> https_fn.Response:
         return https_fn.Response('Forbidden', status=403)
     try:
         verified = body if midtrans.IS_MOCK else midtrans.transaction_status(transaction_id)
-        apply_verified(order_id, transaction_id, verified)
+        # A later payment attempt carries its own Midtrans order id.
+        apply_verified(split_provider_id(order_id), transaction_id, verified, order_id)
     except PaymentMismatch as exc:
         db.collection('payment_reconciliation').document(transaction_id).set({
             'orderId': order_id, 'reason': str(exc), 'updatedAt': firestore.SERVER_TIMESTAMP,
@@ -292,6 +274,50 @@ def refresh_payment_status(req: https_fn.CallableRequest) -> dict:
     except midtrans.requests.RequestException as exc:
         logging.warning('Payment status lookup failed for %s: %s', order_id, type(exc).__name__)
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAVAILABLE, 'Status pembayaran belum bisa dicek. Coba lagi.')
+
+
+def _buyer_order_action(req: https_fn.CallableRequest, action):
+    if req.auth is None:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAUTHENTICATED, 'Login is required.')
+    data = req.data if isinstance(req.data, dict) else {}
+    order_id = data.get('orderId')
+    if not isinstance(order_id, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', order_id):
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, 'orderId is required')
+    try:
+        return {'result': action(req.auth.uid, order_id, data)}
+    except NotYourOrder:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.NOT_FOUND, 'Pesanan tidak ditemukan.')
+    except ValueError as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc))
+    except PaymentActionError as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(exc))
+    except midtrans.SnapRejected as exc:
+        logging.warning('Midtrans rejected a payment for %s: %s', order_id, exc)
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+                                  'Metode pembayaran ini belum bisa dipakai. Pilih metode lain.',
+                                  details={'reason': 'PAYMENT_CHANNEL_REJECTED'})
+    except PaymentMismatch as exc:
+        db.collection('payment_reconciliation').document(order_id).set({
+            'orderId': order_id, 'reason': str(exc), 'updatedAt': firestore.SERVER_TIMESTAMP,
+            'resolution': firestore.DELETE_FIELD,
+        }, merge=True)
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+                                  'Pembayaran pesanan ini sedang diperiksa tim ZARQA.')
+    except midtrans.requests.RequestException as exc:
+        logging.warning('Payment action failed for %s: %s', order_id, type(exc).__name__)
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAVAILABLE, 'Pembayaran belum bisa diproses. Coba lagi.')
+
+
+@https_fn.on_call(timeout_sec=60)
+def change_payment_method(req: https_fn.CallableRequest) -> dict:
+    """The buyer picks another payment method for an unpaid order."""
+    return _buyer_order_action(req, lambda uid, order_id, data: change_method(uid, order_id, data.get('channel')))
+
+
+@https_fn.on_call(timeout_sec=60)
+def cancel_unpaid_order(req: https_fn.CallableRequest) -> dict:
+    """The buyer cancels an order they have not paid."""
+    return _buyer_order_action(req, lambda uid, order_id, data: cancel_order(uid, order_id, data.get('reason')))
 
 
 @firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)

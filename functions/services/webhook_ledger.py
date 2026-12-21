@@ -17,12 +17,31 @@ class PaymentMismatch(ValueError):
     pass
 
 
-def _apply(transaction, order_id, transaction_id, status, amount, scheduled, manual=False):
+def provider_order_id(order: dict) -> str:
+    """The Midtrans order id of the order's current payment attempt."""
+    return (order.get('payment') or {}).get('provider_order_id') or order['id']
+
+
+def known_provider_ids(order: dict) -> set:
+    payment = order.get('payment') or {}
+    return {provider_order_id(order), *payment.get('previous_provider_order_ids', [])}
+
+
+def _apply(transaction, order_id, transaction_id, status, amount, scheduled, manual=False,
+           provider_id=None, source=None, extra=None):
     order_ref = db.collection('orders').document(order_id)
     order = order_ref.get(transaction=transaction).to_dict()
     if not order:
         raise PaymentMismatch('Unknown order')
     paid = status in SETTLED_STATUSES
+    if provider_id is not None:
+        order.setdefault('id', order_id)
+        if provider_id not in known_provider_ids(order):
+            raise PaymentMismatch('Unknown payment attempt')
+        # A closed earlier attempt must not cancel an order that is being paid
+        # another way; only the current attempt can end it unpaid.
+        if not paid and provider_id != provider_order_id(order):
+            return
     if scheduled:
         if not manual and order.get('reservation_expires_at', float('inf')) > time.time():
             return
@@ -98,31 +117,46 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
         patch['payment.transaction_id'] = transaction_id
     if paid:
         patch['payment.paid_at'] = now
+    if extra:
+        patch.update(extra)
     transaction.update(order_ref, patch)
     transaction.set(ledger, {'transactionId': transaction_id, 'orderId': order_id,
-                             'source': 'owner' if manual else ('scheduler' if scheduled else 'midtrans'),
+                             'source': source or ('owner' if manual else ('scheduler' if scheduled else 'midtrans')),
                              'processedAt': now, 'rawStatus': status})
 
 
-def _record_instructions(transaction, order_id, transaction_id, details):
+def _record_instructions(transaction, order_id, transaction_id, details, provider_id=None):
     ref = db.collection('orders').document(order_id)
     order = ref.get(transaction=transaction).to_dict()
     if not order or order['payment']['status'] != 'pending':
         return
+    order.setdefault('id', order_id)
+    if provider_id is not None and provider_id != provider_order_id(order):
+        return
+    payment = order['payment']
+    if payment.get('instructions_transaction_id') == transaction_id:
+        # The Status API leaves out the QR and app links the charge gave.
+        details = {**(payment.get('instructions') or {}), **details}
     transaction.update(ref, {'payment.instructions': details,
                              'payment.instructions_transaction_id': transaction_id,
                              'updatedAt': firestore.SERVER_TIMESTAMP})
 
 
-def record_instructions(order_id, transaction_id, details):
+def record_instructions(order_id, transaction_id, details, provider_id=None):
     """Keep how to pay a pending order; never touches a settled or cancelled one."""
     if details:
-        transact(_record_instructions, order_id, transaction_id, details)
+        transact(_record_instructions, order_id, transaction_id, details, provider_id)
 
 
-def apply_webhook(order_id, transaction_id, transaction_status, gross_amount):
+def apply_webhook(order_id, transaction_id, transaction_status, gross_amount, provider_id=None):
     transact(_apply, order_id, transaction_id,
-             transaction_status, gross_amount, False)
+             transaction_status, gross_amount, False, False, provider_id)
+
+
+def cancel_by_buyer(order_id, reason):
+    """Release an unpaid order the buyer cancelled. A paid or closed order is left as it is."""
+    transact(_apply, order_id, 'buyer-cancel-' + order_id, 'cancel', None, True, True,
+             None, 'buyer', {'cancellation': {'by': 'buyer', 'reason': reason, 'at': firestore.SERVER_TIMESTAMP}})
 
 
 def expire_order(order_id):
