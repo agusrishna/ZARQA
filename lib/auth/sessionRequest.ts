@@ -6,11 +6,26 @@ export class InvalidSessionRequest extends Error {
   }
 }
 
+function firstHeaderValue(request: Request, name: string): string | undefined {
+  return request.headers.get(name)?.split(',', 1)[0].trim().toLowerCase() || undefined;
+}
+
+// Behind App Hosting (Cloud Run) the server sees an internal request URL, so
+// the public host comes from the proxy headers. A cross-site page cannot make
+// the browser send its own origin together with our Host, so comparing the
+// Origin host with the Host the browser addressed still blocks CSRF.
 export function isSameOriginMutation(request: Request): boolean {
   const origin = request.headers.get('origin');
   if (!origin) return false;
   try {
-    return origin === new URL(request.url).origin;
+    const requestUrl = new URL(request.url);
+    if (origin === requestUrl.origin) return true;
+    const originUrl = new URL(origin);
+    const publicHost = firstHeaderValue(request, 'x-forwarded-host') ?? firstHeaderValue(request, 'host');
+    const publicProtocol = firstHeaderValue(request, 'x-forwarded-proto') ?? requestUrl.protocol.replace(':', '');
+    const protocol = originUrl.protocol.replace(':', '');
+    return Boolean(publicHost) && originUrl.host === publicHost &&
+      originUrl.origin === origin && (protocol === publicProtocol || protocol === 'https');
   } catch {
     return false;
   }
