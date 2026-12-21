@@ -13,6 +13,7 @@ export default function SellerMenuPage() {
     ...(hasRole('customer_support', 'operations') ? [['Pelanggan', '/seller/customers']] : []),
     ...(hasRole('marketing') ? [['Voucher toko', '/seller/vouchers']] : []),
     ...(isOwner ? [['Paket hemat', '/seller/bundles']] : []),
+    ...(isOwner ? [['Stok mati', '/seller/dead-stock']] : []),
     ...(isOwner ? [['Artikel', '/seller/articles']] : []),
     ...(isOwner ? [['Siaran ke pembeli', '/seller/broadcasts']] : []),
     ...(isOwner ? [['Atribusi promosi', '/seller/attribution']] : []),
