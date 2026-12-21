@@ -1,0 +1,105 @@
+name: Deploy ZARQA staging web
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zarqa-web-staging
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Require successful main CI for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/verify.yml/runs" \
+            -f branch="$GITHUB_REF_NAME" -f head_sha="$GITHUB_SHA" \
+            -f event=push -f status=success -f per_page=1 --jq '.total_count')
+          test "$passed" -gt 0
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      FIREBASE_STAGING_PROJECT: ${{ vars.FIREBASE_STAGING_PROJECT }}
+      # App Hosting backend created on 21 December 2026 with automatic
+      # rollouts off; this workflow is the only path that rolls it out.
+      FIREBASE_STAGING_WEB_BACKEND: zarqa-staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Check staging resource targets
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+        run: |
+          node scripts/staging-preflight.cjs --ci
+          : "${GCP_WORKLOAD_IDENTITY_PROVIDER:?Set GCP_WORKLOAD_IDENTITY_PROVIDER in the staging environment}"
+          : "${GCP_DEPLOY_SERVICE_ACCOUNT:?Set GCP_DEPLOY_SERVICE_ACCOUNT in the staging environment}"
+
+      - name: Install locked Firebase CLI
+        run: npm ci
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.FIREBASE_STAGING_PROJECT }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      # Refuses a backend that is not the staging environment, has no linked
+      # Web App, builds outside the repository root, or serves another URL.
+      - name: Confirm the staging App Hosting backend
+        run: |
+          ./node_modules/.bin/firebase apphosting:backends:list \
+            --project "$FIREBASE_STAGING_PROJECT" --json > "$RUNNER_TEMP/backends.json"
+          node scripts/staging-web.cjs backend "$RUNNER_TEMP/backends.json" >> "$GITHUB_ENV"
+
+      # Queries the web build depends on fail until their indexes are built.
+      - name: Require READY staging indexes
+        run: node scripts/staging-web.cjs indexes
+
+      - name: Build and roll out this commit
+        run: >
+          ./node_modules/.bin/firebase apphosting:rollouts:create "$FIREBASE_STAGING_WEB_BACKEND"
+          --git-commit "$GITHUB_SHA" --force --non-interactive
+          --project "$FIREBASE_STAGING_PROJECT"
+
+      - name: Smoke-test the staging web
+        run: |
+          check() {
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$ZARQA_STAGING_WEB_URL$1")
+            echo "$1 -> $code"
+            test "$code" = "$2"
+          }
+          check / 200
+          check /login 200
+          check /cart 200
+          check /seller 307
+          # The client bundle must point at the staging database, never the
+          # default one shared with other apps.
+          curl -s "$ZARQA_STAGING_WEB_URL/login" | grep -o '/_next/static/chunks/[^"]*\.js' | sort -u \
+            | while read -r chunk; do curl -s "$ZARQA_STAGING_WEB_URL$chunk"; done > "$RUNNER_TEMP/chunks.js"
+          grep -q 'zarqa-erp-system-staging' "$RUNNER_TEMP/chunks.js"
+          grep -q '"zarqa-staging"' "$RUNNER_TEMP/chunks.js"

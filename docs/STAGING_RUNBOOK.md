@@ -22,6 +22,20 @@ Backend `zarqa-staging` memakai koneksi GitHub `apphosting-github-conn-c445pxo` 
 
 Rollout tidak otomatis. Rilis baru: buat build dari commit `main` yang CI-nya hijau, lalu rollout build itu (Console App Hosting atau `firebase apphosting:rollouts:create zarqa-staging --git_commit <sha>`). Rollout pertama pada 21 Desember 2026 memakai `b5d96c1`: build `READY`, rollout `SUCCEEDED`, `/`, `/login`, `/cart`, `/search` membalas 200, `/seller` mengarah ke `/login`, dan bundel klien memuat App ID staging, database `zarqa-staging`, bucket staging, serta prefix `zarqa-staging`. Login dan checkout belum diuji di peramban. Domain `hosted.app` belum masuk daftar authorized domain Auth; login email/sandi tidak memerlukannya, tetapi tautan email dan login OAuth akan memerlukannya. Rollback: rollout ulang build sehat sebelumnya dari riwayat rollout. Periksa ulang sebelum provisioning karena resource cloud bisa berubah.
 
+Workflow manual `deploy-staging-web.yml` menjalankan jalur itu dari `main`: mensyaratkan `Verify ZARQA` lulus pada SHA yang sama, memeriksa backend lewat `scripts/staging-web.cjs backend` (environment `staging`, Web App tertaut, root repo, URL cocok), menunggu semua indeks komposit staging `READY`, membuat build dan rollout untuk SHA itu, lalu menguji `/`, `/login`, `/cart` (200), `/seller` (307) dan memastikan bundel klien menunjuk database dan bucket staging.
+
+Workflow ini belum bisa jalan sampai pemilik project menyetujui izin berikut untuk `zarqa-staging-deploy`. Ini kandidat minimal; cocokkan dengan pesan error pertama sebelum memberi izin lebih luas.
+
+| Akun | Role | Cakupan |
+|---|---|---|
+| CI `zarqa-staging-deploy` | `roles/firebaseapphosting.developer` atau role kustom dengan `firebaseapphosting.backends.list/get`, `builds.create/get`, `rollouts.create/get`, `operations.get` | Project (App Hosting tidak punya IAM per backend) |
+| CI `zarqa-staging-deploy` | `roles/iam.serviceAccountUser` | Hanya pada service account `firebase-app-hosting-compute` |
+| CI `zarqa-staging-deploy` | `datastore.indexes.list` | Sudah tercakup `roles/datastore.indexAdmin` bersyarat database `zarqa-staging` |
+
+Domain `zarqa-staging--zarqa-erp-system.asia-southeast1.hosted.app` sudah masuk authorized domain Auth pada 21 Desember 2026.
+
+**Pemblokir: App Check.** Project mewajibkan App Check (`ENFORCED`) untuk Auth, Firestore, Storage, RTDB, Data Connect, dan ML, untuk semua aplikasi di project. Klien ZARQA belum memasang App Check, sehingga daftar akun di staging ditolak dengan `auth/firebase-app-check-token-is-invalid` (diuji 21 Desember 2026), dan baca/tulis Firestore atau Storage dari peramban juga akan ditolak. Halaman yang dirender server lewat Admin SDK tetap tampil. Jangan mematikan enforcement karena aplikasi lain bergantung padanya; klien ZARQA perlu memasang App Check dengan provider reCAPTCHA dan site key yang terdaftar untuk Web App `ZARQA Staging`.
+
 ## Jalur rilis yang tersedia
 
 1. Pull request dan push ke `main` menjalankan gate cepat `.github/workflows/verify.yml` pada runner Linux: lint, TypeScript, tes guard staging, seluruh suite Python Functions pada emulator, build Next.js, dan Firestore Rules Emulator `demo-zarqa`. Deploy Functions staging mengulangi gate cepat ini pada SHA yang dideploy, lalu menjalankan preflight, tes discovery, dan postcheck target cloud. Gate rilis penuh pada runner Windows tetap tersedia melalui `workflow_dispatch` dengan `full_release=true`; jalankan sebelum rilis produksi atau perubahan Rust/WASM yang perlu validasi browser lintas aplikasi. Pemisahan ini menghemat menit Actions untuk deploy Functions staging.
