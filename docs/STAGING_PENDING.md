@@ -4,6 +4,8 @@ Daftar ini mengumpulkan apa yang perlu diterbitkan ke staging (`zarqa-staging`) 
 
 Diperbarui 21 Desember 2026.
 
+**Status:** Functions staging untuk semua PR di bawah sudah terbit pada `766b2df` ([run](https://github.com/agusrishna/ZARQA/actions/runs/50736616557)), dan invoker Cloud Run sudah terekonsiliasi. Yang masih tertinggal adalah indeks/TTL dan Rules: terakhir terbit pada `63e21e4`, sebelum PR ini merge. Kolom Functions di tabel tinggal sebagai catatan.
+
 ## Per PR
 
 | PR | Indeks / TTL (`deploy-staging.yml`) | Rules (`deploy-staging-rules.yml`) | Functions (`deploy-staging-functions.yml`) | Catatan |
@@ -26,9 +28,8 @@ PR tanpa artefak backend: #80 (CI), #81 (dokumen), #82 (tampilan & CSV), #85 (gu
 
 1. **Indeks dan TTL dulu.** Indeks baru butuh beberapa menit untuk dibangun; query yang memakainya gagal sebelum selesai. Jalankan `deploy-staging.yml` sekali setelah gelombang merge, lalu tunggu status indeks `READY`.
 2. **Rules.** Satu kali `deploy-staging-rules.yml` untuk semua PR yang sudah merge.
-3. **Functions terakhir**, setelah gate IAM dan secret di runbook terpenuhi. Workflow Functions staging belum pernah dijalankan; deploy pertama tetap butuh persetujuan pemilik project.
+3. **Functions terakhir.** Sudah terbit pada `766b2df`. Untuk merge berikutnya, jalankan ulang `deploy-staging-functions.yml` dari `main`, lalu `reconcile-staging-functions-invokers.yml` bila ada fungsi HTTPS atau scheduler baru.
 
 ## Yang tetap di luar kode
 
-- Grant IAM untuk runtime dan CI Functions staging (tabel di runbook) menunggu persetujuan eksplisit pemilik project.
-- Tiga kredensial yang masih kurang (Midtrans Server Key Sandbox, Midtrans Signature Secret Key Sandbox, dan Biteship API key testing) diisi pemilik, bukan agen.
+- Keempat secret provider staging sudah aktif. Webhook Biteship testing di dashboard dan ID area gudang masih dikonfirmasi pemilik lewat provider, bukan agen.
