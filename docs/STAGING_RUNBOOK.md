@@ -26,11 +26,17 @@ Rollout tidak otomatis. Rilis baru: buat build dari commit `main` yang CI-nya hi
 
 Workflow manual `deploy-staging-web.yml` menjalankan jalur itu dari `main`: mensyaratkan `Verify ZARQA` lulus pada SHA yang sama, memeriksa backend lewat `scripts/staging-web.cjs backend` (environment `staging`, Web App tertaut, root repo ZARQA, URL cocok), menunggu semua indeks komposit staging `READY`, membuat build dan rollout untuk SHA itu lewat App Hosting REST API, menunggu rollout `SUCCEEDED`, lalu menguji `/`, `/login`, `/cart` (200), `/seller` (307) dan memastikan bundel klien menunjuk database dan bucket staging. ID build dan rollout berasal dari SHA supaya percobaan ulang tidak membuat versi ganda.
 
-Firebase CLI `apphosting:rollouts:create --git-commit` meminta `developerconnect.gitRepositoryLinks.fetchReadToken` pada akun CI. Project bersama juga punya tautan `agusrishna/ZARQA-List-Order`, sehingga izin token tingkat project tidak diberikan. REST API memakai koneksi repo backend melalui service agent App Hosting; akun CI hanya perlu izin App Hosting berikut. Grant sementara yang dipakai untuk diagnosis telah dicabut setelah percobaan gagal.
+Build App Hosting dari `codebase` membuat akun runtime backend mengambil token GitHub lewat Developer Connect. Developer Connect tidak mendukung pembatasan per repo (kondisi IAM diabaikan dan tidak ada IAM per koneksi), sedangkan project bersama punya tujuh koneksi GitHub, termasuk `agusrishna/ZARQA-List-Order`. Karena itu workflow mengunggah `git archive` commit yang sudah diverifikasi ke bucket privat `zarqa-erp-system-staging-web-source` (`ci/<sha>.tar.gz`, dihapus otomatis setelah 14 hari, tidak bisa ditimpa CI) lalu membuat build dari arsip itu. Tidak ada akun ZARQA yang memegang token GitHub. Sejak 21 Desember 2026 backend `zarqa-staging` berjalan sebagai `zarqa-staging-web`, bukan `firebase-app-hosting-compute` bersama.
 
 | Akun | Role | Cakupan |
 |---|---|---|
 | CI `zarqa-staging-deploy` | Role kustom `zarqaStagingAppHostingRollout`: `firebaseapphosting.backends.list/get`, `builds.create/get`, `rollouts.create/get/list`, `operations.get` | Project, grant sementara saat rilis; guard workflow mengikat target ke backend dan repo ZARQA |
+| CI `zarqa-staging-deploy` | `roles/storage.objectCreator` | Hanya bucket `zarqa-erp-system-staging-web-source` |
+| CI `zarqa-staging-deploy` | `roles/iam.serviceAccountUser` | Hanya akun `zarqa-staging-web` (App Hosting membuat build sebagai akun runtime) |
+| Runtime `zarqa-staging-web` | Role kustom `zarqaStagingWebRuntime`: izin `firebaseapphosting.computeRunner` tanpa Developer Connect, Storage, dan tulis Artifact Registry, ditambah `firebaseauth.users.createSession/get` untuk session cookie | Project |
+| Runtime `zarqa-staging-web` | `roles/datastore.viewer` | Bersyarat database `zarqa-staging` |
+| Runtime `zarqa-staging-web` | `roles/artifactregistry.writer` | Hanya repo `firebaseapphosting-images` (asia-southeast1) |
+| Runtime `zarqa-staging-web` | `roles/storage.objectAdmin` / `objectViewer` | Bucket build `firebaseapphosting-sources-…-us-central1` dan `zarqa-erp-system_cloudbuild` / bucket source staging |
 | CI `zarqa-staging-deploy` | `datastore.indexes.list` | Sudah tercakup `roles/datastore.indexAdmin` bersyarat database `zarqa-staging` |
 
 Domain `zarqa-staging--zarqa-erp-system.asia-southeast1.hosted.app` sudah masuk authorized domain Auth pada 21 Desember 2026.

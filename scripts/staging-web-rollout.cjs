@@ -1,5 +1,7 @@
-// Roll out only the verified ZARQA commit through App Hosting's API. The API
-// uses the backend's GitHub connection without giving CI a repository token.
+// Roll out only the verified ZARQA commit through App Hosting's API. CI uploads
+// the checked-out commit as an archive, so neither CI nor the staging runtime
+// account needs a GitHub token from Developer Connect.
+const {execFileSync} = require('node:child_process');
 const {randomUUID} = require('node:crypto');
 const {setTimeout: delay} = require('node:timers/promises');
 const {applicationDefault} = require('firebase-admin/app');
@@ -12,6 +14,9 @@ const LOCATION = 'asia-southeast1';
 const BACKEND = 'zarqa-staging';
 const PARENT = `projects/${PROJECT}/locations/${LOCATION}/backends/${BACKEND}`;
 const API = 'https://firebaseapphosting.googleapis.com/v1/';
+// Private bucket, deleted after 14 days. CI may only create objects; the
+// staging runtime account may only read them.
+const SOURCE_BUCKET = 'zarqa-erp-system-staging-web-source';
 
 function target(sha, env) {
   const project = stagingProject(JSON.parse(readFileSync(resolve(__dirname, '..', '.firebaserc'))), env, {ci: true});
@@ -21,15 +26,45 @@ function target(sha, env) {
     throw new Error('Refusing non-ZARQA staging rollout target or commit.');
   }
   const id = `ci-${sha.slice(0, 24)}`;
-  return {build: `${PARENT}/builds/${id}`, rollout: `${PARENT}/rollouts/${id}`, id};
+  const object = `ci/${sha}.tar.gz`;
+  return {
+    build: `${PARENT}/builds/${id}`,
+    rollout: `${PARENT}/rollouts/${id}`,
+    id,
+    object,
+    archive: `gs://${SOURCE_BUCKET}/${object}`,
+  };
+}
+
+async function token() {
+  return (await applicationDefault().getAccessToken()).access_token;
+}
+
+// Upload the tracked files of this exact commit. An existing object for the
+// same commit is kept: CI cannot overwrite it, and it holds the same source.
+async function uploadSource(sha, object) {
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
+  if (head !== sha) throw new Error('Checked-out commit does not match the rollout commit.');
+  const archive = execFileSync('git', ['archive', '--format=tar.gz', sha], {maxBuffer: 512 * 1024 * 1024});
+  const url = `https://storage.googleapis.com/upload/storage/v1/b/${SOURCE_BUCKET}/o?uploadType=media` +
+    `&ifGenerationMatch=0&name=${encodeURIComponent(object)}`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/gzip'},
+    body: archive,
+    signal: AbortSignal.timeout(120000),
+    redirect: 'error',
+  });
+  if (response.status === 412) return;
+  if (!response.ok) throw new Error(`Source upload failed: HTTP ${response.status}`);
+  console.log(`Uploaded ${archive.length} bytes of source for ${sha.slice(0, 7)}.`);
 }
 
 async function request(path, method = 'GET', body) {
   if (!path.startsWith(PARENT + '/')) throw new Error('Refusing cross-backend App Hosting request.');
-  const {access_token} = await applicationDefault().getAccessToken();
   const response = await fetch(API + path, {
     method,
-    headers: {Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json'},
+    headers: {Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json'},
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(30000),
     redirect: 'error',
@@ -51,16 +86,17 @@ async function waitForResource(path) {
 
 async function main() {
   const sha = process.argv[2];
-  const {build, rollout, id} = target(sha, process.env);
+  const {build, rollout, id, object, archive} = target(sha, process.env);
   let existingBuild = await request(build);
   if (!existingBuild) {
+    await uploadSource(sha, object);
     await request(`${PARENT}/builds?buildId=${id}&requestId=${randomUUID()}`, 'POST', {
-      source: {codebase: {commit: sha}},
+      source: {archive: {userStorageUri: archive, description: `ZARQA main ${sha}`}},
     });
     existingBuild = await waitForResource(build);
     console.log(`Created staging build ${id}.`);
   }
-  if (existingBuild.source?.codebase?.commit !== sha || existingBuild.state === 'FAILED') {
+  if (existingBuild.source?.archive?.userStorageUri !== archive || existingBuild.state === 'FAILED') {
     throw new Error('Existing staging build is for another commit or has failed.');
   }
 
