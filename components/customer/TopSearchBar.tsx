@@ -2,15 +2,19 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Search, ShoppingBag } from 'lucide-react';
+import { MessageCircleMore, Search, ShoppingBag } from 'lucide-react';
 import { NotificationBell } from '@/components/customer/NotificationBell';
 import { useCart } from '@/lib/data/cart';
+import { useAuth } from '@/lib/auth/AuthProvider';
+import { useUnreadChatNotices } from '@/lib/data/notifications';
 
 export function TopSearchBar() {
   const pathname = usePathname();
   const { itemCount } = useCart();
-  // /search renders its own dedicated search header instead.
-  if (pathname.startsWith('/search')) return null;
+  const { user } = useAuth();
+  const unreadChats = useUnreadChatNotices(user?.uid).length;
+  // /search and the chat screens render their own headers instead.
+  if (pathname.startsWith('/search') || pathname.startsWith('/chat')) return null;
 
   return (
     <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-neutral-200 bg-neutral-900 px-4 py-3 sm:px-8">
@@ -35,6 +39,10 @@ export function TopSearchBar() {
         {itemCount > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-highlight px-1 text-[10px] font-bold text-neutral-900">{itemCount > 99 ? '99+' : itemCount}</span>}
       </Link>
       <NotificationBell />
+      <Link href={user ? '/chat' : '/login'} aria-label={unreadChats ? `Chat, ${unreadChats} balasan baru` : 'Chat'} className="relative text-white focus-visible:outline-2 focus-visible:outline-white">
+        <MessageCircleMore size={22} aria-hidden="true" />
+        {unreadChats > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-highlight px-1 text-[10px] font-bold text-neutral-900">{unreadChats > 9 ? '9+' : unreadChats}</span>}
+      </Link>
     </header>
   );
 }

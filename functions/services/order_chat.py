@@ -40,7 +40,7 @@ def reply_notice(order_id, message_id, message):
         'kind': 'chat',
         'title': 'Balasan dari ZARQA',
         'body': preview(message.get('text')),
-        'link': f'/orders/{order_id}',
+        'link': f'/chat/{order_id}',
     }
 
 

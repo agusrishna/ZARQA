@@ -12,7 +12,6 @@ import { ReviewFormSheet } from '@/components/customer/ReviewFormSheet';
 import { OrderReturnPanel } from '@/components/customer/OrderReturnPanel';
 import { OrderTimeline } from '@/components/customer/OrderTimeline';
 import { ShippingStatus } from '@/components/customer/ShippingStatus';
-import { OrderChat } from '@/components/OrderChat';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import type { Order, OrderItem } from '@/lib/types/order';
@@ -201,7 +200,11 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         </Button>
       )}
 
-      {user && user.uid === order.userId && <OrderChat orderId={order.id} viewer="buyer" uid={user.uid} />}
+      {user && user.uid === order.userId && (
+        <Link href={`/chat/${encodeURIComponent(order.id)}`} className="flex items-center justify-center gap-2 rounded-lg border border-accent py-2.5 text-sm font-semibold text-accent">
+          Chat ZARQA tentang pesanan ini
+        </Link>
+      )}
 
       {pendingPayment && (
         <div className="fixed bottom-0 left-0 right-0 z-30 mx-auto grid w-full max-w-3xl grid-cols-2 gap-2 border-t border-neutral-200 bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">

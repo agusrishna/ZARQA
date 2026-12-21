@@ -16,7 +16,7 @@ const tabs = [
 
 // These routes render their own fixed bottom action bar, so the tab nav
 // would overlap it — Shopee's own app hides the tab bar the same way.
-const hiddenPrefixes = ['/product/', '/checkout', '/cart'];
+const hiddenPrefixes = ['/product/', '/checkout', '/cart', '/chat/'];
 
 export function BottomNav() {
   const pathname = usePathname();

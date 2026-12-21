@@ -27,7 +27,7 @@ def test_staff_reply_clears_waiting_and_notifies_buyer():
     assert thread_update('O1', 'u1', message)['awaitingReply'] is False
     assert reply_notice('O1', 'm2', message) == ('O1-chat-m2', {
         'orderId': 'O1', 'kind': 'chat', 'title': 'Balasan dari ZARQA',
-        'body': 'Ada kak, dikirim besok.', 'link': '/orders/O1',
+        'body': 'Ada kak, dikirim besok.', 'link': '/chat/O1',
     })
 
 
