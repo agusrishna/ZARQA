@@ -260,15 +260,13 @@ function CheckoutPageInner() {
         // The order already exists. A cart write failure should still leave payment available.
         await cart.removePurchased(purchased).catch(() => {});
       }
-      if (window.snap) {
-        window.snap.pay(snap_token, {
-          onSuccess: () => router.push(`/orders/${orderId}`),
-          onPending: () => router.push(`/orders/${orderId}`),
-          onError: () => router.push(`/orders/${orderId}`),
-          onClose: () => router.push(`/orders/${orderId}`),
-        });
+      // Like Shopee: straight to the waiting-for-payment page. Only cards open Midtrans.
+      const payPage = `/orders/${encodeURIComponent(orderId)}/pay`;
+      if (snap_token && !snap_token.startsWith('MOCK-') && window.snap) {
+        const toPayPage = () => router.replace(payPage);
+        window.snap.pay(snap_token, { onSuccess: toPayPage, onPending: toPayPage, onError: toPayPage, onClose: toPayPage });
       } else {
-        router.push(`/orders/${orderId}`);
+        router.replace(payPage);
       }
     } catch (err) {
       if (isShippingQuoteChanged(err)) {

@@ -88,6 +88,69 @@ def create_snap_transaction(order_id: str, gross_amount: int, item_details: list
     return resp.json()
 
 
+# Core API payloads for each channel the buyer can pay without leaving ZARQA.
+# Cards keep Snap, which runs the 3-D Secure check.
+CORE_CHANNELS = {
+    'bca_va': {'payment_type': 'bank_transfer', 'bank_transfer': {'bank': 'bca'}},
+    'bni_va': {'payment_type': 'bank_transfer', 'bank_transfer': {'bank': 'bni'}},
+    'bri_va': {'payment_type': 'bank_transfer', 'bank_transfer': {'bank': 'bri'}},
+    'permata_va': {'payment_type': 'bank_transfer', 'bank_transfer': {'bank': 'permata'}},
+    'mandiri_bill': {'payment_type': 'echannel', 'echannel': {'bill_info1': 'Pembayaran:', 'bill_info2': 'ZARQA'}},
+    'qris': {'payment_type': 'qris', 'qris': {'acquirer': 'gopay'}},
+    'gopay': {'payment_type': 'gopay'},
+    'shopeepay': {'payment_type': 'shopeepay'},
+    'indomaret': {'payment_type': 'cstore', 'cstore': {'store': 'indomaret', 'message': 'ZARQA'}},
+    'alfamart': {'payment_type': 'cstore', 'cstore': {'store': 'alfamart', 'alfamart_free_text_1': 'ZARQA'}},
+}
+CHARGE_URL = f'https://{STATUS_HOST}/v2/charge'
+
+
+def core_expiry(reservation_expires_at: float, now: float | None = None) -> dict:
+    snap = snap_expiry(reservation_expires_at, now)
+    return {'order_time': snap['start_time'], 'expiry_duration': snap['duration'], 'unit': 'minute'}
+
+
+def charge(order_id: str, channel: str, gross_amount: int, item_details: list[dict], customer_details: dict,
+           reservation_expires_at: float) -> dict:
+    """Create a Core API transaction. Raises SnapRejected when Midtrans refuses it outright."""
+    if channel not in CORE_CHANNELS:
+        raise ValueError('Channel needs Snap')
+    if IS_MOCK:
+        return {'order_id': order_id, 'transaction_id': f'MOCK-{order_id}', 'transaction_status': 'pending',
+                'payment_type': CORE_CHANNELS[channel]['payment_type'],
+                'va_numbers': [{'bank': 'bca', 'va_number': '12345678901'}]}
+    payload = {
+        **CORE_CHANNELS[channel],
+        'transaction_details': {'order_id': order_id, 'gross_amount': gross_amount},
+        'item_details': item_details,
+        'customer_details': customer_details,
+        'custom_expiry': core_expiry(reservation_expires_at),
+    }
+    resp = requests.post(CHARGE_URL, headers=_auth_header(), json=payload, timeout=15)
+    if 400 <= resp.status_code < 500:
+        raise SnapRejected(resp.status_code, _error_messages(resp))
+    resp.raise_for_status()
+    body = resp.json()
+    # Core API also reports refusals in the body with HTTP 200.
+    code = str(body.get('status_code', ''))
+    if code.startswith('4'):
+        raise SnapRejected(int(code), _error_messages(resp))
+    if code not in ('200', '201') or body.get('order_id') != order_id:
+        raise requests.HTTPError(f'Unexpected charge response {code}')
+    return body
+
+
+def expire_transaction(order_id: str) -> None:
+    """Close a pending transaction so its VA, QR or code can no longer be paid."""
+    if IS_MOCK:
+        return
+    resp = requests.post(f'https://{STATUS_HOST}/v2/{order_id}/expire', headers=_auth_header(), timeout=10)
+    if resp.status_code >= 500:
+        resp.raise_for_status()
+    # The caller reads the status afterwards, so a refusal (already paid or
+    # already closed) is decided there, not here.
+
+
 def verify_signature(order_id: str, status_code: str, gross_amount: str, signature_key: str) -> bool:
     if IS_MOCK:
         return True

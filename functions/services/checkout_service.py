@@ -200,12 +200,17 @@ def replay(order, fingerprint):
     token = payment.get('snap_token')
     if payment['status'] != 'pending' or order.get('status') != 'awaiting_payment':
         raise CheckoutError(f"Periksa status pesanan {order['id']} sebelum mencoba lagi")
-    if token:
-        return {'order_id': order['id'], 'snap_token': token}
+    if token or payment.get('instructions'):
+        return {'order_id': order['id'], 'snap_token': token, 'replayed': True}
     # Only a Snap request Midtrans rejected outright may be sent again: after a
     # timeout the transaction may already exist, so that order waits for review.
     if not payment.get('snap_rejected') or order.get('reservation_expires_at', 0) < time.time() + 300:
         raise CheckoutError(f"Periksa status pesanan {order['id']} sebelum mencoba lagi")
+    return order_result(order)
+
+
+def order_result(order):
+    """What a payment request needs, rebuilt from a stored order."""
     financials, shipping = order['financials'], order['shipping']
     return {
         'order_id': order['id'],

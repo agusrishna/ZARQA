@@ -121,3 +121,10 @@ def test_muted_kinds_are_skipped():
     assert deliver_order_notices(order_id, paid, shipped) == 1
     ids = [d.id for d in db.collection('users').document(uid).collection('notifications').get()]
     assert ids == [f'{order_id}-ship0-picked_up']
+
+
+def test_buyer_cancel_gets_its_own_notice():
+    from services.buyer_notifications import order_notices
+    after = {'payment': {'status': 'failed'}, 'cancellation': {'by': 'buyer', 'reason': 'other'}}
+    [(notice_id, fields)] = order_notices('ORD-1', {'payment': {'status': 'pending'}}, after)
+    assert notice_id == 'ORD-1-payment-closed' and 'kamu batalkan' in fields['body']

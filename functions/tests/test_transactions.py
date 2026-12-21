@@ -347,27 +347,28 @@ def test_rejected_snap_retries_same_order(shop,monkeypatch):
              'shipping':shipping,'courier':rate,'paymentChannel':'bca_va'}
     req=SimpleNamespace(auth=SimpleNamespace(uid='customer'),data=payload)
     rejected=Mock(side_effect=main.midtrans.SnapRejected(400,['Payment channel is not activated']))
-    monkeypatch.setattr(main.midtrans,'create_snap_transaction',rejected)
+    monkeypatch.setattr(main.midtrans,'charge',rejected)
     with pytest.raises(main.https_fn.HttpsError) as error:
         unwrap(main.checkout_payment)(req)
     assert error.value.details['reason']=='PAYMENT_CHANNEL_REJECTED'
-    oid=rejected.call_args.kwargs['order_id']
+    oid=rejected.call_args.args[0]
     order=db.collection('orders').document(oid)
     assert order.get().get('payment.snap_rejected') is True
     assert not db.collection('payment_reconciliation').document(oid).get().exists
 
     # Another channel pays for the same order and the same reserved stock.
-    created=Mock(return_value={'token':'tok'})
-    monkeypatch.setattr(main.midtrans,'create_snap_transaction',created)
+    created=Mock(return_value={'transaction_id':'trx-1','order_id':oid,'payment_type':'bank_transfer',
+                               'va_numbers':[{'bank':'bni','va_number':'8881234'}]})
+    monkeypatch.setattr(main.midtrans,'charge',created)
     req.data={**payload,'paymentChannel':'bni_va'}
-    assert unwrap(main.checkout_payment)(req)=={'orderId':oid,'snap_token':'tok'}
-    assert created.call_args.kwargs['order_id']==oid
-    assert created.call_args.kwargs['enabled_payments']==['bni_va']
-    assert created.call_args.kwargs['gross_amount']==order.get().get('financials.total')
+    expected={'orderId':oid,'snap_token':None,'channel':'bni_va'}
+    assert unwrap(main.checkout_payment)(req)==expected
+    assert created.call_args.args[:3]==(oid,'bni_va',order.get().get('financials.total'))
     data=order.get().to_dict()['payment']
-    assert data['snap_token']=='tok' and data['channel']=='bni_va' and 'snap_rejected' not in data
+    assert data['instructions']['va_number']=='8881234' and data['channel']=='bni_va'
+    assert 'snap_rejected' not in data and 'snap_token' not in data
     assert stock(ref)==[(1,0),(1,1)]
-    assert unwrap(main.checkout_payment)(req)=={'orderId':oid,'snap_token':'tok'}
+    assert unwrap(main.checkout_payment)(req)==expected
     created.assert_called_once()
 
 
@@ -672,3 +673,32 @@ def test_variant_price_sets_the_line_price_and_package_value(shop):
     assert result['total'] == 100000 + 120000 + 15000
     assert sorted(p['value'] for p in rates.call_args.args[1]) == [100000, 120000]
     assert sum(i['price'] * i['quantity'] for i in checkout.snap_items(result)) == result['total']
+
+
+def test_closed_earlier_attempt_cannot_cancel_but_can_pay(shop):
+    ref,buy,_=shop
+    oid=buy()['order_id']
+    order=db.collection('orders').document(oid)
+    order.update({'payment.provider_order_id':oid+'-2','payment.previous_provider_order_ids':[oid]})
+    # Closing the first bill sends Midtrans's expiry notice: the order stays open.
+    ledger.apply_webhook(oid,'trx-old-'+oid,'expire','215000.00',oid)
+    assert order.get().get('payment.status')=='pending'
+    assert stock(ref)==[(1,1),(1,1)]
+    with pytest.raises(ledger.PaymentMismatch):
+        ledger.apply_webhook(oid,'trx-x-'+oid,'settlement','215000.00',oid+'-9')
+    # Money that still reached the first bill pays the order.
+    ledger.apply_webhook(oid,'trx-old-paid-'+oid,'settlement','215000.00',oid)
+    assert order.get().get('payment.status')=='paid'
+    assert stock(ref)==[(0,0),(0,0)]
+
+
+def test_buyer_cancel_releases_and_keeps_the_reason(shop):
+    ref,buy,_=shop
+    oid=buy()['order_id']
+    ledger.cancel_by_buyer(oid,'change_address')
+    ledger.cancel_by_buyer(oid,'change_address')
+    saved=db.collection('orders').document(oid).get().to_dict()
+    assert saved['status']=='cancelled' and saved['cancellation']['reason']=='change_address'
+    assert stock(ref)==[(1,0),(1,0)]
+    ledger.apply_webhook(oid,'trx-late','settlement','215000.00')
+    assert db.collection('payment_reconciliation').document('trx-late').get().exists
