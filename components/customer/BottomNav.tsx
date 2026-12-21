@@ -2,16 +2,16 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, LayoutGrid, ShoppingCart, Package, User } from 'lucide-react';
+import { Home, LayoutGrid, TicketPercent, Bell, User } from 'lucide-react';
 import { useAuth } from '@/lib/auth/AuthProvider';
-import { useCart } from '@/lib/data/cart';
+import { unreadBadge, useUnreadNotificationCount } from '@/lib/data/notifications';
 import { cn } from '@/lib/cn';
 
 const tabs = [
   { href: '/', label: 'Beranda', icon: Home, match: (p: string) => p === '/' },
   { href: '/kategori', label: 'Kategori', icon: LayoutGrid, match: (p: string) => p.startsWith('/kategori') },
-  { href: '/cart', label: 'Keranjang', icon: ShoppingCart, match: (p: string) => p.startsWith('/cart') },
-  { href: '/orders', label: 'Pesanan', icon: Package, match: (p: string) => p.startsWith('/orders') },
+  { href: '/deals', label: 'Deals', icon: TicketPercent, match: (p: string) => p.startsWith('/deals') },
+  { href: '/notifications', label: 'Notifikasi', icon: Bell, match: (p: string) => p.startsWith('/notifications') },
 ];
 
 // These routes render their own fixed bottom action bar, so the tab nav
@@ -21,9 +21,9 @@ const hiddenPrefixes = ['/product/', '/checkout', '/cart'];
 export function BottomNav() {
   const pathname = usePathname();
   const { user } = useAuth();
-  const { itemCount: cartCount } = useCart();
+  const unread = useUnreadNotificationCount(user?.uid);
   const profileHref = user ? '/profile' : '/login';
-  const profileActive = pathname.startsWith('/profile') || pathname.startsWith('/login') || pathname.startsWith('/register');
+  const profileActive = pathname.startsWith('/profile') || pathname.startsWith('/orders') || pathname.startsWith('/login') || pathname.startsWith('/register');
 
   if (hiddenPrefixes.some((prefix) => pathname.startsWith(prefix))) return null;
 
@@ -42,9 +42,9 @@ export function BottomNav() {
           >
             <span className="relative">
               <Icon size={20} strokeWidth={active ? 2.5 : 2} />
-              {href === '/cart' && cartCount > 0 && (
-                <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold leading-none text-white">
-                  {cartCount > 99 ? '99+' : cartCount}
+              {href === '/notifications' && unread > 0 && (
+                <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold leading-none text-white">
+                  {unreadBadge(unread)}
                 </span>
               )}
             </span>
