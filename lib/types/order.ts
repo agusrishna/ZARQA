@@ -80,12 +80,17 @@ export interface Order {
     channel?: string;
     // How to pay a pending order, copied from Midtrans by the server.
     instructions?: PaymentInstructions;
+    // Midtrans order id of the current bill: "<order id>-<n>" after a method change.
+    provider_order_id?: string;
+    attempt?: number;
     status: PaymentStatus;
     // Server timestamp; read it with toEpochSeconds.
     paid_at?: FirestoreTime;
   };
   status: OrderStatus;
   return_request?: ReturnSummary;
+  // Set when the buyer cancelled before paying.
+  cancellation?: { by: 'buyer'; reason: string; at?: FirestoreTime };
   reservation_expires_at?: number;
   createdAt: number;
   updatedAt: number;
@@ -101,6 +106,10 @@ export interface PaymentInstructions {
   store?: string;
   // Jakarta time, "YYYY-MM-DD HH:mm:ss".
   expiry_time?: string;
+  // QRIS / GoPay QR payload, drawn on the page.
+  qr_string?: string;
+  // Opens the e-wallet app (GoPay, ShopeePay).
+  deeplink?: string;
 }
 
 export interface OrderInternalFinancials {

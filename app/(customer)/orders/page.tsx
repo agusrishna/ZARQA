@@ -12,6 +12,7 @@ import type { Order } from '@/lib/types/order';
 import { activeReturnStatuses, returnLabels } from '@/lib/types/returns';
 import { Tabs } from '@/components/ui/Tabs';
 import { formatRupiah } from '@/lib/format';
+import { formatDeadline } from '@/lib/payment/channels';
 
 const STATUS_LABEL: Record<Order['status'], string> = {
   awaiting_payment: 'Menunggu Pembayaran',
@@ -38,6 +39,12 @@ function pageLink(tab: string, navigation?: ['after' | 'before', string]) {
   if (navigation) params.set(...navigation);
   const query = params.toString();
   return query ? '/orders?'+query : '/orders';
+}
+
+/** "Bayar sebelum 22 Des 2026, 21:03" under an unpaid order, like Shopee. */
+function PayBefore({ order }: { order: Order }) {
+  const due = formatDeadline(order.payment?.instructions?.expiry_time ?? order.reservation_expires_at);
+  return due ? <p className="text-xs text-neutral-500">Bayar sebelum {due} WIB</p> : null;
 }
 
 export default function MyOrdersPage() {
@@ -126,7 +133,8 @@ function BuyerOrderPage({uid,tab,after,before}: {uid:string;tab:string;after:str
         const units = order.items?.reduce((sum,item)=>sum+item.quantity,0) ?? 0;
         const unpaid = order.payment?.status==='pending' && order.status==='awaiting_payment';
         return (
-          <Link key={order.id} href={`/orders/${encodeURIComponent(order.id)}`} className="block space-y-2 rounded-lg border border-neutral-200 p-3 text-sm">
+          <div key={order.id} className="space-y-2 rounded-lg border border-neutral-200 p-3 text-sm">
+          <Link href={`/orders/${encodeURIComponent(order.id)}`} className="block space-y-2">
             <div className="flex flex-wrap justify-between gap-2 text-xs">
               <span className="break-all text-neutral-500">{order.id}</span>
               <span className="font-semibold text-neutral-900">{tab==='returns' && order.return_request ? returnLabels[order.return_request.status] : STATUS_LABEL[order.status]}</span>
@@ -143,11 +151,13 @@ function BuyerOrderPage({uid,tab,after,before}: {uid:string;tab:string;after:str
                 </div>
               </div>
             )}
+          </Link>
             <div className="flex items-center justify-between gap-2 border-t border-neutral-100 pt-2">
               <span className="text-neutral-600">{units} produk · Total <span className="font-semibold text-neutral-900">{formatRupiah(order.financials?.total??0)}</span></span>
-              {unpaid && <span className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-semibold text-white">Bayar Sekarang</span>}
+              {unpaid && <Link href={`/orders/${encodeURIComponent(order.id)}/pay`} className="shrink-0 rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-white">Bayar Sekarang</Link>}
             </div>
-          </Link>
+            {unpaid && <PayBefore order={order} />}
+          </div>
         );
       })}
       {!error && items && (items.previous || items.next) && (
