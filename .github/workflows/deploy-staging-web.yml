@@ -72,8 +72,12 @@ jobs:
       # Web App, builds outside the repository root, or serves another URL.
       - name: Confirm the staging App Hosting backend
         run: |
-          ./node_modules/.bin/firebase apphosting:backends:list \
-            --project "$FIREBASE_STAGING_PROJECT" --json > "$RUNNER_TEMP/backends.json"
+          if ! ./node_modules/.bin/firebase apphosting:backends:list \
+            --project "$FIREBASE_STAGING_PROJECT" --json > "$RUNNER_TEMP/backends.json"; then
+            jq -r '.error // "App Hosting backend listing failed without a CLI error message."' \
+              "$RUNNER_TEMP/backends.json" >&2
+            exit 1
+          fi
           node scripts/staging-web.cjs backend "$RUNNER_TEMP/backends.json" >> "$GITHUB_ENV"
 
       # Queries the web build depends on fail until their indexes are built.
