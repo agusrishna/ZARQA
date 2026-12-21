@@ -12,6 +12,12 @@ function stagingBackendUrl(payload, project, backendId) {
     throw new Error('Expected exactly one matching staging App Hosting backend.');
   }
   const [backend] = matches;
+  const location = backend.name.split('/')[3];
+  const expectedName = `projects/${project}/locations/${location}/backends/${backendId}`;
+  const expectedRepository = `projects/${project}/locations/${location}/connections/apphosting-github-conn-c445pxo/gitRepositoryLinks/agusrishna-ZARQA`;
+  if (backend.name !== expectedName || backend.codebase?.repository !== expectedRepository) {
+    throw new Error('The staging backend must be linked to the ZARQA repository in this project.');
+  }
   if (backend.environment !== 'staging' || !backend.appId || backend.deleteTime ||
       !backend.codebase?.repository || !['', '.', '/'].includes(backend.codebase.rootDirectory ?? '')) {
     throw new Error('Set the backend environment to staging and link the repository root and a Firebase Web App.');
@@ -20,7 +26,6 @@ function stagingBackendUrl(payload, project, backendId) {
   if (override && override.value !== 'staging') {
     throw new Error('The App Hosting environment override must select staging.');
   }
-  const location = backend.name.split('/')[3];
   const expected = 'https://' + backendId + '--' + project + '.' + location + '.hosted.app';
   if (backend.uri !== expected && backend.uri !== expected.slice('https://'.length)) {
     throw new Error('The App Hosting URL does not match the configured staging project and backend.');
