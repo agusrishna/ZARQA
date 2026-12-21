@@ -1,8 +1,9 @@
 'use client';
 
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { collection, onSnapshot, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -24,7 +25,7 @@ const STATUS_LABEL: Record<Order['status'], string> = {
 const TABS = [
   { value: 'all', label: 'Semua' },
   { value: 'unpaid', label: 'Belum Bayar' },
-  { value: 'preparing', label: 'Disiapkan' },
+  { value: 'preparing', label: 'Dikemas' },
   { value: 'shipped', label: 'Dikirim' },
   { value: 'completed', label: 'Selesai' },
   { value: 'cancelled', label: 'Dibatalkan' },
@@ -46,12 +47,19 @@ export default function MyOrdersPage() {
 function MyOrders() {
   const { user, loading } = useAuth();
   const params = useSearchParams();
+  const router = useRouter();
+  // Midtrans sends the buyer back here with ?order_id=…; open that order.
+  const returned = params.get('order_id');
+  const returnedOrder = returned && /^[A-Za-z0-9_-]{1,128}$/.test(returned) ? returned : null;
+  useEffect(() => {
+    if (returnedOrder) router.replace(`/orders/${encodeURIComponent(returnedOrder)}`);
+  }, [returnedOrder, router]);
   const requested = params.get('tab');
   const tab = TABS.some(item=>item.value===requested) ? requested! : 'all';
   const after = params.get('after');
   const before = params.get('before');
 
-  if (loading) return <p role="status" className="p-4">Memuat pesanan…</p>;
+  if (loading || returnedOrder) return <p role="status" className="p-4">Memuat pesanan…</p>;
   if (!user) return <p className="p-6 text-center text-neutral-500">Silakan <Link className="underline" href="/login">masuk</Link> untuk melihat pesanan.</p>;
 
   return (
@@ -112,15 +120,36 @@ function BuyerOrderPage({uid,tab,after,before}: {uid:string;tab:string;after:str
           {(after || before) && <OrderPageLink href={pageLink(tab)}>Halaman pertama</OrderPageLink>}
         </div>
       )}
-      {!error && items?.orders.map(order=>(
-        <Link key={order.id} href={`/orders/${encodeURIComponent(order.id)}`} className="block rounded-lg border border-neutral-200 p-3 text-sm">
-          <div className="flex flex-wrap justify-between gap-2">
-            <span className="font-medium break-all">{order.id}</span>
-            <span className="text-neutral-500">{tab==='returns' && order.return_request ? returnLabels[order.return_request.status] : STATUS_LABEL[order.status]}</span>
-          </div>
-          <p className="text-neutral-500">{order.items?.length??0} produk · {formatRupiah(order.financials?.total??0)}</p>
-        </Link>
-      ))}
+      {!error && items?.orders.map(order=>{
+        const first = order.items?.[0];
+        const more = (order.items?.length ?? 0) - 1;
+        const units = order.items?.reduce((sum,item)=>sum+item.quantity,0) ?? 0;
+        const unpaid = order.payment?.status==='pending' && order.status==='awaiting_payment';
+        return (
+          <Link key={order.id} href={`/orders/${encodeURIComponent(order.id)}`} className="block space-y-2 rounded-lg border border-neutral-200 p-3 text-sm">
+            <div className="flex flex-wrap justify-between gap-2 text-xs">
+              <span className="break-all text-neutral-500">{order.id}</span>
+              <span className="font-semibold text-neutral-900">{tab==='returns' && order.return_request ? returnLabels[order.return_request.status] : STATUS_LABEL[order.status]}</span>
+            </div>
+            {first && (
+              <div className="flex gap-3">
+                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded bg-neutral-100">
+                  {first.image && <Image src={first.image} alt={first.name} fill sizes="64px" className="object-cover" />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-2 text-neutral-900">{first.name}</p>
+                  <p className="text-xs text-neutral-500">{[first.color, first.size].filter(Boolean).join(', ')} · x{first.quantity}</p>
+                  {more > 0 && <p className="text-xs text-neutral-500">+{more} produk lainnya</p>}
+                </div>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2 border-t border-neutral-100 pt-2">
+              <span className="text-neutral-600">{units} produk · Total <span className="font-semibold text-neutral-900">{formatRupiah(order.financials?.total??0)}</span></span>
+              {unpaid && <span className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-semibold text-white">Bayar Sekarang</span>}
+            </div>
+          </Link>
+        );
+      })}
       {!error && items && (items.previous || items.next) && (
         <nav aria-label="Halaman pesanan" className="flex gap-4">
           {items.previous && <OrderPageLink rel="prev" href={pageLink(tab,['before',items.previous])}>Sebelumnya</OrderPageLink>}

@@ -100,6 +100,8 @@ Nama secret di Secret Manager berlaku untuk seluruh project, jadi staging memaka
 
 Untuk key Midtrans yang dibuat setelah pemisahan kredensial 28 Oktober 2026, ambil **Signature Secret Key** dari dashboard Sandbox Payment, bukan Server Key. Verifikasi webhook memakai `MIDTRANS_SIGNATURE_SECRET_KEY`; fallback ke Server Key hanya untuk akun lama yang kedua nilainya memang masih sama. Staging mewajibkan Signature Secret Key saat Server Key diisi. Client Key sandbox dipakai `snap.js` pada web sebagai `NEXT_PUBLIC_MIDTRANS_CLIENT_KEY` dengan `NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION=false` saat build App Hosting staging. Client Key memang tampak di browser; Server Key dan Signature Secret Key tidak boleh berada di variabel `NEXT_PUBLIC_*` atau repository.
 
+Di dashboard Midtrans Sandbox (Settings › Payment), isi **Payment Notification URL** dengan `https://us-central1-zarqa-erp-system.cloudfunctions.net/zarqa-staging-midtrans_webhook` dan **Finish Redirect URL** dengan `https://zarqa-staging--zarqa-erp-system.asia-southeast1.hosted.app/orders`. Halaman `/orders` membuka pesanan dari `?order_id=` yang dikirim Midtrans. Kalau notifikasi terlambat, halaman pesanan pembeli tetap menanyakan status langsung ke Midtrans lewat `refresh_payment_status`.
+
 Buat secret dari mesin pemilik project, bukan dari CI, dan jangan simpan nilainya di repository atau log:
 
 ```powershell

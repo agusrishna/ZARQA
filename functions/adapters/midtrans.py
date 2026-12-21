@@ -43,7 +43,8 @@ def _auth_header() -> dict:
 
 
 def create_snap_transaction(order_id: str, gross_amount: int, item_details: list[dict], customer_details: dict,
-                            reservation_expires_at: float | None = None) -> dict:
+                            reservation_expires_at: float | None = None,
+                            enabled_payments: list[str] | None = None) -> dict:
     if IS_MOCK:
         return {
             'token': f'MOCK-SNAP-{order_id}',
@@ -57,6 +58,9 @@ def create_snap_transaction(order_id: str, gross_amount: int, item_details: list
     }
     if reservation_expires_at is not None:
         payload['expiry'] = snap_expiry(reservation_expires_at)
+    if enabled_payments:
+        # Snap opens straight on the channel the buyer chose at checkout.
+        payload['enabled_payments'] = enabled_payments
     resp = requests.post(SNAP_URL, headers=_auth_header(), json=payload, timeout=10)
     resp.raise_for_status()
     return resp.json()
