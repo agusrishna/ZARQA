@@ -11,7 +11,7 @@ import type { Order } from '@/lib/types/order';
 import {
   RESI_PAPER_SIZES, RESI_TEMPLATES, buildResiDocument, openResiPrintWindow, paperMm, writeResiPrintWindow, type ResiDesign,
 } from '@/lib/seller/resiLabel';
-import { loadResiDesign, orderToResiView, saveResiDesign, type ResiSender } from '@/lib/seller/orderResiLabel';
+import { ZARQA_WATERMARK, loadResiDesign, orderToResiView, saveResiDesign, type ResiSender } from '@/lib/seller/orderResiLabel';
 
 type Paper = 'a4' | '8x10cm' | '10x15cm';
 type LabelResult = {mode?: 'pdf'|'preview'; status?: string; jobId?: string; url?: string; partial?: boolean; count?: number; total?: number};
@@ -75,7 +75,7 @@ function SelectedLabels({selection}: {selection:string}) {
   useEffect(()=>{
     if(!orders?.length)return;
     let active=true;
-    buildResiDocument(orders.map(order=>orderToResiView(order,sender)),design,{origin:window.location.origin,title:'Pratinjau resi ZARQA'})
+    buildResiDocument(orders.map(order=>orderToResiView(order,sender)),design,{origin:window.location.origin,title:'Pratinjau resi ZARQA',watermark:ZARQA_WATERMARK})
       .then(html=>{if(active)setPreview(html);},()=>{if(active)setPrintError('Pratinjau resi belum bisa dibuat.');});
     return ()=>{active=false;};
   },[orders,sender,design]);
@@ -92,7 +92,7 @@ function SelectedLabels({selection}: {selection:string}) {
     if(!win){setPrintError('Jendela cetak diblokir browser. Izinkan pop-up lalu coba lagi.');return;}
     try{
       const html=await buildResiDocument(orders.map(order=>orderToResiView(order,sender)),design,
-        {origin:window.location.origin,autoPrint:true,printedAt:new Date(),title:'Resi ZARQA'});
+        {origin:window.location.origin,autoPrint:true,printedAt:new Date(),title:'Resi ZARQA',watermark:ZARQA_WATERMARK});
       writeResiPrintWindow(win,html);
     }catch{
       win.close();
@@ -166,6 +166,7 @@ function SelectedLabels({selection}: {selection:string}) {
               <label>Isi paket<select value={design.posisiIsi} onChange={event=>changeDesign({posisiIsi:event.target.value as ResiDesign['posisiIsi']})} className="block rounded border p-2">
                 <option value="atas">Di atas penerima</option><option value="bawah">Di bawah penerima</option>
               </select></label>
+              <label className="flex items-end gap-1"><input type="checkbox" checked={design.showWatermark} onChange={event=>changeDesign({showWatermark:event.target.checked})}/>Watermark ZARQA</label>
               <label>Kertas<select value={design.ukuran} onChange={event=>changeDesign({ukuran:event.target.value as ResiDesign['ukuran']})} className="block rounded border p-2">
                 {RESI_PAPER_SIZES.filter(p=>p.id!=='custom').map(p=>(<option key={p.id} value={p.id}>{p.label} mm</option>))}
               </select></label>

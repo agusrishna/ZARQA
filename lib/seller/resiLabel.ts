@@ -1,6 +1,9 @@
 // Desain resi ZARQA, dipindah dari aplikasi ZARQA List Order (src/utils/resiConverterPrint.ts) supaya label
 // Seller Center sama dengan label Order List. Bagian pembaca PDF marketplace tidak ikut: di sini label dibuat
 // dari pesanan ZARQA (lihat lib/seller/orderResiLabel.ts).
+import { KURIR_HEADER_CSS, Z_QR_CSS, escapeHtml, kurirHeaderHtml, loadKurirLogos, zQrHtml } from '@/lib/seller/resiKurir';
+
+export { escapeHtml };
 // Satu fungsi render (renderResiDocument) dipakai PREVIEW (iframe srcDoc) dan CETAK (jendela baru) supaya
 // hasil cetak = preview. Monokrom untuk printer thermal 203 dpi; barcode & QR dibuat sebagai SVG vektor.
 
@@ -22,15 +25,6 @@ export interface WatermarkConfig {
   rotation: number;
   logoEnabled: boolean;
   logoOpacity: number;
-}
-
-export function escapeHtml(value: unknown): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 const qrValue = (value: string): string =>
@@ -213,16 +207,18 @@ export interface ResiCodes {
   itemQrMm?: number;
 }
 
-export const AWB_BARCODE_MAX_MM = 70.6; // 100 − 2×3 padding − 21 QR − 2,4 gap
+/** Jarak isi dari tepi kiri/kanan kertas: garis tepi (4,4 mm) + ruang dalam — No. resi tegak di luar garis. */
+export const SIDE_MM = 6;
+export const AWB_BARCODE_MAX_MM = 88; // 100 − 2×6 tepi: barcode resi selebar label
 export const ORDER_BARCODE_MAX_MM = 52;
 /** Kertas pendek (< 110 mm) → QR resi diperkecil supaya bagian atas label tetap muat. */
 export const awbQrMm = (design: ResiDesign): number => (paperMm(design).h < 110 ? 16 : AWB_QR_MM);
-/** Lebar maksimal barcode mengikuti lebar kertas (100 mm → 70,6 / 52 seperti semula). */
+/** Lebar maksimal barcode mengikuti lebar kertas (100 mm → 88 selebar label / 52). */
 export function barcodeMaxMm(design: ResiDesign): { awb: number; order: number } {
   const { w } = paperMm(design);
   return {
-    awb: Math.round((w - 6 - awbQrMm(design) - 2.4) * 10) / 10,
-    order: Math.min(ORDER_BARCODE_MAX_MM, w - 6 - 20),
+    awb: w - 2 * SIDE_MM,
+    order: Math.min(ORDER_BARCODE_MAX_MM, w - 2 * SIDE_MM - 20),
   };
 }
 export const AWB_BARCODE_H_MM = 14;
@@ -257,9 +253,11 @@ export function code128Svg(toSVG: ToSvg, text: string, maxWidthMm: number, heigh
  * QR ECC M: bwip menggambar 2 unit per modul; quiet zone 4 modul putih di dalam SVG. Sisi = minMm, membesar
  * (maks. maxMm) kalau isinya padat supaya modul tidak lebih kecil dari ±0,33 mm.
  */
-export function qrSvg(toSVG: ToSvg, text: string, minMm: number, maxMm = minMm): { svg: string; sizeMm: number } {
+export function qrSvg(
+  toSVG: ToSvg, text: string, minMm: number, maxMm = minMm, eclevel: 'M' | 'H' = 'M',
+): { svg: string; sizeMm: number } {
   if (!text) return { svg: '', sizeMm: 0 };
-  const { w, inner } = svgParts(toSVG({ bcid: 'qrcode', text, scale: 1, eclevel: 'M', paddingwidth: 0, paddingheight: 0 }));
+  const { w, inner } = svgParts(toSVG({ bcid: 'qrcode', text, scale: 1, eclevel, paddingwidth: 0, paddingheight: 0 }));
   const unit = (w / 2 - 21) % 4 === 0 ? 2 : 1;
   const q = 4 * unit;
   const total = w + 2 * q;
@@ -273,7 +271,8 @@ export function qrSvg(toSVG: ToSvg, text: string, minMm: number, maxMm = minMm):
 export async function buildResiCodes(view: ResiLabelView, design: ResiDesign): Promise<ResiCodes> {
   const bwipjs = await import('bwip-js/browser');
   const toSVG = bwipjs.toSVG as unknown as ToSvg;
-  const itemQr = qrSvg(toSVG, view.itemQr, itemQrMm(design), ITEM_QR_MAX_MM);
+  // QR isi paket berlencana "Z" di tengah → koreksi galat H supaya bagian yang tertutup tetap terbaca.
+  const itemQr = qrSvg(toSVG, view.itemQr, itemQrMm(design), ITEM_QR_MAX_MM, 'H');
   const max = barcodeMaxMm(design);
   return {
     awbBarcode: code128Svg(toSVG, view.noResi, max.awb, AWB_BARCODE_H_MM),
@@ -294,18 +293,20 @@ body{font-family:'Plus Jakarta Sans Variable',sans-serif;color:#000}
 [hidden]{display:none!important}
 .label{--fs:1;width:${w}mm;height:${h}mm;overflow:hidden;page-break-after:always;break-after:page;background:#fff;position:relative}
 .label:last-of-type{page-break-after:auto;break-after:auto}
-.inner{position:relative;z-index:1;min-height:${h}mm;padding:3mm 3mm 3.6mm;display:flex;flex-direction:column}
+.inner{position:relative;z-index:1;min-height:${h}mm;padding:3mm ${SIDE_MM}mm 3.6mm;display:flex;flex-direction:column}
+/* Garis tepi + No. resi tegak di luar garis (kiri & kanan) — gaya resi marketplace. */
+.label::before{content:'';position:absolute;inset:1.6mm 4.4mm 2.4mm;border:.35mm solid #000;z-index:2;pointer-events:none}
+.side{position:absolute;z-index:2;font-family:'JetBrains Mono Variable',monospace;font-size:6pt;font-weight:700;letter-spacing:.06em;line-height:1;white-space:nowrap}
+.side-l{left:2.3mm;transform:translate(-50%,-50%) rotate(-90deg)}
+.side-r{right:2.3mm;transform:translate(50%,-50%) rotate(90deg)}
 .printed{position:absolute;left:3mm;right:3mm;bottom:.7mm;z-index:2;font-size:5pt;font-weight:600;letter-spacing:.04em;text-align:center;line-height:1;white-space:nowrap}
 .listref{display:flex;align-items:center;gap:2mm;padding:1mm 0;border-bottom:.35mm solid #000;font-size:calc(var(--fs)*8pt);font-weight:800;line-height:1.15;overflow-wrap:anywhere}
 .k{font-size:calc(var(--fs)*5.6pt);font-weight:800;letter-spacing:.16em;text-transform:uppercase;line-height:1.1}
 .sort-code,.awb-no,.order-no,.to-phone,.it-qty,.sort-side span{font-family:'JetBrains Mono Variable',monospace}
 .top{display:flex;flex-wrap:wrap;align-items:stretch;gap:2.5mm;padding-bottom:2mm}
 .part-head{background:#000;color:#fff;border-radius:1.2mm;padding:.8mm 2mm;margin-bottom:1.2mm;font-size:calc(var(--fs)*6.4pt);font-weight:800;letter-spacing:.08em;overflow-wrap:anywhere}
-.carrier{display:flex;flex-direction:column;justify-content:center;gap:1mm;min-width:0}
-.via{font-size:calc(var(--fs)*6.4pt);font-weight:700;letter-spacing:.12em;text-transform:uppercase;border:.3mm solid #000;border-radius:5mm;padding:.5mm 2mm;align-self:flex-start;white-space:nowrap}
-.carrier-row{display:flex;align-items:center;gap:2mm}
-.carrier-name{font-size:calc(var(--fs)*17pt);font-weight:800;letter-spacing:-.025em;line-height:1;white-space:nowrap}
-.svc{background:#000;color:#fff;font-weight:800;font-size:calc(var(--fs)*10pt);padding:.5mm 2mm;border-radius:1.2mm;letter-spacing:.04em}
+${KURIR_HEADER_CSS}
+${Z_QR_CSS}
 .cod{margin-left:auto;min-width:27mm;border:.7mm solid #000;border-radius:2.4mm;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1mm 2mm;text-align:center}
 .cod b{font-size:calc(var(--fs)*14pt);font-weight:800;letter-spacing:.02em;line-height:1}
 .cod small{font-size:calc(var(--fs)*5.6pt);font-weight:800;letter-spacing:.12em;margin-top:.6mm}
@@ -319,12 +320,20 @@ body{font-family:'Plus Jakarta Sans Variable',sans-serif;color:#000}
 .sort-side{margin-left:auto;display:flex;flex-direction:column;gap:1mm;align-items:flex-end;min-width:0;max-width:46%}
 .sort-side span{border:.4mm solid #fff;border-radius:1.2mm;padding:.4mm 2mm;font-weight:800;font-size:max(8pt,calc(var(--fs)*11pt));max-width:100%;white-space:nowrap}
 .sort-side span.long{white-space:normal;overflow-wrap:anywhere;text-align:right;line-height:1.15;font-size:max(7pt,calc(var(--fs)*8.5pt))}
-.awb{display:grid;grid-template-columns:1fr ${awbQr}mm;gap:2.4mm;align-items:center;padding:2mm 0 1.6mm;border-bottom:.35mm solid #000}
-.awb.stack{grid-template-columns:1fr}
-.awb.stack .awb-qr{justify-self:center}
+.awb{padding:2mm 0 1.6mm;border-bottom:.35mm solid #000}
+/* QR resi kurir di pojok kanan atas, terpisah dari barcode — dipindai terpisah oleh kurir. COD di kepala, sebelah kode layanan. */
+.top{display:grid;grid-template-columns:minmax(0,1fr) ${awbQr}mm;column-gap:2.5mm;row-gap:1.6mm}
+/* Kepala kurir + kartu kode sortir di kolom kiri; QR resi kurir sendiri di kanan setinggi keduanya. */
+.top>.kh,.top>.sort{grid-column:1}
+.top>.awb-qr{grid-column:2;grid-row:1 / span 2;align-self:center}
+.kh>.cod{margin:0;min-width:0;flex-direction:row;gap:1.2mm;padding:.5mm 1.6mm;border-width:.5mm;border-radius:1.4mm}
+.kh>.cod b,.kh>.cod.is-cod b{font-family:'Plus Jakarta Sans Variable',sans-serif;font-size:17pt;line-height:1;white-space:nowrap}
+.kh>.cod small,.kh>.cod.is-cod small{margin:0;max-width:12mm;font-size:4.8pt;letter-spacing:.04em;line-height:1.1;text-align:left}
 .bc{display:flex;justify-content:center;align-items:center}
 .bc svg,.qr svg{display:block;flex:none}
 .awb-bc{height:${AWB_BARCODE_H_MM}mm}
+/* Barcode resi direntang selebar label (gaya resi marketplace); modul tetap ≥ ukuran asal. */
+.awb-bc svg{width:100%!important}
 .awb-no{display:flex;align-items:baseline;justify-content:center;gap:2mm;font-weight:800;font-size:calc(var(--fs)*13.5pt);letter-spacing:.08em;margin-top:1.1mm;white-space:nowrap}
 .awb-no .k{font-family:'Plus Jakarta Sans Variable',sans-serif;letter-spacing:.14em}
 .tnc{font-size:calc(var(--fs)*5pt);text-align:center;margin-top:.4mm}
@@ -398,6 +407,8 @@ body{font-family:'Plus Jakarta Sans Variable',sans-serif;color:#000}
 .tpl-ringkas .to-name{font-size:calc(var(--fs)*13pt)}
 ${w < 90 ? `/* Kertas sempit: meta 2 kolom, QR isi paket di bawah daftar item, label "NO. RESI" di atas nomornya */
 .items.has-qr{grid-template-columns:1fr}
+.kh-svc,.kh>.cod b,.kh>.cod.is-cod b{font-size:11pt}
+.kh>.cod small{display:none}
 .awb-left{min-width:0}
 .awb-no{flex-wrap:wrap;row-gap:0}
 .meta{grid-template-columns:repeat(2,1fr)!important}
@@ -540,6 +551,8 @@ export interface RenderOptions {
   title?: string;
   /** Waktu cetak — ditulis kecil di ujung bawah setiap lembar. */
   printedAt?: Date;
+  /** Logo kurir (data URL) per id kurir — dari loadKurirLogos. */
+  kurirLogos?: Record<string, string>;
 }
 
 /** "Dicetak 14/12/2026 10:42" */
@@ -567,7 +580,7 @@ function renderItems(view: ResiLabelView, codes: ResiCodes, design: ResiDesign):
       <div class="items-head"><span>ISI PAKET</span><span>${view.items.length} varian · ${view.totalQty} pcs</span></div>${rows}
       <div class="more" hidden></div>
     </div>
-    ${showQr ? `<div class="pack-qr"><div class="qr">${codes.itemQr}</div><div class="cap">SCAN ISI PAKET</div></div>` : ''}
+    ${showQr ? `<div class="pack-qr"><div class="qr">${zQrHtml(codes.itemQr)}</div><div class="cap">SCAN ISI PAKET</div></div>` : ''}
   </section>`;
 }
 
@@ -579,6 +592,11 @@ function renderLabel(view: ResiLabelView, codes: ResiCodes, design: ResiDesign, 
   const sortSide = view.sortSide.length
     ? `<div class="sort-side">${view.sortSide.map(s => `<span${s.length > 12 ? ' class="long"' : ''}>${e(s)}</span>`).join('')}</div>`
     : '';
+  // Kode sortir sebaris penuh: huruf dikecilkan sesuai panjangnya supaya muat di kartu (kolom kiri, sebelah QR).
+  // Lebar kartu = kertas − tepi − kolom QR − gap − padding; huruf mono ±0,62 em per karakter.
+  const sortLen = Math.max(1, (view.sortCode || '—').length);
+  const sortAvailMm = (paperMm(design).w - 2 * SIDE_MM - awbQrMm(design) - 2.5 - 6) * (sortSide ? 0.52 : 1);
+  const sortFitPt = Math.floor((sortAvailMm / (sortLen * 0.62)) * 2.835 * 10) / 10;
   const p = view.penerima;
   const meta = view.meta.filter(m => design.showMetaTanggal || !m.tanggal);
   const items = renderItems(view, codes, design);
@@ -598,11 +616,13 @@ function renderLabel(view: ResiLabelView, codes: ResiCodes, design: ResiDesign, 
   </div>` : '';
 
   // Barcode AWB lebih lebar dari ruang di samping QR (kertas sempit + resi panjang) → QR pindah ke bawah barcode.
-  const awbStack = Number(/width="([\d.]+)mm"/.exec(codes.awbBarcode)?.[1] ?? 0) > barcodeMaxMm(design).awb;
   const printed = opts.printedAt ? `<div class="printed">${e(formatPrintedAt(opts.printedAt))}</div>` : '';
   const listRef = view.listRef ? `<section class="listref"><span class="tag">LIST</span><span>${e(view.listRef)}</span></section>` : '';
   // Lembar lanjutan = HANYA baris isi paket yang tidak muat di lembar 1 (dikloning script fit bila perlu).
-  const contTemplate = `<template class="cont-tpl"><article class="label cont" data-id="${e(view.key)}#2">${printed}
+  const sides = view.noResi
+    ? ['l', 'r'].flatMap(s => [30, 72].map(t => `<span class="side side-${s}" style="top:${t}%" aria-hidden="true">${e(view.noResi)}</span>`)).join('')
+    : '';
+  const contTemplate = `<template class="cont-tpl"><article class="label cont" data-id="${e(view.key)}#2">${printed}${sides}
  <div class="inner">
   ${listRef}
   <section class="items cont-items">
@@ -612,26 +632,22 @@ function renderLabel(view: ResiLabelView, codes: ResiCodes, design: ResiDesign, 
 </article></template>`;
 
   return `
-<article class="label" data-id="${e(view.key)}" data-awb="${e(view.noResi)}" style="--fs:${(design.fontScale / 100).toFixed(3)}">${watermark}${printed}
+<article class="label" data-id="${e(view.key)}" data-awb="${e(view.noResi)}" style="--fs:${(design.fontScale / 100).toFixed(3)}">${watermark}${printed}${sides}
  <div class="inner">
   <header class="top">
-    <div class="carrier">
-      <div class="via">${e(view.platformLabel)}</div>
-      <div class="carrier-row"><span class="carrier-name">${e(view.kurirNama)}</span>${view.layanan ? `<span class="svc">${e(view.layanan)}</span>` : ''}</div>
-    </div>
-    ${cod}
+    ${kurirHeaderHtml({ nama: view.kurirNama, layanan: view.layanan, via: view.platformLabel, logos: opts.kurirLogos, extra: cod })}
+    <div class="qr awb-qr">${codes.awbQr}</div>
+    <section class="sort">
+      <div class="sort-main"><div class="k">${e(view.sortLabel)}</div><div class="sort-code" style="font-size:min(max(17pt,calc(var(--fs)*23pt)),${sortFitPt}pt)">${e(view.sortCode || '—')}</div></div>
+      ${sortSide}
+    </section>
   </header>
-  <section class="sort">
-    <div class="sort-main"><div class="k">${e(view.sortLabel)}</div><div class="sort-code">${e(view.sortCode || '—')}</div></div>
-    ${sortSide}
-  </section>
-  <section class="awb${awbStack ? ' stack' : ''}">
+  <section class="awb">
     <div class="awb-left">
       <div class="bc awb-bc">${codes.awbBarcode}</div>
       <div class="awb-no"><span class="k">NO. RESI</span>${e(view.noResi)}</div>
       ${view.tnc ? `<div class="tnc">${e(view.tnc)}</div>` : ''}
     </div>
-    <div class="qr awb-qr">${codes.awbQr}</div>
   </section>
   ${design.posisiIsi === 'atas' ? items : ''}
   ${penerima}
@@ -681,20 +697,21 @@ export function resiFontCss(origin: string): string {
   ].join('\n');
 }
 
-/** Siapkan barcode/QR lalu render. */
+/** Siapkan barcode/QR dan logo kurir lalu render. */
 export async function buildResiDocument(
   views: ResiLabelView[],
   design: ResiDesign,
-  opts: Omit<RenderOptions, 'fontCss'> & { origin: string },
+  opts: Omit<RenderOptions, 'fontCss' | 'kurirLogos'> & { origin: string },
 ): Promise<string> {
-  const codes = await Promise.all(views.map(v => buildResiCodes(v, design)));
-  return renderResiDocument(views.map((view, i) => ({ view, codes: codes[i] })), design, { ...opts, fontCss: resiFontCss(opts.origin) });
+  const [codes, kurirLogos] = await Promise.all([
+    Promise.all(views.map(v => buildResiCodes(v, design))),
+    loadKurirLogos(views.map(v => v.kurirNama)),
+  ]);
+  return renderResiDocument(views.map((view, i) => ({ view, codes: codes[i] })), design,
+    { ...opts, fontCss: resiFontCss(opts.origin), kurirLogos });
 }
 
-/**
- * Buka jendela cetak SINKRON (dipanggil langsung di handler klik supaya tidak diblokir popup blocker),
- * lalu isi setelah dokumen siap. null = popup diblokir browser.
- */
+/** Buka jendela cetak di dalam handler klik supaya tidak diblokir popup blocker. null = diblokir. */
 export function openResiPrintWindow(): Window | null {
   const w = window.open('', '_blank', 'width=480,height=760');
   if (w) w.document.write('<p style="font-family:sans-serif;padding:16px">Menyiapkan label…</p>');

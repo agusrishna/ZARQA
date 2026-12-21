@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Order } from '../lib/types/order';
 import { DEFAULT_RESI_DESIGN, renderResiDocument, buildResiCodes } from '../lib/seller/resiLabel';
-import { loadResiDesign, modelName, orderToResiView, saveResiDesign } from '../lib/seller/orderResiLabel';
+import { ZARQA_RESI_DESIGN, loadResiDesign, modelName, orderToResiView, saveResiDesign } from '../lib/seller/orderResiLabel';
 
 const order = {
   id: 'ORD-TEST-1',
@@ -26,8 +26,9 @@ test('short model names drop the store prefix and the marketing title', () => {
 test('an order becomes an Order List label view', () => {
   const view = orderToResiView(order, { originName: 'Gudang ZARQA', originPhone: '0811', originAreaLabel: 'Ciwidey' });
   assert.equal(view.kurirNama, 'SICEPAT');
+  assert.equal(orderToResiView({ ...order, shipping: { ...order.shipping, courier: 'jnt' } } as Order, null).kurirNama, 'J&T EXPRESS');
   assert.equal(view.layanan, 'REG');
-  assert.equal(view.cod, false);
+  assert.equal(view.cod, null);
   assert.equal(view.noResi, 'WYB-1797852851446');
   assert.equal(view.sortCode, '40131');
   assert.deepEqual(view.sortSide, ['BANDUNG', 'COBLONG']);
@@ -57,14 +58,14 @@ test('barcodes and QR codes render as SVG', async () => {
 test('the saved design is checked before use', () => {
   const store = new Map<string, string>();
   const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
-  assert.deepEqual(loadResiDesign(storage), DEFAULT_RESI_DESIGN);
+  assert.deepEqual(loadResiDesign(storage), ZARQA_RESI_DESIGN);
   saveResiDesign(storage, { ...DEFAULT_RESI_DESIGN, template: 'bold', posisiIsi: 'atas', ukuran: '100x100' });
   const loaded = loadResiDesign(storage);
   assert.equal(loaded.template, 'bold');
   assert.equal(loaded.posisiIsi, 'atas');
   assert.equal(loaded.ukuran, '100x100');
   store.set('zarqa:resi-design', '{"template":"evil","fontScale":500}');
-  assert.deepEqual(loadResiDesign(storage), DEFAULT_RESI_DESIGN);
+  assert.deepEqual(loadResiDesign(storage), ZARQA_RESI_DESIGN);
   store.set('zarqa:resi-design', '{broken');
-  assert.deepEqual(loadResiDesign(storage), DEFAULT_RESI_DESIGN);
+  assert.deepEqual(loadResiDesign(storage), ZARQA_RESI_DESIGN);
 });

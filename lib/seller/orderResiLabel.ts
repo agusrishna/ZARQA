@@ -1,9 +1,18 @@
 import type { Order } from '@/lib/types/order';
 import { COURIERS } from '@/lib/seller/shippingSettings';
+import { kurirFromNama } from '@/lib/seller/resiKurir';
 import {
   DEFAULT_RESI_DESIGN, RESI_PAPER_SIZES, RESI_TEMPLATES, buildItemQrPayload, groupLabelItems,
-  type ResiDesign, type ResiLabelView,
+  type ResiDesign, type ResiLabelView, type WatermarkConfig,
 } from '@/lib/seller/resiLabel';
+
+/** ZARQA labels print the packed items above the recipient, with a faint ZARQA watermark. */
+export const ZARQA_RESI_DESIGN: ResiDesign = { ...DEFAULT_RESI_DESIGN, posisiIsi: 'atas', showWatermark: true };
+
+export const ZARQA_WATERMARK: WatermarkConfig = {
+  enabled: true, text: 'ZARQA', color: '#000000', opacity: 0.12, fontSize: 56, rotation: -30,
+  logoEnabled: false, logoOpacity: 0,
+};
 
 /** The warehouse line printed as "DARI", from zarqa_settings/shipping. */
 export interface ResiSender {
@@ -32,14 +41,16 @@ export function orderToResiView(order: Order, sender: ResiSender | null): ResiLa
   const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
   const shipping = order.shipping;
   const address = shipping.address ?? { detail: '', district: '', city: '', province: '', postalCode: '' };
-  const courier = COURIERS.find(c => c.code === shipping.courier)?.name ?? tidy(shipping.courier);
+  const courierName = COURIERS.find(c => c.code === shipping.courier)?.name ?? tidy(shipping.courier);
+  // The Order List name ("J&T EXPRESS", "SICEPAT") picks the courier logo.
+  const courier = kurirFromNama(courierName)?.nama ?? courierName.toUpperCase();
   return {
     key: order.id,
-    platformLabel: 'ZARQA STORE',
-    kurirNama: courier.toUpperCase() || 'KURIR',
+    platformLabel: 'ZARQA',
+    kurirNama: courier || 'KURIR',
     layanan: tidy(shipping.courier_service).toUpperCase(),
-    // ZARQA orders are paid before they ship.
-    cod: false,
+    // ZARQA orders are paid before they ship, so no COD badge.
+    cod: null,
     codNote: '',
     sortLabel: 'KODE POS TUJUAN',
     sortCode: tidy(address.postalCode),
@@ -56,7 +67,7 @@ export function orderToResiView(order: Order, sender: ResiSender | null): ResiLa
       detail: [sender?.originPhone, sender?.originAreaLabel].map(tidy).filter(Boolean),
     },
     meta: [
-      { label: 'Kurir', value: [courier, tidy(shipping.courier_service).toUpperCase()].filter(Boolean).join(' ') },
+      { label: 'Kurir', value: [courierName, tidy(shipping.courier_service).toUpperCase()].filter(Boolean).join(' ') },
       { label: 'Jumlah', value: `${totalQty} pcs` },
     ],
     orderLabel: 'No. Pesanan',
@@ -73,15 +84,16 @@ const DESIGN_KEY = 'zarqa:resi-design';
 export function loadResiDesign(storage: Pick<Storage, 'getItem'> | undefined): ResiDesign {
   try {
     const saved = JSON.parse(storage?.getItem(DESIGN_KEY) ?? 'null') as Partial<ResiDesign> | null;
-    if (!saved || typeof saved !== 'object') return DEFAULT_RESI_DESIGN;
-    const design = { ...DEFAULT_RESI_DESIGN };
+    if (!saved || typeof saved !== 'object') return ZARQA_RESI_DESIGN;
+    const design = { ...ZARQA_RESI_DESIGN };
     if (RESI_TEMPLATES.some(t => t.id === saved.template)) design.template = saved.template!;
     if (saved.posisiIsi === 'atas' || saved.posisiIsi === 'bawah') design.posisiIsi = saved.posisiIsi;
     if (RESI_PAPER_SIZES.some(p => p.id === saved.ukuran) && saved.ukuran !== 'custom') design.ukuran = saved.ukuran!;
     if (typeof saved.fontScale === 'number' && saved.fontScale >= 90 && saved.fontScale <= 120) design.fontScale = saved.fontScale;
+    if (typeof saved.showWatermark === 'boolean') design.showWatermark = saved.showWatermark;
     return design;
   } catch {
-    return DEFAULT_RESI_DESIGN;
+    return ZARQA_RESI_DESIGN;
   }
 }
 
