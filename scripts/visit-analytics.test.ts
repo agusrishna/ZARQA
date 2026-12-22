@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { eventKey, sessionSource, visitSession } from '../lib/analytics/visitCore';
+import { eventKey, sessionSource, visitSession, vitalEvent } from '../lib/analytics/visitCore';
+import { p75, sumVitals } from '../lib/seller/vitals';
 import { formatRate, rate, sumTraffic, topProducts, trafficDay } from '../lib/seller/traffic';
 
 test('session id is made once and reused', () => {
@@ -28,6 +29,20 @@ test('days add up and rates handle zero', () => {
   assert.equal(rate(1, 10), 10);
   assert.equal(rate(1, 3), 33.3);
   assert.equal(formatRate(rate(1, 0)), '–');
+});
+
+test('page speed samples keep only the three core metrics', () => {
+  assert.deepEqual(vitalEvent({ name: 'LCP', value: 1234.6 }, 390), { type: 'vital', name: 'LCP', value: 1235, device: 'mobile' });
+  assert.deepEqual(vitalEvent({ name: 'CLS', value: 0.12345 }, 1280), { type: 'vital', name: 'CLS', value: 0.123, device: 'desktop' });
+  assert.equal(vitalEvent({ name: 'TTFB', value: 5 }, 390), null);
+  assert.equal(vitalEvent({ name: 'LCP', value: Number.NaN }, 390), null);
+});
+
+test('p75 is the range that holds the 75th percentile visit', () => {
+  const total = sumVitals([{ mobile: { LCP: { b0: 2, b3: 1 } } }, undefined, { mobile: { LCP: { b3: 0, b8: 1, bad: 5, b99: 4 } } }]);
+  assert.deepEqual(p75(total, 'mobile', 'LCP'), { samples: 4, limit: 2500, good: true });
+  assert.equal(p75(total, 'desktop', 'LCP'), null);
+  assert.deepEqual(p75(sumVitals([{ mobile: { LCP: { b8: 1 } } }]), 'mobile', 'LCP'), { samples: 1, limit: null, good: false });
 });
 
 test('top products merge days', () => {

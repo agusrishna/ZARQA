@@ -18,6 +18,7 @@ const sent = new Set<string>();
 const trackFn = httpsCallable<Record<string, unknown>, { counted: number }>(functions, functionName('track_visit'));
 
 function flush() {
+  if (timer) clearTimeout(timer);
   timer = null;
   if (!queue.length) return;
   const events = queue.splice(0, MAX_BATCH);
@@ -42,5 +43,10 @@ export function trackVisit(event: VisitEvent) {
     }
   } catch { /* private mode: no source */ }
   queue.push(event);
-  if (!timer) timer = setTimeout(flush, FLUSH_MS);
+  // Speed samples arrive as the page is hidden, when timers may never run.
+  if (document.visibilityState === 'hidden') {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    queueMicrotask(flush);
+  } else if (!timer) timer = setTimeout(flush, FLUSH_MS);
 }

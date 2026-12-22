@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { collection, doc, getDoc, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import { periodDayList, type FinancePeriod } from '@/lib/seller/financePeriod';
+import { sumVitals } from '@/lib/seller/vitals';
 import { sumTraffic, topProducts, trafficDay } from '@/lib/seller/traffic';
 
 const PRODUCTS_PER_DAY = 20;
@@ -26,10 +27,11 @@ export function useShopTraffic(period: FinancePeriod, enabled: boolean) {
         const paid = stats.data();
         return {
           ...trafficDay(date, day.data(), count(paid?.orders_count)), sales: count(paid?.gmv), units: count(paid?.items_sold),
+          vitals: day.data()?.vitals as unknown,
           products: rows.docs.map((r) => ({ productId: r.id, views: count(r.data().views), cart_adds: count(r.data().cart_adds) })),
         };
       }));
-      return { days, total: sumTraffic(days), products: topProducts(days.flatMap((d) => d.products), 200) };
+      return { days, total: sumTraffic(days), vitals: sumVitals(days.map((d) => d.vitals)), products: topProducts(days.flatMap((d) => d.products), 200) };
     },
   });
 }

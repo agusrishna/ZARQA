@@ -18,10 +18,16 @@ if(!demo && process.env.ZARQA_EXPECTED_FIREBASE_PROJECT &&
    config.projectId!==process.env.ZARQA_EXPECTED_FIREBASE_PROJECT){
  throw Error('The selected Firebase project does not match the expected project')
 }
+const database=(!demo && env.NEXT_PUBLIC_FIREBASE_DATABASE_ID)||'(default)'
+const prefix=(!demo && env.NEXT_PUBLIC_FUNCTIONS_PREFIX)||''
+// The project is shared with other apps: live builds may only use the staging database and Functions.
+if(!local && config.projectId==='zarqa-erp-system' && (database!=='zarqa-staging' || prefix!=='zarqa-staging')){
+ throw Error('Live builds on zarqa-erp-system must use the zarqa-staging database and Functions prefix')
+}
 if(local){config.apiKey ||= 'demo-key';config.projectId ||= 'zarqa-erp-system'}
 const dir=demo?'../.rust-local/e2e/public/pkg':'public/pkg'
-require('esbuild').buildSync({entryPoints:['firebase.js'],bundle:true,minify:true,outfile:dir+'/sdk.js',define:{CONFIG:JSON.stringify(config),LOCAL:String(local),SNAP_KEY:JSON.stringify(env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY||''),PROD:String(env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION==='true')}})
-require('node:fs').writeFileSync(dir+'/runtime.json',JSON.stringify({local,project:config.projectId}))
+require('esbuild').buildSync({entryPoints:['firebase.js'],bundle:true,minify:true,outfile:dir+'/sdk.js',define:{CONFIG:JSON.stringify(config),LOCAL:String(local),DATABASE:JSON.stringify(database),FN_PREFIX:JSON.stringify(prefix),SNAP_KEY:JSON.stringify(env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY||''),PROD:String(env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION==='true')}})
+require('node:fs').writeFileSync(dir+'/runtime.json',JSON.stringify({local,project:config.projectId,database}))
 
 if(local)require('./demo-art.cjs')(dir)
 

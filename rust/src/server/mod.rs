@@ -20,12 +20,13 @@ use std::{
 #[derive(Clone)]
 pub struct State {
     project: String,
+    database: String,
     client: Client<HttpsConnector<HttpConnector>, Body>,
     local: bool,
     sessions: Arc<Mutex<HashMap<String, sessions::Session>>>,
 }
 impl State {
-    pub fn new(project: &str, local: bool) -> Self {
+    pub fn new(project: &str, database: &str, local: bool) -> Self {
         #[allow(
             deprecated,
             reason = "Use the Ring TLS provider for the Windows toolchain"
@@ -41,6 +42,7 @@ impl State {
         };
         Self {
             project: project.into(),
+            database: database.into(),
             client: Client::builder(TokioExecutor::new()).build(connector),
             local,
             sessions: Default::default(),
@@ -48,7 +50,10 @@ impl State {
     }
 
     fn documents_path(&self) -> String {
-        format!("projects/{}/databases/(default)/documents", self.project)
+        format!(
+            "projects/{}/databases/{}/documents",
+            self.project, self.database
+        )
     }
 
     fn catalog_url(&self, product_id: Option<&str>) -> String {
@@ -108,15 +113,15 @@ mod tests {
 
     #[tokio::test]
     async fn catalog_origins_follow_runtime() {
-        let emulator = State::new("demo-zarqa", true);
+        let emulator = State::new("demo-zarqa", "(default)", true);
         assert_eq!(
             emulator.catalog_url(None),
             "http://127.0.0.1:8080/v1/projects/demo-zarqa/databases/(default)/documents:runQuery"
         );
-        let live = State::new("staging-zarqa", false);
+        let live = State::new("zarqa-erp-system", "zarqa-staging", false);
         assert_eq!(
             live.catalog_url(Some("product-1")),
-            "https://firestore.googleapis.com/v1/projects/staging-zarqa/databases/(default)/documents/products/product-1:runQuery"
+            "https://firestore.googleapis.com/v1/projects/zarqa-erp-system/databases/zarqa-staging/documents/products/product-1:runQuery"
         );
     }
 }
