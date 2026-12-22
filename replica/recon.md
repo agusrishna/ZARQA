@@ -122,3 +122,33 @@ Dibaca 22 Desember 2026 dari hasil pencarian. Angka resmi 2026 tidak ditemukan d
 | Hanya ekspedisi tertentu | sumber yang sama | Hanya layanan yang ditandai bisa COD oleh Biteship |
 
 Tidak ditiru: COD Cek Dulu. Pre-Order tidak bisa COD; ini pilihan ZARQA.
+
+## Saldo Penjual dan penarikan dana di Shopee
+
+Dibaca 22 Desember 2026 dari Pusat Edukasi Penjual: [penarikan ke rekening](https://seller.shopee.co.id/edu/article/6992) (23 September 2026), [FAQ dana](https://seller.shopee.co.id/edu/article/15642), [Saldo Penjual](https://seller.shopee.co.id/edu/article/6995), [Penghasilan Saya](https://seller.shopee.co.id/edu/article/6993).
+
+| Bagian | Shopee | Di ZARQA sekarang |
+| --- | --- | --- |
+| Penghasilan Saya | Tab Pending dan Sudah Dilepas, dengan estimasi tanggal dilepas | Tab Masih berjalan dan Sudah selesai, tanpa estimasi |
+| Dana dilepas | 2 hari setelah paket tiba; tombol Pesanan Selesai dihapus sejak 17 September 2026 | Pesanan selesai otomatis 7 hari setelah tiba (bisa diubah) |
+| Saldo | Satu angka yang bisa ditarik, tombol Tarik Dana, rekening bank | Belum ada |
+| Transaksi | Saldo Masuk dan Keluar, tipe, tanggal, nomor pesanan, ekspor | Riwayat pembayaran, biaya, dan pencairan di halaman terpisah |
+| Penyesuaian | Retur setelah dana dilepas memotong saldo | Refund retur tercatat di Refund dan biaya |
+| Penarikan | Maksimal sekali sehari, minimal Rp10.000, gratis ke SeaBank, BCA, BNI, BRI, Mandiri; bank lain Rp3.000 | Catatan manual pencairan |
+| Otomatis | Terjadwal sampai setiap hari, hanya ke SeaBank, bisa menyisakan saldo minimum | Belum ada |
+| Keamanan | Password untuk membuka, PIN 6 digit untuk menarik, nama rekening sama dengan identitas, OTP untuk ganti rekening | Peran owner dan finance |
+
+### Tempat uang ZARQA berada
+
+- Pembayaran online ada di Midtrans. [Dashboard Midtrans](https://docs.midtrans.com/docs/balance-page-manage-withdraw-your-funds) punya penarikan manual dan jadwal otomatis harian, mingguan, atau bulanan, ke satu rekening. Dokumentasinya tidak menyebut API untuk membaca saldo ini atau menariknya.
+- [Midtrans Payouts (Iris)](https://docs.midtrans.com/reference/payout-api-overview) punya API kirim uang, tetapi memakai saldo sendiri yang diisi lebih dulu atau rekening bank yang terhubung, dan perlu pendaftaran. Dokumentasinya tidak menyebut bahwa saldo pembayaran bisa jadi sumbernya.
+- Uang COD ada di Biteship dan [ditarik dari dashboard](https://help.biteship.com/hc/en-us/articles/48425346404633-How-to-Withdraw-COD-Balance-on-the-Biteship-Dashboard). API untuk saldo atau penarikannya tidak ditemukan.
+
+### Biaya COD Biteship
+
+Dari ringkasan hasil pencarian; halaman bantuannya menolak pembacaan otomatis, jadi angka ini perlu dicocokkan di dashboard.
+
+- Biaya dihitung dari nilai COD. Contoh SiCepat: 4%, 5%, atau 6% untuk pencairan 7, 5, atau 3 hari, minimal Rp2.000.
+- Penarikan minimal Rp50.000, tanpa biaya, maksimal 1x24 jam kerja, satu permintaan pada satu waktu.
+- Paket kembali: [biaya COD tidak ditagih](https://help.biteship.com/hc/en-us/articles/47699929054105-Will-COD-Fees-Still-Be-Charged-If-the-Package-Is-Returned), ongkir kirim tetap ditagih, ongkir balik tergantung kurir.
+- Batas nilai: Rp10.000.000 di pusat bantuan, Rp15.000.000 di dokumentasi API.
