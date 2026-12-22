@@ -74,7 +74,8 @@ def test_buyer_burst_is_one_staff_notice_until_staff_reply():
     from shared.firestore_client import db
 
     order_id = f'ASK-{uuid.uuid4().hex[:8]}'
-    db.collection('orders').document(order_id).set({'userId': 'buyer-1'})
+    room = f'shop-{order_id}-buyer'
+    db.collection('orders').document(order_id).set({'userId': f'{order_id}-buyer'})
     import datetime
     base = datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc)
 
@@ -85,5 +86,5 @@ def test_buyer_burst_is_one_staff_notice_until_staff_reply():
     record_message(order_id, 'm2', msg('buyer', 2))
     record_message(order_id, 'm3', msg('staff', 3))
     record_message(order_id, 'm4', msg('buyer', 4))
-    notices = sorted(d.id for d in db.collection(COLLECTION).where('orderId', '==', order_id).get())
-    assert notices == [f'{order_id}-ask-m1', f'{order_id}-ask-m4']
+    notices = sorted(d.id for d in db.collection(COLLECTION).where('orderId', '==', room).get())
+    assert notices == [f'{room}-ask-m1', f'{room}-ask-m4']

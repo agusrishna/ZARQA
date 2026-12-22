@@ -51,7 +51,7 @@ def test_shop_question_reaches_inbox_staff_and_buyer():
     reply = {'sender': 'staff', 'authorId': 's', 'text': 'Ada kak', 'createdAt': t1 + datetime.timedelta(minutes=1)}
     assert record_shop_message(uid, 'm2', reply) == (True, True)
     notice = db.collection('users').document(uid).collection('notifications').document(f'{room}-chat-m2').get()
-    assert notice.get('link') == f'/chat/{room}'
+    assert notice.get('link') == '/chat/toko'
 
 
 @emulator

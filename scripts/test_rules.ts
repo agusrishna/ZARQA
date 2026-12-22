@@ -136,6 +136,25 @@ async function main() {
   check('owner CANNOT set quota below used', await assertFails(updateDoc(doc(owner, 'products/flash1'), { flashSale: flash({ sold: 3, quota: 2 }) })).then(() => true, () => false));
   check('owner CAN change price of the same sale', await assertSucceeds(updateDoc(doc(owner, 'products/flash1'), { flashSale: flash({ sold: 3, price: 75000 }) })).then(() => true, () => false));
   check('owner CANNOT start a new sale with used quota', await assertFails(updateDoc(doc(owner, 'products/flash1'), { flashSale: flash({ id: 'fs-rules-3', sold: 3 }) })).then(() => true, () => false));
+  const byVariant = (extra: Record<string, unknown> = {}) => flash({ id: 'fs-variant-1', price: 90000, variantPrices: { M: 90000, XL: 120000 }, variantQuotas: { M: 2, XL: 3 }, variantSold: {}, ...extra });
+  const setFlash = (data: object) => updateDoc(doc(owner, 'products/flash1'), { flashSale: data });
+  const passes = (work: Promise<unknown>) => assertSucceeds(work).then(() => true, () => false);
+  const refused = (work: Promise<unknown>) => assertFails(work).then(() => true, () => false);
+  check('owner CANNOT price a variant without a quota', await refused(setFlash(byVariant({ variantQuotas: { M: 5 } }))));
+  check('owner CANNOT start a variant sale with used quota', await refused(setFlash(byVariant({ variantSold: { M: 1 } }))));
+  check('owner CAN start a flash sale per variant', await passes(setFlash(byVariant())));
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await updateDoc(doc(admin.firestore(), 'products/flash1'), { 'flashSale.sold': 1, 'flashSale.variantSold': { M: 1 } });
+  });
+  check('owner CANNOT reset what a variant sold', await refused(setFlash(byVariant({ sold: 1 }))));
+  check('owner CANNOT turn a variant sale into a shared one', await refused(setFlash(flash({ id: 'fs-variant-1', sold: 1 }))));
+  check('owner CAN change a running variant sale', await passes(setFlash(byVariant({ sold: 1, variantSold: { M: 1 }, variantPrices: { M: 85000 }, variantQuotas: { M: 5 }, price: 85000 }))));
+  const promo = { id: 'pd-rules-1', name: 'Diskon', startsAt: Timestamp.fromMillis(Date.now()), endsAt: Timestamp.fromMillis(Date.now() + 86400_000), prices: { M: 95000 } };
+  check('warehouse_manager CANNOT set a shop discount', await refused(updateDoc(doc(warehouse, 'products/flash1'), { promo })));
+  check('owner CANNOT set a shop discount without variants', await refused(updateDoc(doc(owner, 'products/flash1'), { promo: { ...promo, prices: {} } })));
+  check('owner CAN set a shop discount', await passes(updateDoc(doc(owner, 'products/flash1'), { promo })));
+  check('warehouse_manager CAN edit a product with a shop discount', await passes(updateDoc(doc(warehouse, 'products/flash1'), { name: 'Gamis' })));
+  check('owner CAN end a shop discount', await passes(updateDoc(doc(owner, 'products/flash1'), { promo: deleteField() })));
   check('owner CAN remove a flash sale', await assertSucceeds(updateDoc(doc(owner, 'products/flash1'), { flashSale: deleteField() })).then(() => true, () => false));
   await testEnv.withSecurityRulesDisabled(async (admin) => {
     await setDoc(doc(admin.firestore(), 'zarqa_audit/a1'), { actorUid: 'wh-uid', action: 'updated', targetType: 'product', targetId: 'p1' });
@@ -213,6 +232,13 @@ async function main() {
   check('owner CANNOT bundle one product', await assertFails(setDoc(doc(owner, 'zarqa_bundles/b2'), { ...bundle, productIds: ['p1'] })).then(() => true, () => false));
   check('owner CANNOT repeat a product in a bundle', await assertFails(setDoc(doc(owner, 'zarqa_bundles/b2'), { ...bundle, productIds: ['p1', 'p1'] })).then(() => true, () => false));
   check('owner CANNOT set a zero saving', await assertFails(setDoc(doc(owner, 'zarqa_bundles/b2'), { ...bundle, discountPerSet: 0 })).then(() => true, () => false));
+  check('owner CAN limit a bundle to variants', await passes(setDoc(doc(owner, 'zarqa_bundles/b3'), { ...bundle, skus: { p1: ['M'] } })));
+  check('owner CANNOT limit a product outside the bundle', await refused(setDoc(doc(owner, 'zarqa_bundles/b3'), { ...bundle, skus: { p9: ['M'] } })));
+  const addon = { title: 'Kombo', kind: 'addon', productIds: ['p1', 'p2'], addonPrices: { p2: { K: 30000 } }, maxAddons: 2, isActive: true, updatedAt: serverTimestamp() };
+  check('owner CAN create an add-on deal', await passes(setDoc(doc(owner, 'zarqa_bundles/a1'), addon)));
+  check('owner CAN pause an add-on deal', await passes(updateDoc(doc(owner, 'zarqa_bundles/a1'), { isActive: false, updatedAt: serverTimestamp() })));
+  check('owner CANNOT price the main product as an add-on', await refused(setDoc(doc(owner, 'zarqa_bundles/a2'), { ...addon, addonPrices: { p1: { S: 1 } } })));
+  check('owner CANNOT unlock unlimited add-ons', await refused(setDoc(doc(owner, 'zarqa_bundles/a2'), { ...addon, maxAddons: 21 })));
   check('customer CANNOT delete a bundle', await assertFails(deleteDoc(doc(customer, 'zarqa_bundles/b1'))).then(() => true, () => false));
   check('owner CAN delete a bundle', await assertSucceeds(deleteDoc(doc(owner, 'zarqa_bundles/b1'))).then(() => true, () => false));
 
@@ -335,6 +361,8 @@ async function main() {
   check('owner can create a voucher with empty counters', await assertSucceeds(setDoc(voucher, {
     code: 'QUOTA', isActive: true, usageLimit: 2, reservedCount: 0, redeemedCount: 0,
   })).then(() => true, () => false));
+  check('owner CAN limit a voucher to variants', await passes(setDoc(doc(owner, 'vouchers/SCOPED'), { code: 'SCOPED', scope: [{ productId: 'p1', name: 'Gamis', skus: ['M'] }] })));
+  check('owner CANNOT save an empty voucher scope', await refused(setDoc(doc(owner, 'vouchers/SCOPED2'), { code: 'SCOPED2', scope: [] })));
   check('staff cannot forge voucher redemption', await assertFails(updateDoc(voucher, { redeemedCount: 1 })).then(() => true, () => false));
   check('owner can deactivate a voucher', await assertSucceeds(updateDoc(voucher, { isActive: false })).then(() => true, () => false));
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
@@ -515,6 +543,35 @@ async function main() {
     assertFails(getDoc(doc(otherCustomer, accountOf('refund-manual')))),
     assertFails(getDoc(doc(warehouse, accountOf('refund-manual')))),
   ]).then(() => true, () => false));
+  // o1 belongs to customer-uid, o3 to nobody they know.
+  const cardMessage = (type: string, id: string) => ({ ...words('staff', 'support-only'), card: { type, id } });
+  check('a chat message CAN carry a card for this buyer only', await Promise.all([
+    passes(setDoc(doc(supportOnly, `${shopChat}/messages/c1`), cardMessage('product', 'p1'))),
+    passes(setDoc(doc(supportOnly, `${shopChat}/messages/c2`), cardMessage('order', 'o1'))),
+    passes(setDoc(doc(supportOnly, `${shopChat}/messages/c3`), cardMessage('voucher', 'HEMAT10'))),
+    refused(setDoc(doc(supportOnly, 'zarqa_shop_chats/other-uid/messages/c4'), cardMessage('order', 'o1'))),
+    refused(setDoc(doc(supportOnly, `${shopChat}/messages/c5`), cardMessage('link', 'x'))),
+    refused(setDoc(doc(supportOnly, `${shopChat}/messages/c6`), cardMessage('product', 'a/b'))),
+    refused(setDoc(doc(supportOnly, `${shopChat}/messages/c7`), { ...words('staff', 'support-only'), auto: 'welcome' })),
+  ]).then((all) => all.every(Boolean)));
+  await testEnv.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(`${shopChat}/chat_limits/buyer`).set({ windowStart: Timestamp.fromMillis(Date.now() - 60_000), count: 30, lastMessageId: 's1' }));
+  const windowStart = (await getDoc(doc(customer, `${shopChat}/chat_limits/buyer`))).data()?.windowStart;
+  check('buyer CANNOT send a thirty-first message in the hour', await refused(ask('s31', { windowStart, count: 31 })));
+  const chatSettings = { welcomeOn: true, welcomeText: 'Halo', awayOn: false, awayText: '', days: [1, 2], open: 480, close: 1020, faqOn: true, faq: [{ q: 'Bisa COD?', a: 'Bisa' }], updatedAt: serverTimestamp() };
+  check('support CAN set up the chat, within limits', await Promise.all([
+    passes(setDoc(doc(supportOnly, 'zarqa_settings/chat'), chatSettings)),
+    passes(getDoc(doc(anon, 'zarqa_settings/chat'))),
+    refused(setDoc(doc(warehouseStaff, 'zarqa_settings/chat'), chatSettings)),
+    refused(setDoc(doc(customer, 'zarqa_settings/chat'), chatSettings)),
+    refused(setDoc(doc(owner, 'zarqa_settings/chat'), { ...chatSettings, close: 480 })),
+    refused(setDoc(doc(owner, 'zarqa_settings/chat'), { ...chatSettings, days: [7] })),
+    refused(setDoc(doc(owner, 'zarqa_settings/chat'), { ...chatSettings, welcomeText: 'x'.repeat(501) })),
+  ]).then((all) => all.every(Boolean)));
+  check('only chat staff CAN read reply times and nobody writes them', await Promise.all([
+    passes(getDoc(doc(supportOnly, 'zarqa_chat_daily/2026-12-22'))),
+    refused(getDoc(doc(customer, 'zarqa_chat_daily/2026-12-22'))),
+    refused(setDoc(doc(owner, 'zarqa_chat_daily/2026-12-22'), { asked: 1 })),
+  ]).then((all) => all.every(Boolean)));
   const returns = { days: 7, autoApproveDays: 2, autoRefund: true, updatedAt: serverTimestamp() };
   check('only the owner CAN set return rules, within limits', await Promise.all([
     assertSucceeds(setDoc(doc(owner, 'zarqa_settings/returns'), returns)),

@@ -18,10 +18,11 @@ from services.purchase_limit import (BUYER_ORDERS_SCANNED, PurchaseLimitError, b
                                      check_purchase_limits, units_bought)
 from services.shipping_settings import auto_call_minutes, clean_point, load_shipping_settings
 from services.cod import CodError, check_buyer, check_total, cod_fee
-from services.bundles import active_bundles, below_cost_with_voucher, bundle_quantities, bundle_savings
+from services.bundles import active_bundles, below_cost_with_voucher, bundle_lines, bundle_savings
 from shared.transactions import transact
-from services.flash_sale import flash_price, unit_price
+from services.flash_sale import claim_patch, flash_price, promo_price, unit_price
 from services.stock_service import InsufficientStockError, find_variant, with_reserved_delta
+from services.voucher_scope import in_scope, scoped_base
 
 
 class CheckoutError(Exception):
@@ -33,7 +34,7 @@ class ShippingQuoteChangedError(CheckoutError):
 
 
 def _resolve_voucher(transaction, voucher_code: str | None, subtotal: int,
-                     shipping_fee: int | None = None) -> tuple[dict | None, int]:
+                     shipping_fee: int | None = None, order_items=None, bundle_discount: int = 0) -> tuple[dict | None, int]:
     """Reads and validates a voucher inside the transaction's read phase.
 
     An order takes at most one goods voucher and one shipping voucher. Passing
@@ -78,6 +79,10 @@ def _resolve_voucher(transaction, voucher_code: str | None, subtotal: int,
         raise CheckoutError('Kuota voucher tidak valid')
     if usage_limit is not None and reserved + redeemed >= usage_limit:
         raise CheckoutError('Kuota voucher habis')
+    if voucher.get('scope') is not None:
+        subtotal = scoped_base(voucher, order_items or [], bundle_discount)
+        if subtotal <= 0:
+            raise CheckoutError('Voucher tidak berlaku untuk barang di pesanan ini')
     if subtotal < minimum:
         raise CheckoutError('Belanja belum memenuhi syarat minimum voucher')
 
@@ -318,11 +323,16 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         # Server is the only source of truth for price — any client-sent
         # price is ignored entirely, preventing checkout price manipulation.
         # A live flash sale lowers the price while its quota lasts.
-        price, flash_id = flash_price(data, qty, flash_claims.get(product_ref, 0), now_utc, variant)
+        claimed = flash_claims.get(product_ref, {})
+        price, flash_id = flash_price(data, qty, sum(claimed.values()), now_utc, variant)
+        promo_id = None
+        if not flash_id:
+            # A scheduled shop discount on this variant, when no flash price applies.
+            price, promo_id = promo_price(data, now_utc, variant) or (price, None)
         if type(price) is not int or price <= 0:
             raise CheckoutError('Harga produk tidak valid')
         if flash_id:
-            flash_claims[product_ref] = flash_claims.get(product_ref, 0) + qty
+            flash_claims[product_ref] = {**claimed, variant['sku']: qty}
         hpp = cost_snap.to_dict().get('base_hpp', 0) if cost_snap else 0
 
         subtotal += price * qty
@@ -336,7 +346,8 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
             'color': variant['color'],
             'quantity': qty,
             'price_at_purchase': price,
-            **({'flash_sale_id': flash_id, 'regular_price': unit_price(data, variant)} if flash_id else {}),
+            **({'flash_sale_id': flash_id} if flash_id else {'promo_id': promo_id} if promo_id else {}),
+            **({'regular_price': unit_price(data, variant)} if flash_id or promo_id else {}),
             'weight_grams': shipping_item['weight'],
             **({'dimensions_cm': dimensions_of(data)} if dimensions_of(data) else {}),
             **({'preorder_days': preorder_days(data)} if preorder_days(data) else {}),
@@ -351,13 +362,18 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     # require all reads before any write) — discount is server-computed,
     # never taken from the client.
     # Flash sale units do not also count toward bundles.
-    bundle_discount, bundles_applied = bundle_savings(active_bundles(db, transaction), bundle_quantities(order_items))
+    bundle_discount, bundles_applied = bundle_savings(active_bundles(db, transaction), bundle_lines(order_items))
     bundle_discount = min(bundle_discount, subtotal)
     # Bundle savings lower the voucher-eligible goods total, including its
     # minimum spend. Both decisions are made inside the same transaction.
     voucher_base = subtotal - bundle_discount
-    _, discount = _resolve_voucher(transaction, voucher_code, voucher_base)
-    if below_cost_with_voucher(subtotal, bundle_discount, discount, hpp_total):
+    voucher, discount = _resolve_voucher(transaction, voucher_code, voucher_base, None, order_items, bundle_discount)
+    below_cost = below_cost_with_voucher(subtotal, bundle_discount, discount, hpp_total)
+    if voucher and voucher.get('scope') is not None:
+        # The other goods in the cart must not hide a loss on the scoped ones.
+        scoped_hpp = sum(cost['hpp_at_purchase'] * item['quantity'] for item, cost in zip(order_items, item_costs) if in_scope(voucher, item))
+        below_cost = below_cost or below_cost_with_voucher(scoped_base(voucher, order_items, bundle_discount), 0, discount, scoped_hpp)
+    if below_cost:
         raise CheckoutError('Voucher ini tidak dapat dipakai untuk barang di keranjang. Hapus voucher untuk melanjutkan.')
     # Points come off what is left of the goods after bundles and the voucher.
     try:
@@ -372,7 +388,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     if packages != quoted_packages:
         raise ShippingQuoteChangedError('Produk berubah. Hitung ulang ongkir.')
     shipping_fee = courier['price']
-    _, shipping_discount = _resolve_voucher(transaction, shipping_voucher_code, voucher_base, shipping_fee)
+    _, shipping_discount = _resolve_voucher(transaction, shipping_voucher_code, voucher_base, shipping_fee, order_items, bundle_discount)
     total = subtotal + shipping_fee - shipping_discount - discount - bundle_discount - points_discount
     if type(total) is not int or total <= 0:
         raise CheckoutError('Total pembayaran tidak valid')
@@ -395,7 +411,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     for product_ref, new_variants in staged_variant_updates.items():
         patch = {'variants': new_variants}
         if flash_claims.get(product_ref):
-            patch['flashSale.sold'] = firestore.Increment(flash_claims[product_ref])
+            patch.update(claim_patch(product_data[product_ref.id], flash_claims[product_ref]))
         transaction.update(product_ref, patch)
     for code in filter(None, (voucher_code, shipping_voucher_code)):
         transaction.update(db.collection('vouchers').document(code.upper()), {

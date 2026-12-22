@@ -115,6 +115,9 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
         <Note label="Pesan untuk pembeli"/>
       </Operation>
     ) : <p>Menunggu keputusan admin retur.</p>)}
+    {status==='approved' && <p role="note" className="rounded border bg-white p-3 text-sm">
+      Menunggu pembeli mengirim barangnya. Pembeli mengisi kurir dan nomor resi di rincian pesanannya, lalu tombol penerimaan paket muncul di sini.
+    </p>}
     {status==='return_shipped' && canHandleParcel && <Operation label="Catat paket retur diterima" submit={()=>advanceReturn({orderId,action:'receive'})}/>}
     {status==='received' && canHandleParcel && <Operation label="Simpan hasil pemeriksaan" submit={data=>advanceReturn({
       orderId,action:'inspect',result:read(data,'result') as 'checked'|'needs_review',inspectionNote:read(data,'note'),

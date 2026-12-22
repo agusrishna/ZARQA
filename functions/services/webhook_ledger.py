@@ -6,7 +6,7 @@ from google.cloud import firestore
 from shared.firestore_client import db
 from services.loyalty import stage_refund
 from shared.transactions import transact
-from services.flash_sale import released_sold
+from services.flash_sale import release_patch
 from services.stock_service import find_variant, with_permanent_deduction, with_reserved_delta
 
 SETTLED_STATUSES = {'settlement', 'capture'}
@@ -86,9 +86,7 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
             changes[pid] = ref, product.get('variants', []), 0
             if not paid:
                 # A released reservation gives its flash sale quota back.
-                sold = released_sold(product, [i for i in order['items'] if i['productId'] == pid])
-                if sold is not None:
-                    flash_back[pid] = sold
+                flash_back[pid] = release_patch(product, [i for i in order['items'] if i['productId'] == pid])
         ref, variants, count = changes[pid]
         variant = find_variant(variants, sku)
         if not variant or not 0 < qty <= variant['reserved'] <= variant['stock']:
@@ -100,8 +98,7 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
     now = firestore.SERVER_TIMESTAMP
     for pid, (ref, variants, count) in changes.items():
         patch = {'variants': variants}
-        if pid in flash_back:
-            patch['flashSale.sold'] = flash_back[pid]
+        patch.update(flash_back.get(pid, {}))
         if paid:
             patch['soldCount'] = firestore.Increment(count)
         transaction.update(ref, patch)
@@ -129,6 +126,12 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
                              'processedAt': now, 'rawStatus': status})
 
 
+def _settle(*args):
+    # Orders for one product queue here when they are paid together. Keep trying
+    # as long as checkout does, so a payment does not wait for the provider to resend it.
+    return transact(_apply, *args, attempts=8)
+
+
 def _record_instructions(transaction, order_id, transaction_id, details, provider_id=None):
     ref = db.collection('orders').document(order_id)
     order = ref.get(transaction=transaction).to_dict()
@@ -153,23 +156,23 @@ def record_instructions(order_id, transaction_id, details, provider_id=None):
 
 
 def apply_webhook(order_id, transaction_id, transaction_status, gross_amount, provider_id=None):
-    transact(_apply, order_id, transaction_id,
-             transaction_status, gross_amount, False, False, provider_id)
+    _settle(order_id, transaction_id,
+            transaction_status, gross_amount, False, False, provider_id)
 
 
 def confirm_cod_order(order_id):
     """Sell a COD order's goods now; the money comes with the delivery."""
-    transact(_apply, order_id, 'cod-' + order_id, 'settlement', None, True, True, None, 'cod', {
+    _settle(order_id, 'cod-' + order_id, 'settlement', None, True, True, None, 'cod', {
         'payment.status': 'cod', 'payment.confirmed_at': firestore.SERVER_TIMESTAMP,
         'payment.paid_at': firestore.DELETE_FIELD, 'reservation_expires_at': firestore.DELETE_FIELD})
 
 
 def cancel_by_buyer(order_id, reason):
     """Release an unpaid order the buyer cancelled. A paid or closed order is left as it is."""
-    transact(_apply, order_id, 'buyer-cancel-' + order_id, 'cancel', None, True, True,
-             None, 'buyer', {'cancellation': {'by': 'buyer', 'reason': reason, 'at': firestore.SERVER_TIMESTAMP}})
+    _settle(order_id, 'buyer-cancel-' + order_id, 'cancel', None, True, True,
+            None, 'buyer', {'cancellation': {'by': 'buyer', 'reason': reason, 'at': firestore.SERVER_TIMESTAMP}})
 
 
 def expire_order(order_id):
-    transact(_apply, order_id, 'expiry-' + order_id,
-             'expire', None, True)
+    _settle(order_id, 'expiry-' + order_id,
+            'expire', None, True)

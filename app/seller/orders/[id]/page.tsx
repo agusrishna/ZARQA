@@ -7,8 +7,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Order } from '@/lib/types/order';
 import { useRole } from '@/lib/auth/useRole';
-import { useAuth } from '@/lib/auth/AuthProvider';
-import { OrderChat } from '@/components/OrderChat';
+import { MessageCircle } from 'lucide-react';
 import { ShipmentFollowup } from '@/components/seller/ShipmentFollowup';
 import { CodPanel } from '@/components/seller/CodPanel';
 import { RefundPanel } from '@/components/seller/RefundPanel';
@@ -27,7 +26,6 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
   const canFollowup = hasRole('operations', 'returns_manager');
   const canRestockParcel = hasRole('returns_manager', 'warehouse_manager');
   const canChat = hasRole('operations', 'customer_support');
-  const { user } = useAuth();
 
   useEffect(() => {
     return onSnapshot(doc(db, 'orders', id), (snap) => {
@@ -105,9 +103,8 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
         <p>{order.shipping.address.detail}, {order.shipping.address.district}, {order.shipping.address.city}, {order.shipping.address.province} {order.shipping.address.postalCode}</p>
       </div>
 
-      {canChat && user && (
-        <OrderChat orderId={order.id} buyerId={order.userId} viewer="staff" uid={user.uid}
-          reply={{ status: order.status, waybill: order.shipping.waybill_number, courier: order.shipping.courier }} />
+      {canChat && !order.userId.startsWith('deleted-') && (
+        <Link href={`/seller/messages/${encodeURIComponent(order.id)}`} className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-accent bg-white text-sm font-semibold text-accent"><MessageCircle size={18} aria-hidden="true" />Chat pembeli</Link>
       )}
     </div>
   );

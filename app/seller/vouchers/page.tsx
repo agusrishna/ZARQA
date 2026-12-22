@@ -3,13 +3,15 @@
 import { useEffect, useState } from 'react';
 import { deleteDoc, doc, updateDoc, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
-import type { Voucher } from '@/lib/types/voucher';
+import type { Voucher, VoucherScope } from '@/lib/types/voucher';
 import { formatRupiah } from '@/lib/format';
 import { useRole } from '@/lib/auth/useRole';
 import { createVoucher, loadVoucherPage, VOUCHER_PAGE_SIZE, VoucherCodeExistsError } from '@/lib/data/voucher-admin';
 import { useProductMargins } from '@/lib/data/productMargins';
 import { voucherRisk } from '@/lib/seller/voucherMargin';
 import { VoucherMarginCheck } from '@/components/seller/VoucherMarginCheck';
+import { VoucherScopePicker } from '@/components/seller/promo/VoucherScopePicker';
+import { SCOPE_MAX, scopeLabel } from '@/lib/vouchers/scope';
 
 const emptyForm = {
   code: '',
@@ -20,6 +22,8 @@ const emptyForm = {
   maxDiscount: 0,
   usageLimit: 0,
   expiresAt: '',
+  // null: the whole shop. A list limits the voucher to products or variants.
+  scope: null as VoucherScope[] | null,
 };
 
 function toggledFields(voucher: Voucher) {
@@ -82,9 +86,10 @@ export default function SellerVouchersPage() {
 
   // The acknowledgement holds only for the exact terms the owner saw.
   const terms = { discountType: form.discountType, discountValue: form.discountValue, minSpend: form.minSpend, maxDiscount: form.maxDiscount };
-  const termsKey = JSON.stringify(terms);
+  const termsKey = JSON.stringify([terms, form.scope]);
+  const counted = (scope?: VoucherScope[] | null) => (margins.products ?? []).filter((p) => !scope || scope.some((entry) => entry.productId === p.id));
   // A shipping voucher never lowers the goods price, so it has no HPP check.
-  const risk = margins.products && form.kind === 'goods' ? voucherRisk(terms, margins.products) : { losses: [], missingCost: [] };
+  const risk = margins.products && form.kind === 'goods' ? voucherRisk(terms, counted(form.scope)) : { losses: [], missingCost: [] };
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -106,12 +111,16 @@ export default function SellerVouchersPage() {
       setError('Kuota voucher harus bilangan bulat positif atau kosong.');
       return;
     }
+    if (form.scope && (form.scope.length < 1 || form.scope.length > SCOPE_MAX)) {
+      setError(`Pilih 1 sampai ${SCOPE_MAX} produk untuk voucher ini, atau pilih Seluruh toko.`);
+      return;
+    }
     setSaving(true);
     setError('');
     const now = Date.now();
     try {
       await createVoucher(db, {
-        code, ...(form.kind === 'shipping' ? { kind: form.kind } : {}), discountType: form.discountType,
+        code, ...(form.kind === 'shipping' ? { kind: form.kind } : {}), ...(form.scope ? { scope: form.scope } : {}), discountType: form.discountType,
         discountValue: Number(form.discountValue), minSpend: Number(form.minSpend),
         ...(form.maxDiscount ? { maxDiscount: Number(form.maxDiscount) } : {}),
         ...(form.usageLimit ? { usageLimit: Number(form.usageLimit) } : {}),
@@ -158,6 +167,7 @@ export default function SellerVouchersPage() {
             <option value="goods">Potongan harga barang</option>
             <option value="shipping">Gratis ongkir / potongan ongkir</option>
           </select>
+          <VoucherScopePicker scope={form.scope} onChange={(scope) => setForm((current) => ({ ...current, scope }))} />
           <select aria-label="Bentuk potongan" className="self-end rounded-md border border-neutral-300 p-2 text-sm" value={form.discountType} onChange={(e) => setForm({ ...form, discountType: e.target.value as 'percentage' | 'fixed' })}>
             <option value="percentage">Persentase (%)</option>
             <option value="fixed">Nominal (Rp)</option>
@@ -175,7 +185,7 @@ export default function SellerVouchersPage() {
           <p className="col-span-2 text-xs text-neutral-500">Berlaku sampai 23.59 WIB pada tanggal yang dipilih.</p>
           {form.kind === 'shipping' && <p className="col-span-2 text-xs text-neutral-600">Untuk gratis ongkir penuh pilih Persentase dan isi 100. Pembeli bisa menggabungkan satu voucher ongkir dengan satu voucher barang. Potongannya ditanggung toko.</p>}
           {canReviewMargin && form.kind === 'goods' && form.discountValue > 0 && (
-            <VoucherMarginCheck products={margins.products} losses={risk.losses} missingCost={risk.missingCost} error={margins.error}
+            <VoucherMarginCheck products={margins.products && counted(form.scope)} losses={risk.losses} missingCost={risk.missingCost} error={margins.error}
               acknowledged={acknowledged === termsKey} onAcknowledge={(value) => setAcknowledged(value ? termsKey : null)} />
           )}
           <button type="submit" disabled={saving} className="col-span-2 rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
@@ -204,14 +214,14 @@ export default function SellerVouchersPage() {
           <tbody>
             {vouchers.map((v) => (
               <tr key={v.code} className="border-t border-neutral-100">
-                <td className="p-3 font-semibold">{v.code}</td>
+                <td className="p-3 font-semibold">{v.code}<span className="block text-xs font-normal text-neutral-600">{scopeLabel(v) ?? 'Seluruh toko'}</span></td>
                 <td className="p-3">{v.kind === 'shipping' ? 'Ongkir ' : ''}{v.discountType === 'percentage' ? `${v.discountValue}%` : formatRupiah(v.discountValue)}</td>
                 <td className="p-3">{formatRupiah(v.minSpend)}</td>
                 <td className="p-3">{v.usageLimit ? `${Math.max(0, v.usageLimit - (v.reservedCount ?? 0) - (v.redeemedCount ?? 0))} tersisa · ${v.redeemedCount ?? 0} terpakai · ${v.reservedCount ?? 0} dipesan` : 'Tanpa batas'}</td>
                 <td className="p-3">{new Date(v.expiresAt).toLocaleDateString('id-ID')}</td>
                 <td className="p-3">
                   {v.isActive ? 'Aktif' : 'Nonaktif'}
-                  {margins.products && v.kind !== 'shipping' && voucherRisk(v, margins.products).losses.length > 0 && (
+                  {margins.products && v.kind !== 'shipping' && voucherRisk(v, counted(v.scope)).losses.length > 0 && (
                     <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-900" title="Bisa membuat produk terjual di bawah HPP">Bisa rugi</span>
                   )}
                 </td>

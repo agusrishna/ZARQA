@@ -3,8 +3,8 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Drawer } from 'vaul';
-import { effectivePrice } from '@/lib/product/flashSale';
-import { availableStock, type Product } from '@/lib/types/product';
+import { basePrice, effectivePrice, formatWibTime, liveFlash, livePromo, priceTag } from '@/lib/product/flashSale';
+import { availableStock, type Product, type ProductVariant } from '@/lib/types/product';
 import { useCart } from '@/lib/data/cart';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { RestockAlerts } from '@/components/customer/RestockAlerts';
@@ -40,6 +40,12 @@ export function VariantBottomSheet({
     () => product.variants.find((v) => v.size === size && v.color === color) ?? null,
     [product.variants, size, color]
   );
+
+  const tag = selectedVariant ? priceTag(product, shownAt, selectedVariant) : null;
+  const flash = selectedVariant ? liveFlash(product, shownAt, selectedVariant) : null;
+  // More units than the flash quota left are sold at the normal price, like at checkout.
+  const overFlash = !!flash && qty > flash.remaining;
+  const inPromo = (variant?: ProductVariant) => !!variant && !!(liveFlash(product, shownAt, variant) ?? livePromo(product, shownAt, variant));
 
   const stockFor = (s: string, c: string) => {
     const v = product.variants.find((variant) => variant.size === s && variant.color === c);
@@ -104,7 +110,14 @@ export function VariantBottomSheet({
             Pilih Varian — {product.name}
           </Drawer.Title>
           {selectedVariant && (
-            <p className="mb-3 text-base font-bold text-neutral-900">{formatRupiah(effectivePrice(product, shownAt, selectedVariant))}</p>
+            <div className="mb-3">
+              <p className="flex flex-wrap items-baseline gap-x-2">
+                <span className="text-xl font-bold text-accent">{formatRupiah(overFlash ? basePrice(product, shownAt, selectedVariant) : tag!.price)}</span>
+                {!overFlash && tag!.strike && <s className="text-sm text-neutral-500">{formatRupiah(tag!.strike)}</s>}
+                {!overFlash && tag!.discountPct !== null && <span className="rounded-sm bg-accent-soft px-1 text-xs font-semibold text-accent">-{tag!.discountPct}%</span>}
+              </p>
+              {flash && <p className="text-xs text-neutral-700">{overFlash ? `Kuota flash sale varian ini tinggal ${flash.remaining}. Jumlah di atas itu memakai harga biasa.` : `Flash Sale · sisa ${flash.remaining} · sampai ${formatWibTime(flash.endsAtMs)}`}</p>}
+            </div>
           )}
 
           <div className="flex-1 overflow-y-auto">
@@ -136,7 +149,7 @@ export function VariantBottomSheet({
                       size === s ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300 text-neutral-700'
                     }`}
                   >
-                    {s}
+                    {s}{inPromo(product.variants.find((v) => v.size === s && v.color === color)) && <span className={`ml-1 text-[10px] font-semibold ${size === s ? 'text-highlight' : 'text-accent'}`}>Promo</span>}
                   </button>
                 );
               })}

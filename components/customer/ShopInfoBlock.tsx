@@ -1,8 +1,14 @@
-import { BadgeCheck } from 'lucide-react';
+'use client';
 
-// Single-shop storefront — not a multi-vendor marketplace, so this is a
-// static presentational block, not a real seller entity.
+import { useState } from 'react';
+import { BadgeCheck } from 'lucide-react';
+import { useChatSettings } from '@/lib/data/chatSettings';
+import { hoursLabel } from '@/lib/chat/settings';
+
+// Single-shop storefront, so there is one shop to show, with its real opening hours.
 export function ShopInfoBlock() {
+  const { settings } = useChatSettings();
+  const [now] = useState(() => Date.now());
   return (
     <div className="flex items-center gap-3 border-y border-neutral-200 px-4 py-3">
       <div className="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-900 text-sm font-bold text-white">
@@ -13,7 +19,7 @@ export function ShopInfoBlock() {
           Toko Resmi ZARQA
           <BadgeCheck size={14} className="text-neutral-900" />
         </p>
-        <p className="text-xs text-neutral-500">Online</p>
+        <p className="text-xs min-h-4 text-neutral-600">{settings !== undefined && hoursLabel(settings, now)}</p>
       </div>
     </div>
   );

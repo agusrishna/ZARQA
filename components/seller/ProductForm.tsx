@@ -18,7 +18,7 @@ import { FieldRow, FormCard, FormScreen, NumberInput, OpenRow, Required, inlineI
 import { MediaCard } from '@/components/seller/product/MediaCard';
 import { AttributesScreen, CategoryScreen, PreorderScreen, ScheduleScreen, ShippingScreen, SizeChartScreen } from '@/components/seller/product/DetailScreens';
 import { VariationsScreen } from '@/components/seller/product/VariationsScreen';
-import { FlashSaleEditor } from '@/components/seller/FlashSaleEditor';
+import { ProductFlashSale } from '@/components/seller/promo/ProductFlashSale';
 import { StockCount } from '@/components/seller/StockCount';
 import { StockHistory } from '@/components/seller/StockHistory';
 
@@ -113,7 +113,7 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
           const current = latest.data().variants;
           if (!Array.isArray(current)) throw new Error('Data varian produk tidak valid.');
           // The rules refuse a price at or below any flash sale price on the product.
-          const flash = latest.data().flashSale?.price;
+          const flash = latest.data().flashSale?.variantPrices ? undefined : latest.data().flashSale?.price;
           if (typeof flash === 'number' && price <= flash) throw new Error(`Harga harus di atas harga flash sale ${formatRupiah(flash)}. Ubah atau hapus flash sale dulu.`);
           transaction.update(productRef, { ...payload, variants: reconcileVariants(initial.variants, variants, current as ProductVariant[]) });
           if (isOwner && draft.baseHpp !== (initial.base_hpp ?? 0)) transaction.set(costRef, cost);
@@ -238,7 +238,7 @@ export function ProductTools({ product, onChanged }: { product: Product & { base
   const { isOwner, hasRole } = useRole();
   const { step, close } = useStep();
   const pad = (children: React.ReactNode) => <div className="p-3">{children}</div>;
-  if (step === 'flash' && isOwner) return <FormScreen title="Flash Sale" onClose={close} done={null}>{pad(<FlashSaleEditor product={product} hpp={product.base_hpp ?? 0} />)}</FormScreen>;
+  if (step === 'flash' && isOwner) return <FormScreen title="Flash Sale" onClose={close} done={null}>{pad(<ProductFlashSale product={product} onChanged={onChanged} />)}</FormScreen>;
   if (step === 'opname' && hasRole('warehouse_manager')) return <FormScreen title="Stock Opname" onClose={close} done={null}>{pad(<StockCount productId={product.id} onCounted={onChanged} />)}</FormScreen>;
   if (step === 'riwayat') return <FormScreen title="Riwayat Stok" onClose={close} done={null}>{pad(<StockHistory productId={product.id} />)}</FormScreen>;
   return null;

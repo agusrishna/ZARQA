@@ -28,6 +28,14 @@
       "collectionGroup": "order_chats",
       "queryScope": "COLLECTION",
       "fields": [
+        { "fieldPath": "awaitingReply", "order": "ASCENDING" },
+        { "fieldPath": "waitingSince", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "order_chats",
+      "queryScope": "COLLECTION",
+      "fields": [
         { "fieldPath": "userId", "order": "ASCENDING" },
         { "fieldPath": "lastMessageAt", "order": "DESCENDING" }
       ]

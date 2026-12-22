@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clockLabel, dayLabel, daySeparators, productIds, productShareText, seenByStaff } from '../lib/chat/room';
+import { clockLabel, dayLabel, daySeparators, productIds, seenByStaff } from '../lib/chat/room';
 
 const NOW = Date.parse('2026-12-21T03:00:00Z'); // 10:00 WIB
 
@@ -23,7 +23,7 @@ test('buyer messages before a staff reply count as seen', () => {
 });
 
 test('shared products are found in message text', () => {
-  const text = productShareText('Gamis Luna', 'https://store-zarqa.web.app', 'abc_123');
+  const text = 'Mau tanya ini\nhttps://store-zarqa.web.app/product/abc_123';
   assert.deepEqual(productIds(text), ['abc_123']);
   assert.deepEqual(productIds('lihat /product/x/../y dan /product/'), ['x']);
 });

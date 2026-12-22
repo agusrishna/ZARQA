@@ -18,11 +18,11 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { availableStock } from '@/lib/types/product';
 import { formatRupiah } from '@/lib/format';
-import { liveFlash } from '@/lib/product/flashSale';
+import { basePrice, liveFlash } from '@/lib/product/flashSale';
 import { preorderDays } from '@/lib/product/preorder';
-import { variantPrice } from '@/lib/product/variantPrice';
 import { useActiveBundles } from '@/lib/data/bundles';
-import { FLASH_NOT_IN_BUNDLES, bundleQuantitiesOf, bundleSavings, quantitiesOf } from '@/lib/product/bundles';
+import { FLASH_NOT_IN_BUNDLES, bundleLinesOf, bundleSavings } from '@/lib/product/bundles';
+import { voucherBase as voucherBaseOf } from '@/lib/vouchers/scope';
 import { useLoyaltySettings, usePointBalance } from '@/lib/data/loyalty';
 import { redeemLimit } from '@/lib/loyalty/points';
 import { PaymentMethodPicker } from '@/components/customer/PaymentMethodPicker';
@@ -104,12 +104,14 @@ function CheckoutPageInner() {
     const product = catalog.products.get(item.productId);
     const variant = product?.variants?.find(option => option.sku === item.sku);
     const stock = variant ? availableStock(variant) : 0;
-    const flash = product ? liveFlash(product, nowMs) : null;
-    const claimed = flashClaims.get(item.productId) ?? 0;
+    const flash = product && variant ? liveFlash(product, nowMs, variant) : null;
+    // A per-variant sale counts its quota per SKU, an older one per product.
+    const claimKey = product?.flashSale?.variantPrices ? JSON.stringify([item.productId, item.sku]) : item.productId;
+    const claimed = flashClaims.get(claimKey) ?? 0;
     const flashApplied = !!flash && Number.isSafeInteger(item.quantity) && item.quantity > 0
       && claimed + item.quantity <= flash.remaining;
-    if (flashApplied) flashClaims.set(item.productId, claimed + item.quantity);
-    const price = product ? (flashApplied ? flash!.price : variantPrice(product, variant)) : 0;
+    if (flashApplied) flashClaims.set(claimKey, claimed + item.quantity);
+    const price = product ? (flashApplied ? flash!.price : basePrice(product, nowMs, variant)) : 0;
     const weight = variant?.weight_grams ?? product?.weight_grams ?? 0;
     let issue = '';
     if (!product?.isActive || !variant) issue = 'Produk atau varian tidak tersedia.';
@@ -137,9 +139,9 @@ function CheckoutPageInner() {
   const canOrder = !tooManyItems && lineItems.length > 0 && lineItems.every(item => !item.issue);
   const subtotal = lineItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const { bundles } = useActiveBundles();
-  const bundleSaving = Math.min(bundleSavings(bundles, bundleQuantitiesOf(lineItems)).total, subtotal);
+  const bundleSaving = Math.min(bundleSavings(bundles, bundleLinesOf(lineItems)).total, subtotal);
   // Tell the buyer when flash sale units would have completed a bundle.
-  const flashSkippedBundle = bundleSavings(bundles, quantitiesOf(lineItems)).total > bundleSavings(bundles, bundleQuantitiesOf(lineItems)).total;
+  const flashSkippedBundle = bundleSavings(bundles, lineItems).total > bundleSavings(bundles, bundleLinesOf(lineItems)).total;
   const voucherBase = subtotal - bundleSaving;
   const selectedAddress = useMemo(() => {
     if (selectedAddressId) return addresses.find((a) => a.id === selectedAddressId) ?? defaultAddress;
@@ -164,16 +166,19 @@ function CheckoutPageInner() {
 
   const selectedCourier = quote.status === 'ready' ? quote.selected : null;
   const availableVoucher = vouchers.find(voucher => voucher.code === voucherCode && !isShippingVoucher(voucher));
-  const selectedVoucher = availableVoucher && voucherBase >= availableVoucher.minSpend ? availableVoucher : null;
+  // What a voucher counts: the whole cart, or only the products and variants it names.
+  const baseOf = (voucher: (typeof vouchers)[number]) => voucherBaseOf(voucher, lineItems, bundleSaving);
+  const usable = (voucher: (typeof vouchers)[number]) => baseOf(voucher) > 0 && baseOf(voucher) >= voucher.minSpend;
+  const selectedVoucher = availableVoucher && usable(availableVoucher) ? availableVoucher : null;
   // Same order as the server: bundle savings first, then the voucher up to what is left.
-  const discount = selectedVoucher ? calcVoucherDiscount(selectedVoucher, voucherBase) : 0;
+  const discount = selectedVoucher ? calcVoucherDiscount(selectedVoucher, baseOf(selectedVoucher)) : 0;
   // One shipping voucher may join the goods voucher; the one that saves most is applied until the buyer picks.
   const shippingFee = selectedCourier?.price ?? null;
   const shippingVouchers = vouchers.filter(isShippingVoucher);
-  const shippingSaving = (voucher: (typeof vouchers)[number]) => calcShippingDiscount(voucher, voucherBase, shippingFee ?? 0);
+  const shippingSaving = (voucher: (typeof vouchers)[number]) => usable(voucher) ? calcShippingDiscount(voucher, baseOf(voucher), shippingFee ?? 0) : 0;
   const bestShipping = shippingVouchers.filter(voucher => shippingSaving(voucher) > 0).sort((a, b) => shippingSaving(b) - shippingSaving(a))[0];
   const shippingVoucher = shippingVoucherCode === undefined ? bestShipping ?? null
-    : shippingVouchers.find(voucher => voucher.code === shippingVoucherCode && voucherBase >= voucher.minSpend) ?? null;
+    : shippingVouchers.find(voucher => voucher.code === shippingVoucherCode && usable(voucher)) ?? null;
   const shippingDiscount = shippingVoucher ? shippingSaving(shippingVoucher) : 0;
   const loyalty = useLoyaltySettings();
   const pointBalance = usePointBalance(user?.uid);
@@ -438,7 +443,7 @@ function CheckoutPageInner() {
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-neutral-900">Voucher</h2>
         <VoucherPicker
-          subtotal={voucherBase}
+          baseOf={baseOf}
           selected={selectedVoucher}
           vouchers={vouchers.filter(voucher => !isShippingVoucher(voucher))}
           onSelect={voucher => setVoucherCode(voucher?.code ?? null)}
@@ -447,7 +452,7 @@ function CheckoutPageInner() {
         />
         {shippingVouchers.length > 0 && (
           <VoucherPicker shipping
-            subtotal={voucherBase}
+            baseOf={baseOf}
             shippingFee={shippingFee}
             selected={shippingVoucher}
             vouchers={shippingVouchers}

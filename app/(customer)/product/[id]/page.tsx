@@ -13,8 +13,7 @@ import { WishlistButton } from '@/components/customer/WishlistButton';
 import { Badge } from '@/components/ui/Badge';
 import { StarRating } from '@/components/ui/StarRating';
 import { formatRupiah, formatSoldCount } from '@/lib/format';
-import { formatWibTime, priceTag } from '@/lib/product/flashSale';
-import { priceRange } from '@/lib/product/variantPrice';
+import { formatWibTime, payRange, priceTag } from '@/lib/product/flashSale';
 import { attributeRows } from '@/lib/product/attributes';
 import { preorderDays } from '@/lib/product/preorder';
 import { sizeGuideText } from '@/lib/product/sizeGuide';
@@ -27,11 +26,12 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
   const [related, bundles, picks] = await Promise.all([getRelatedProducts(product), getBundlesForProduct(product.id), getTopPicks(product.id)]);
   // eslint-disable-next-line react-hooks/purity
-  const tag = priceTag(product, Date.now());
+  const now = Date.now();
+  const tag = priceTag(product, now);
   const discount = tag.discountPct;
   // Sizes may cost more; the variant sheet shows the exact price.
-  const range = priceRange(product);
-  const priceText = !tag.flash && range.max > range.min
+  const range = payRange(product, now);
+  const priceText = range.max > range.min
     ? `${formatRupiah(range.min)} – ${formatRupiah(range.max)}` : formatRupiah(tag.price);
 
   const preorder = preorderDays(product);
@@ -43,8 +43,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
       {tag.flash && (
         <p className="flex items-center justify-between gap-3 bg-accent px-4 py-2.5 text-sm text-white">
-          <span className="flex items-center gap-1 font-extrabold"><Zap size={16} className="fill-highlight text-highlight" aria-hidden="true" />FLASH SALE</span>
-          <span className="text-xs">Sampai {formatWibTime(tag.flash.endsAtMs)} · sisa {tag.flash.remaining}</span>
+          <span className="flex shrink-0 items-center gap-1 font-extrabold"><Zap size={16} className="fill-highlight text-highlight" aria-hidden="true" />FLASH SALE</span>
+          <span className="text-right text-xs">{product.flashSale?.variantPrices && Object.keys(product.flashSale.variantPrices).length < product.variants.length ? 'Varian tertentu · ' : ''}Sampai {formatWibTime(tag.flash.endsAtMs)}</span>
         </p>
       )}
       <div className="space-y-2 p-4">

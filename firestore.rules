@@ -52,9 +52,12 @@ service cloud.firestore {
       let next = request.resource.data.get('flashSale', null);
       let prev = resource == null ? null : resource.data.get('flashSale', null);
       return next == null || (
-        next.price is int && request.resource.data.price is int && next.price < request.resource.data.price
+        next.price is int && request.resource.data.price is int
+        // Per-variant prices are checked against each variant at checkout.
+        && ('variantPrices' in next || next.price < request.resource.data.price)
         && (next == prev || (isOwner()
-          && next.keys().hasOnly(['id', 'price', 'startsAt', 'endsAt', 'quota', 'sold'])
+          && next.keys().hasOnly(['id', 'price', 'startsAt', 'endsAt', 'quota', 'sold', 'variantPrices', 'variantQuotas', 'variantSold'])
+          && validVariantFlash(next, prev)
           && next.keys().hasAll(['id', 'price', 'startsAt', 'endsAt', 'quota', 'sold'])
           && next.id is string && next.id.size() >= 8 && next.id.size() <= 40
           && next.price > 0
@@ -64,6 +67,30 @@ service cloud.firestore {
           && next.sold is int
           && ((prev != null && next.id == prev.id && next.sold == prev.sold && next.quota >= prev.sold)
               || (next.sold == 0 && (prev == null || next.id != prev.id))))));
+    }
+
+    // Set per variant, a sale names its SKUs; Functions alone count what each sold.
+    function validVariantFlash(next, prev) {
+      return !('variantPrices' in next || 'variantQuotas' in next || 'variantSold' in next)
+        ? prev == null || prev.id != next.id || !('variantPrices' in prev)
+        : next.variantPrices is map && next.variantQuotas is map && next.variantSold is map
+          && next.variantPrices.size() >= 1 && next.variantPrices.size() <= 200
+          && next.variantPrices.keys() == next.variantQuotas.keys()
+          && (prev != null && prev.id == next.id
+            ? next.variantSold == prev.get('variantSold', null) : next.variantSold.size() == 0);
+    }
+
+    // Scheduled shop discount per variant; only the owner changes it.
+    function validPromo() {
+      let next = request.resource.data.get('promo', null);
+      let prev = resource == null ? null : resource.data.get('promo', null);
+      return next == prev || (isOwner() && (next == null || (
+        next.keys().hasOnly(['id', 'name', 'startsAt', 'endsAt', 'prices']) && next.keys().hasAll(['id', 'name', 'startsAt', 'endsAt', 'prices'])
+        && next.id is string && next.id.size() >= 8 && next.id.size() <= 40
+        && next.name is string && next.name.size() > 0 && next.name.size() <= 60
+        && next.startsAt is timestamp && next.endsAt is timestamp
+        && next.endsAt > next.startsAt && next.endsAt <= next.startsAt + duration.value(180, 'd')
+        && next.prices is map && next.prices.size() >= 1 && next.prices.size() <= 200)));
     }
 
     function validSizeGuide() {
@@ -357,7 +384,7 @@ service cloud.firestore {
     match /products/{productId} {
       allow read: if true;
       allow update, create: if (isOwner() || hasRole('catalog_manager') || isWarehouse())
-        && validSizeGuide() && validProductDetails() && validFlashSale() && validPurchaseLimit()
+        && validSizeGuide() && validProductDetails() && validFlashSale() && validPromo() && validPurchaseLimit()
         // Only the stock count callable sets this; it labels the change in the stock history.
         && request.resource.data.get('lastStockCount', null) == (resource == null ? null : resource.data.get('lastStockCount', null));
       allow delete: if isOwner();
@@ -488,8 +515,8 @@ service cloud.firestore {
       }
     }
 
-    // Questions to the shop that are not about an order. Same promises as
-    // order messages: append-only, server time, and an hourly buyer limit.
+    // A buyer's one conversation with the shop: append-only, server time, and at
+    // most 30 buyer messages an hour. orders/{id}/messages holds older ones.
     match /zarqa_shop_chats/{buyerId} {
       function isBuyer() {
         return isSignedIn() && request.auth.uid == buyerId;
@@ -497,10 +524,18 @@ service cloud.firestore {
       function isChatStaff() {
         return isOwner() || hasRole('customer_support') || hasRole('operations');
       }
+      // A product, order or voucher shown in the conversation. An order must be this buyer's.
+      function validCard() {
+        let card = request.resource.data.get('card', null);
+        return card == null || (card.keys().hasOnly(['type', 'id']) && card.type in ['product', 'order', 'voucher']
+          && card.id is string && card.id.matches('[^/]{1,80}')
+          && (card.type != 'order' || get(/databases/$(database)/documents/orders/$(card.id)).data.userId == buyerId));
+      }
       match /messages/{messageId} {
         allow read: if isBuyer() || isChatStaff();
         allow create: if isSignedIn()
-                      && request.resource.data.keys().hasOnly(['sender', 'authorId', 'text', 'photo', 'createdAt'])
+                      && request.resource.data.keys().hasOnly(['sender', 'authorId', 'text', 'photo', 'card', 'createdAt'])
+                      && validCard()
                       && (!('photo' in request.resource.data)
                           || request.resource.data.photo == 'chat_photos/' + buyerId + '/shop-' + buyerId + '/' + messageId + '.jpg')
                       && request.resource.data.authorId == request.auth.uid
@@ -530,7 +565,7 @@ service cloud.firestore {
           && ((resource.data.windowStart > request.time - duration.value(1, 'h')
                 && request.resource.data.windowStart == resource.data.windowStart
                 && request.resource.data.count == resource.data.count + 1
-                && request.resource.data.count <= 10)
+                && request.resource.data.count <= 30)
               || (resource.data.windowStart <= request.time - duration.value(1, 'h') && startsWindow()));
         allow delete: if false;
       }
@@ -550,6 +585,33 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    // Automatic replies, opening hours and shop questions. Buyers see all of it.
+    match /zarqa_settings/chat {
+      function text(key) {
+        return request.resource.data[key] is string && request.resource.data[key].size() <= 500;
+      }
+      function minutes(key) {
+        return request.resource.data[key] is int && request.resource.data[key] >= 0 && request.resource.data[key] <= 1440;
+      }
+      allow read: if true;
+      allow create, update: if (isOwner() || hasRole('customer_support'))
+        && request.resource.data.keys().hasOnly(['welcomeOn', 'welcomeText', 'awayOn', 'awayText', 'days', 'open', 'close', 'faqOn', 'faq', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['welcomeOn', 'welcomeText', 'awayOn', 'awayText', 'days', 'open', 'close', 'faqOn', 'faq', 'updatedAt'])
+        && request.resource.data.welcomeOn is bool && request.resource.data.awayOn is bool && request.resource.data.faqOn is bool
+        && text('welcomeText') && text('awayText') && minutes('open') && minutes('close')
+        && request.resource.data.open < request.resource.data.close
+        && request.resource.data.days is list && request.resource.data.days.hasOnly([0, 1, 2, 3, 4, 5, 6])
+        && request.resource.data.faq is list && request.resource.data.faq.size() <= 10
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // How fast staff answer, per day. Functions count it.
+    match /zarqa_chat_daily/{date} {
+      allow read: if isOwner() || hasRole('customer_support') || hasRole('operations');
+      allow write: if false;
     }
 
     match /zarqa_settings/broadcast_state {
@@ -631,13 +693,29 @@ service cloud.firestore {
     // checkout callable applies them. Only the owner manages bundles.
     match /zarqa_bundles/{bundleId} {
       allow read: if true;
+      function setDeal() {
+        return request.resource.data.keys().hasOnly(['title', 'productIds', 'discountPerSet', 'skus', 'isActive', 'updatedAt'])
+          && request.resource.data.discountPerSet is int && request.resource.data.discountPerSet > 0
+          && request.resource.data.productIds.size() <= 4
+          && (!('skus' in request.resource.data) || (request.resource.data.skus is map
+            && request.resource.data.productIds.hasAll(request.resource.data.skus.keys())));
+      }
+      // Add-on deal: the first product unlocks the others at their own prices.
+      function addonDeal() {
+        return request.resource.data.keys().hasOnly(['title', 'kind', 'productIds', 'addonPrices', 'maxAddons', 'isActive', 'updatedAt'])
+          && request.resource.data.kind == 'addon'
+          && request.resource.data.productIds.size() <= 11
+          && request.resource.data.maxAddons is int && request.resource.data.maxAddons >= 1 && request.resource.data.maxAddons <= 20
+          && request.resource.data.addonPrices is map && request.resource.data.addonPrices.size() == request.resource.data.productIds.size() - 1
+          && request.resource.data.productIds.hasAll(request.resource.data.addonPrices.keys())
+          && !(request.resource.data.productIds[0] in request.resource.data.addonPrices);
+      }
       allow create, update: if isOwner()
-        && request.resource.data.keys().hasOnly(['title', 'productIds', 'discountPerSet', 'isActive', 'updatedAt'])
-        && request.resource.data.keys().hasAll(['title', 'productIds', 'discountPerSet', 'isActive', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['title', 'productIds', 'isActive', 'updatedAt'])
         && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 60
-        && request.resource.data.productIds is list && request.resource.data.productIds.size() >= 2 && request.resource.data.productIds.size() <= 4
+        && request.resource.data.productIds is list && request.resource.data.productIds.size() >= 2
         && request.resource.data.productIds.toSet().size() == request.resource.data.productIds.size()
-        && request.resource.data.discountPerSet is int && request.resource.data.discountPerSet > 0
+        && ('kind' in request.resource.data ? addonDeal() : setDeal())
         && request.resource.data.isActive is bool
         && request.resource.data.updatedAt == request.time;
       allow delete: if isOwner();
@@ -759,7 +837,13 @@ service cloud.firestore {
 
     match /vouchers/{code} {
       allow read: if true;
+      // Optional products (with SKUs) the voucher counts; absent means the whole cart.
+      function validScope() {
+        return !('scope' in request.resource.data)
+          || (request.resource.data.scope is list && request.resource.data.scope.size() >= 1 && request.resource.data.scope.size() <= 50);
+      }
       allow create: if (isOwner() || hasRole('marketing'))
+        && validScope()
         && request.resource.data.code == code
         && request.resource.data.get('kind', 'goods') in ['goods', 'shipping']
         && request.resource.data.get('reservedCount', 0) == 0
@@ -767,6 +851,7 @@ service cloud.firestore {
         && (request.resource.data.get('usageLimit', null) == null
             || (request.resource.data.usageLimit is int && request.resource.data.usageLimit > 0));
       allow update: if (isOwner() || hasRole('marketing'))
+        && validScope()
         && request.resource.data.code == code
         && request.resource.data.get('kind', 'goods') == resource.data.get('kind', 'goods')
         && request.resource.data.get('reservedCount', 0) == resource.data.get('reservedCount', 0)

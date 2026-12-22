@@ -7,6 +7,8 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import { productIds, stripProductLinks } from '@/lib/chat/room';
 import { formatRupiah } from '@/lib/format';
+import { payRange } from '@/lib/product/flashSale';
+import type { Product } from '@/lib/types/product';
 
 export interface ChatProduct { name: string; image?: string; price: number }
 
@@ -19,7 +21,7 @@ export function useChatProduct(productId: string | undefined) {
     getDoc(doc(db, 'products', productId)).then(snap => {
       if (!live) return;
       const data = snap.data();
-      setState({ id: productId, product: data ? { name: String(data.name ?? ''), image: data.images?.[0], price: Number(data.price ?? 0) } : null });
+      setState({ id: productId, product: data ? { name: String(data.name ?? ''), image: data.images?.[0], price: payRange(data as Product, Date.now()).min } : null });
     }, () => { if (live) setState({ id: productId, product: null }); });
     return () => { live = false; };
   }, [productId]);
@@ -28,9 +30,9 @@ export function useChatProduct(productId: string | undefined) {
 
 export function SharedProduct({ productId }: { productId: string }) {
   const product = useChatProduct(productId);
-  if (!product) return null;
+  if (!product) return <span className="block text-xs text-neutral-600">{product === null ? 'Produk sudah tidak tersedia.' : 'Memuat produk…'}</span>;
   return (
-    <Link href={`/product/${encodeURIComponent(productId)}`} className="mt-2 flex gap-2 rounded-lg border border-neutral-200 bg-white p-2 text-left">
+    <Link href={`/product/${encodeURIComponent(productId)}`} className="mt-1 flex w-64 max-w-full gap-2 rounded-lg border border-neutral-200 bg-white p-2 text-left">
       <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded bg-neutral-100">
         {product.image && <Image src={product.image} alt="" fill sizes="48px" className="object-cover" />}
       </span>
