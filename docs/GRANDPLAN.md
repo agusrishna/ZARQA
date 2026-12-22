@@ -1,6 +1,6 @@
 # ZARQA Fashion • Grandplan 1 · Foundation
 
-**Grandplan 1 · Foundation** membangun fondasi satu toko ZARQA: transaksi yang aman, pengalaman belanja lengkap, operasional gudang dan staf, sampai siap diuji di staging. Grandplan ini selesai ketika gate tahap 0–5 di [status rilis](RELEASE_STATUS.md) lulus. Grandplan berikutnya ditulis sebagai dokumen baru, dan dokumen ini tetap menjadi catatan fondasinya.
+**Grandplan 1 · Foundation** membangun fondasi satu toko ZARQA: transaksi yang aman, pengalaman belanja lengkap, operasional gudang dan staf, sampai siap diuji di staging. Grandplan ini selesai ketika gate tahap 0–5 di [status rilis](RELEASE_STATUS.md) lulus. Peluncuran ke produksi dilanjutkan di [Grandplan 2 · Go-Live](GRANDPLAN-2.md), dan dokumen ini tetap menjadi catatan fondasinya.
 
 ## Arah arsitektur saat ini
 
@@ -264,7 +264,7 @@ Tahapan 0 sampai 4 mencatat pekerjaan dan syarat fitur yang masih berlaku. Arah 
 | 2 • Fondasi Rust | Modul bertipe, desain responsif, sesi privat, SSR katalog, pencarian dan media | Katalog terbaca sebelum WASM aktif, semua role diuji dan akses silang ditolak |
 | 3 • Pembelian | Dua jalur beli, alamat, voucher, ongkir, Snap sandbox, histori dan ulasan | Customer menyelesaikan dua jalur dari ponsel dan dapat melanjutkan pembayaran setelah menutup halaman |
 | 4 • Operasional | T7–T8, label, pelacakan, retur, akses staf, impor dan laporan | Gudang memproses beberapa order dan mencetak ulang label tanpa pesanan kurir ganda. Owner dapat mencocokkan laporan dengan ledger |
-| 5 • Peralihan | Uji regresi seluruh rute, pemantauan, peluncuran terbatas dan latihan rollback | Tidak ada isu kritis terbuka. Stok, pembayaran dan hak akses konsisten sepanjang siklus order dan kedaluwarsa |
+| 5 • Peralihan | Uji regresi seluruh rute, pemantauan dan latihan rollback di staging; peluncuran terbatas pindah ke [Grandplan 2](GRANDPLAN-2.md) | Tidak ada isu kritis terbuka. Stok, pembayaran dan hak akses konsisten sepanjang siklus order dan kedaluwarsa |
 | 6 • Optimasi | Eksperimen pencarian, rekomendasi, promosi dan retensi berdasarkan data | Ada ukuran awal, hipotesis, metrik keberhasilan dan batas dampak margin untuk setiap eksperimen |
 
 ### Sprint pertama yang disarankan
