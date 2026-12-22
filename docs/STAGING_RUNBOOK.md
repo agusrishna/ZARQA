@@ -96,7 +96,7 @@ Nama secret di Secret Manager berlaku untuk seluruh project, jadi staging memaka
 
 | Secret Manager | Dibaca sebagai | Isi |
 |---|---|---|
-| `ZARQA_STAGING_MIDTRANS_SERVER_KEY` | `MIDTRANS_SERVER_KEY` | Server key Midtrans **sandbox**, berawalan `SB-Mid-server-` |
+| `ZARQA_STAGING_MIDTRANS_SERVER_KEY` | `MIDTRANS_SERVER_KEY` | Server key Midtrans **sandbox**, berawalan `SB-Mid-server-`, dengan izin Write untuk Snap Checkout dan Core API serta Expire, Cancel, dan Refund (Settings > Access Keys). Tanpa izin Core API, VA, QRIS, dan e-wallet dijawab 403 |
 | `ZARQA_STAGING_MIDTRANS_SIGNATURE_SECRET_KEY` | `MIDTRANS_SIGNATURE_SECRET_KEY` | Signature Secret Key Midtrans **sandbox** untuk verifikasi webhook; nilai terpisah dari Server Key pada key baru |
 | `ZARQA_STAGING_BITESHIP_API_KEY` | `BITESHIP_API_KEY` | API key Biteship **testing**, berawalan `biteship_test.` |
 | `ZARQA_STAGING_BITESHIP_WEBHOOK_SECRET` | `BITESHIP_WEBHOOK_SECRET` | Nilai acak baru untuk header `X-Zarqa-Biteship-Secret`, khusus staging |

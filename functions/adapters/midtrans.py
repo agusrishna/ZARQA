@@ -31,7 +31,8 @@ class SnapRejected(Exception):
 
 
 def _error_messages(resp) -> list[str]:
-    """Why Midtrans refused: Snap sends error_messages, Core API status_message."""
+    """Why Midtrans refused: Snap sends error_messages, Core API status_message, the
+    gateway (bad key, or a key without permission for the product) only error."""
     try:
         body = resp.json()
     except ValueError:
@@ -39,7 +40,7 @@ def _error_messages(resp) -> list[str]:
     if not isinstance(body, dict):
         return []
     raw = []
-    for field in ('error_messages', 'validation_messages', 'status_message'):
+    for field in ('error_messages', 'validation_messages', 'status_message', 'error'):
         value = body.get(field)
         raw += value if isinstance(value, list) else [value] if isinstance(value, str) else []
     return [re.sub(r'[^\x20-\x7e]', '', str(m))[:160] for m in raw[:3]]
@@ -64,7 +65,8 @@ def snap_expiry(reservation_expires_at: float, now: float | None = None) -> dict
 
 def _auth_header() -> dict:
     token = base64.b64encode(f'{MIDTRANS_SERVER_KEY}:'.encode()).decode()
-    # Core API answers 403 to a charge that does not ask for JSON.
+    # Core API also answers 403 when the server key has no Core API permission
+    # (Midtrans dashboard, Settings > Access Keys).
     return {'Authorization': f'Basic {token}', 'Content-Type': 'application/json', 'Accept': 'application/json'}
 
 
