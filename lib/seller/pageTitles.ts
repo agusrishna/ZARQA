@@ -30,6 +30,7 @@ const PAGES: Array<[pattern: RegExp, title: string, parent: string]> = [
   [/^\/seller\/articles$/, 'Artikel', '/seller/marketing'],
   [/^\/seller\/attribution$/, 'Atribusi promosi', '/seller/marketing'],
   [/^\/seller\/settings\/loyalty$/, 'Poin ZARQA', '/seller/marketing'],
+  [/^\/seller\/settings\/returns$/, 'Retur dan refund', '/seller/menu'],
   [/^\/seller\/settings\/label$/, 'Pengaturan cetak label', '/seller/menu'],
   [/^\/seller\/settings\/shipping$/, 'Gudang dan kurir', '/seller/menu'],
   [/^\/seller\/customers\/.+$/, 'Profil pelanggan', '/seller/customers'],

@@ -9,6 +9,7 @@ import { completeOrder, refreshPaymentStatus } from '@/lib/functions/callable';
 import { hasReviewed } from '@/lib/data/reviews';
 import { useCart } from '@/lib/data/cart';
 import { ReviewFormSheet } from '@/components/customer/ReviewFormSheet';
+import { RefundStatus } from '@/components/customer/RefundStatus';
 import { OrderReturnPanel } from '@/components/customer/OrderReturnPanel';
 import { OrderTimeline } from '@/components/customer/OrderTimeline';
 import { ShippingStatus } from '@/components/customer/ShippingStatus';
@@ -176,6 +177,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
       <PreorderNote order={order} />
       <OrderTimeline order={order} />
       <ShippingStatus order={order} />
+      <RefundStatus order={order} />
       <OrderReturnPanel key={order.id} order={order} />
 
       <div className="space-y-2 rounded-lg border border-neutral-200 p-3">

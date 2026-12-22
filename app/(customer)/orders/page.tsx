@@ -9,7 +9,7 @@ import { db } from '@/lib/firebase/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { prepareOrderPage, orderPageResult } from '@/lib/data/order-page';
 import type { Order } from '@/lib/types/order';
-import { activeReturnStatuses, returnLabels } from '@/lib/types/returns';
+import { returnLabels } from '@/lib/types/returns';
 import { Tabs } from '@/components/ui/Tabs';
 import { formatRupiah } from '@/lib/format';
 import { formatDeadline } from '@/lib/payment/channels';
@@ -101,7 +101,7 @@ function BuyerOrderPage({uid,tab,after,before}: {uid:string;tab:string;after:str
     if(tab==='preparing') filters.push(where('status','in',['paid','processing']));
     if(tab==='shipped') filters.push(where('status','==','shipped'));
     if(tab==='completed' || tab==='cancelled') filters.push(where('status','==',tab));
-    if(tab==='returns') filters.push(where('return_request.status','in',[...activeReturnStatuses,'declined','closed_no_refund']));
+    if(tab==='returns') filters.push(where('return_request.status','in',Object.keys(returnLabels)));
 
     const page = prepareOrderPage(collection(db,'orders'),filters,{after,before});
     return onSnapshot(page.query,snapshot=>{

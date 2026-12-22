@@ -48,11 +48,11 @@ export function waybillReplaced(shipping: Pick<Order['shipping'], 'status' | 'hi
 }
 
 // Kept in step with RESHIPPABLE and REFUNDABLE in functions/services/shipment_followup.py.
-const RESHIPPABLE = new Set(['returned', 'rejected', 'cancelled']);
+const RESHIPPABLE = new Set(['returned', 'rejected', 'cancelled', 'courier_not_found']);
 
 function followupOpen(order: Pick<Order, 'status' | 'payment' | 'shipping'>) {
   return order.payment.status === 'paid' && order.status !== 'completed' && order.status !== 'cancelled'
-    && order.shipping.status === 'cancelled';
+    && (order.shipping.status === 'cancelled' || order.shipping.provider_status === 'courier_not_found');
 }
 
 export function canReshipShipment(order: Pick<Order, 'status' | 'payment' | 'shipping'>) {

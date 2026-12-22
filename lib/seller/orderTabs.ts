@@ -1,11 +1,11 @@
 import { toEpochSeconds } from '@/lib/firestoreTime';
 import { preorderDays, shipWithinSeconds } from '@/lib/product/preorder';
-import { waybillReplaced } from '@/lib/shipping/status';
+import { shippingLabel, waybillReplaced } from '@/lib/shipping/status';
 import type { Order } from '@/lib/types/order';
 
 // Status tabs of the seller order list. Each clause is one Firestore equality,
 // backed by a composite index that ends in createdAt (see firestore.indexes.json).
-export interface OrderClause { field: 'status' | 'payment.status' | 'shipping.provider_status'; values: string[] }
+export interface OrderClause { field: 'status' | 'refund.status' | 'shipping.provider_status'; values: string[] }
 export interface OrderSubTab { id: string; label: string; clauses: OrderClause[] }
 export interface OrderTab extends OrderSubTab { subs?: OrderSubTab[] }
 
@@ -28,7 +28,7 @@ export const ORDER_TABS: OrderTab[] = [
   { id: 'completed', label: 'Selesai', clauses: [status('completed')] },
   {
     id: 'cancelled', label: 'Pembatalan', clauses: [status('cancelled')],
-    subs: [{ id: 'refund', label: 'Dana perlu dikembalikan', clauses: [status('cancelled'), { field: 'payment.status', values: ['paid'] }] }],
+    subs: [{ id: 'refund', label: 'Dana perlu dikembalikan', clauses: [{ field: 'refund.status', values: ['manual', 'queued'] }] }],
   },
   {
     id: 'failed', label: 'Gagal Kirim', clauses: [provider(...FAILED)],
@@ -68,7 +68,7 @@ const when = (seconds: number) => new Date(seconds * 1000).toLocaleString('id-ID
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta',
 }) + ' WIB';
 
-type CardOrder = Pick<Order, 'status' | 'payment' | 'shipping' | 'reservation_expires_at' | 'cancellation' | 'preorder_days'>;
+type CardOrder = Pick<Order, 'status' | 'payment' | 'shipping' | 'reservation_expires_at' | 'cancellation' | 'preorder_days' | 'refund'>;
 
 export const ORDER_STATUS_LABEL: Record<Order['status'], string> = {
   awaiting_payment: 'Belum bayar', paid: 'Perlu dikirim', processing: 'Sudah diproses', shipped: 'Dikirim',
@@ -77,12 +77,15 @@ export const ORDER_STATUS_LABEL: Record<Order['status'], string> = {
 
 // The one line under an order card that says what happens next.
 export function orderNote(order: CardOrder, nowSeconds: number): { text: string; urgent: boolean } {
+  if (order.refund?.status === 'manual') return { text: 'Refund perlu ditransfer. Buka rinciannya untuk melihat rekening pembeli.', urgent: true };
+  if (order.refund?.status === 'queued') return { text: 'Refund sedang diproses otomatis.', urgent: false };
   if (order.status === 'cancelled') {
+    if (order.refund?.status === 'sent') return { text: 'Dibatalkan. Refund sudah dikirim.', urgent: false };
     const reason = order.cancellation?.reason;
-    if (order.payment.status === 'paid') return { text: 'Sudah dibayar lalu dibatalkan. Kembalikan dana lewat dashboard Midtrans.', urgent: true };
+    if (order.payment.status === 'paid') return { text: 'Sudah dibayar lalu dibatalkan, refund belum tercatat. Kembalikan dana lewat dashboard Midtrans.', urgent: true };
     return { text: reason ? `Dibatalkan pembeli: ${reason}` : 'Dibatalkan sebelum dibayar.', urgent: false };
   }
-  if (FAILED.includes(order.shipping.provider_status ?? '')) return { text: 'Pengiriman bermasalah. Tentukan tindak lanjutnya.', urgent: true };
+  if (FAILED.includes(order.shipping.provider_status ?? '')) return { text: `${shippingLabel(order.shipping)}. Pilih kirim ulang atau refund di rincian pesanan.`, urgent: true };
   if (order.status === 'awaiting_payment') {
     const until = toEpochSeconds(order.reservation_expires_at);
     return { text: until ? `Menunggu pembayaran sampai ${when(until)}.` : 'Menunggu pembayaran pembeli.', urgent: false };

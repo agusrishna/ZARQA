@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 
 from adapters import midtrans
 from services.webhook_ledger import PaymentMismatch, apply_webhook, provider_order_id, record_instructions
+from services.refunds import settle_from_provider
 from shared.firestore_client import db
 
 # Channel names the web sends, mapped to Snap's enabled_payments values.
@@ -94,6 +95,10 @@ def apply_verified(order_id: str, transaction_id: str, verified: dict, provider_
             verified.get('fraud_status', 'accept' if status == 'settlement' else None) != 'accept'):
         raise PaymentMismatch('Review fraud status')
     provider = provider_id or order_id
+    if status in ('refund', 'partial_refund'):
+        # The order was paid long ago; only its refund can change.
+        settle_from_provider(order_id, verified)
+        return status
     if status == 'pending':
         record_instructions(order_id, transaction_id, instructions(verified), provider)
     else:

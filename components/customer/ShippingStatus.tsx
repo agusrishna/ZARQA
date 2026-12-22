@@ -18,7 +18,7 @@ export function ShippingStatus({ order }: { order: Order }) {
     return (
       <section aria-label="Status pengiriman" className="rounded-lg border border-neutral-200 p-3 text-sm">
         <p className="font-semibold text-neutral-900">Pengiriman tidak dilanjutkan</p>
-        <p className="mt-1 text-xs text-neutral-600">Toko membatalkan pesanan ini dan akan menghubungi Anda untuk pengembalian dana.</p>
+        <p className="mt-1 text-xs text-neutral-600">Toko membatalkan pesanan ini. Status pengembalian dananya ada di bagian Refund.</p>
       </section>
     );
   }

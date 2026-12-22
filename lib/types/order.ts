@@ -38,6 +38,19 @@ export interface OrderAddress {
   detail: string;
 }
 
+export interface OrderRefund {
+  // `queued` waits for Midtrans, `manual` for a bank transfer by staff.
+  status: 'queued' | 'manual' | 'sent';
+  amount: number;
+  source: 'return' | 'shipment';
+  manual_reason?: 'unsupported' | 'disabled' | 'mismatch' | 'rejected';
+  method?: 'midtrans' | 'transfer';
+  reference?: string;
+  // Seconds.
+  requested_at: number;
+  sent_at?: number;
+}
+
 export interface Order {
   id: string;
   userId: string;
@@ -73,6 +86,9 @@ export interface Order {
     history?: Array<{ status: ShippingStatus; provider_status: string; at: number }>;
     // Owner decision after a failed or returned shipment; `at` is in seconds.
     followup?: { action: 'reship' | 'refund'; note: string; by: string; at: number };
+    // Seconds. After auto_complete_at the scheduler completes the order.
+    delivered_at?: number;
+    auto_complete_at?: number;
     parcel_stock?: 'restocked' | 'no_restock';
     previous_shipments?: Array<{ biteship_order_id: string; waybill_number: string; provider_status: string; closed_at: number }>;
     customer_name: string;
@@ -96,6 +112,7 @@ export interface Order {
   };
   status: OrderStatus;
   return_request?: ReturnSummary;
+  refund?: OrderRefund;
   // Set when the buyer cancelled before paying.
   cancellation?: { by: 'buyer'; reason: string; at?: FirestoreTime };
   reservation_expires_at?: number;

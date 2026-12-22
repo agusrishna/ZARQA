@@ -118,7 +118,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
         <RowLink href="/seller/finance/costs" icon={<Coins size={20} />} title="Refund dan biaya" detail="Catat refund, biaya Midtrans, dan tagihan kurir" />
         <RowLink href="/seller/finance/payouts" icon={<Banknote size={20} />} title="Pencairan dana" detail="Catatan dana Midtrans yang masuk rekening" />
         <RowLink href="/seller/payments" icon={<Landmark size={20} />} title="Rekonsiliasi pembayaran" detail="Catatan pembayaran yang perlu ditinjau" />
-        <RowLink href="/seller/orders?tab=cancelled&sub=refund" icon={<ScrollText size={20} />} title="Dana perlu dikembalikan" detail="Pesanan yang dibayar lalu dibatalkan" />
+        <RowLink href="/seller/orders?tab=cancelled&sub=refund" icon={<ScrollText size={20} />} title="Dana perlu dikembalikan" detail="Refund yang diproses atau perlu ditransfer" />
       </Card>
       <div className="px-1">
         <h2 className="text-base font-semibold text-neutral-900">Rincian periode</h2>
@@ -162,7 +162,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
             <TotalsTable title="Pesanan lunas" totals={summary.paid}
               note="Semua pesanan yang pembayarannya dikonfirmasi pada periode ini, termasuk yang kemudian dibatalkan." />
             <TotalsTable title="Lunas lalu dibatalkan" totals={summary.cancelledAfterPayment}
-              note="Uang yang perlu dikembalikan manual lewat dashboard Midtrans. Refund dari retur dicatat di Refund dan biaya." />
+              note="Dana pesanan batal dikembalikan otomatis atau lewat transfer. Refund retur tercatat sendiri di Refund dan biaya." />
           </div>
           {periodDays(period) <= MAX_DAILY_ROWS ? (
             <table className="w-full rounded-xl bg-white text-sm">

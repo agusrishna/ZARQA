@@ -94,3 +94,17 @@ ZARQA membangun kemampuan bisnis yang setara untuk **satu toko**. Jaringan pembe
 ## Ukuran dan langkah berikutnya
 
 26 kelompok layar, 10 alur, sekitar 20 entitas: **XL**, dikerjakan per irisan vertikal. Tahap berikutnya adalah kontrak arsitektur dan backlog di [architecture.md](architecture.md), lalu pengujian parity dari [features.csv](features.csv). Saat ini observasi langsung Seller Centre dan pengukuran klik belum dilakukan.
+
+## Retur, refund, dan gagal kirim di Shopee
+
+Dibaca 22 Desember 2026 dari halaman publik. Pusat bantuan dan Seller Education Indonesia sebagian besar tidak terbaca, jadi angka tanpa sumber Indonesia ditandai.
+
+| Aturan Shopee | Sumber | Di ZARQA |
+| --- | --- | --- |
+| Pembeli memilih alasan, bukti, lalu solusi: barang dan dana, atau dana saja (tidak diterima, tidak lengkap) | [Inspirasi Shopee ID, 2022](https://shopee.co.id/inspirasi-shopee/pesanan-tidak-sesuai-ini-cara-pengembalian-barang-di-shopee/) | Enam alasan. "Kurang" dan "tidak diterima" tanpa kirim balik. Foto wajib untuk rusak, tidak sesuai, dan kurang |
+| Pengajuan hanya selama Garansi Shopee; setelahnya dana diteruskan ke penjual | [Inspirasi Shopee ID, 2024](https://shopee.co.id/inspirasi-shopee/jaminan-pengembalian-barang-atau-dana-di-shopee/) | 7 hari setelah paket tiba (bisa diubah), lalu pesanan selesai otomatis |
+| Penjual menjawab dalam 2 hari; kalau diam, disetujui otomatis | [Bantuan Shopee PH](https://help.shopee.ph/portal/4/article/81230-[Return-Refund]-What-happens-after-a-seller-receives-my-return%2Frefund-request%3F-(ENG)); Indonesia tidak menyebut angka | 2 hari (bisa diubah). "Kurang" dan "tidak diterima" tetap menunggu keputusan orang |
+| Refund ke ShopeePay 1x24 jam atau rekening 1-7 hari kerja; kartu 7-14 hari kerja | [Bantuan Shopee ID](https://help.shopee.co.id/s/article/Berapa-lama-proses-pengembalian-dana) | Kembali ke metode asal lewat Midtrans. VA dan minimarket lewat rekening yang diisi pembeli |
+| Batas kirim balik, batas periksa barang, perlakuan ongkir dan stok | Tidak ditemukan | Pilihan ZARQA: batas periksa sama dengan batas respons; ongkir ikut kembali kalau salah toko dan semua barang diretur; stok kembali otomatis hanya kalau kurir belum pernah mengambil paket |
+
+Tidak ditiru: tawar-menawar refund sebagian, sengketa yang diputus Shopee, dan refund ke saldo dompet.

@@ -27,6 +27,7 @@ def parcel():
             'userId': 'buyer', 'status': 'shipped', 'payment': {'status': 'paid'},
             'items': [{'productId': product.id, 'sku': 'S', 'name': 'Gamis', 'quantity': 2, 'price_at_purchase': 100000},
                       {'productId': product.id, 'sku': 'M', 'name': 'Gamis', 'quantity': 1, 'price_at_purchase': 100000}],
+            'financials': {'total': 300000, 'shipping_fee': 0},
             'shipping': {'status': 'cancelled', 'provider_status': provider_status, 'pickup_state': 'booked',
                          'biteship_order_id': 'MOCK', 'history': []},
         })

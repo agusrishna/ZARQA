@@ -441,6 +441,8 @@ pub(super) fn return_status(status: &str) -> &str {
         "inspected" => "Pemeriksaan retur selesai",
         "inspection_review" => "Pemeriksaan retur perlu peninjauan",
         "refund_drafted" => "Tindak lanjut refund sedang diproses",
+        "refund_processing" => "Refund sedang diproses",
+        "refunded" => "Refund sudah dikirim",
         "closed_no_refund" => "Retur ditutup tanpa refund",
         _ => "Status retur belum tersedia",
     }

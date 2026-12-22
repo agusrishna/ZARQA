@@ -5,9 +5,11 @@ import { functions } from '@/lib/firebase/client';
 type OrderRef = { orderId: string };
 type Note = { note: string };
 
-export const submitReturn = httpsCallable<OrderRef & { reason: string }>(functions, functionName('submit_return_request'));
+export const submitReturn = httpsCallable<OrderRef & {
+  reason: string; reasonCode: string; items: Array<{ index: number; quantity: number }>; photos: string[];
+}>(functions, functionName('submit_return_request'));
 export const reviewReturn = httpsCallable<OrderRef & {
-  decision: 'approved' | 'declined'; decisionNote: string;
+  decision: 'approved' | 'declined'; decisionNote: string; amount?: number;
 }>(functions, functionName('review_return_request'));
 export const advanceReturn = httpsCallable<OrderRef & (
   | { action: 'ship'; courier: string; waybill: string }
@@ -16,6 +18,9 @@ export const advanceReturn = httpsCallable<OrderRef & (
 )>(functions, functionName('advance_return_request'));
 export const resolveReturn = httpsCallable<OrderRef & (
   | ({ action: 'draft'; amount: number } & Note)
+  | ({ action: 'refund'; amount: number } & Note)
+  | { action: 'refund_sent'; reference: string }
+  | { action: 'refund_retry' }
   | { action: 'withdraw'; revision: number }
   | ({ action: 'close' } & Note)
 )>(functions, functionName('resolve_return_request'));

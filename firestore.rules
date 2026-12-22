@@ -418,6 +418,22 @@ service cloud.firestore {
         allow write: if isOwner();
       }
 
+      // Where to transfer a refund Midtrans cannot send. Functions delete it once paid.
+      match /refund_account/account {
+        function refundOrder() {
+          return get(/databases/$(database)/documents/orders/$(orderId)).data;
+        }
+        allow read: if isSignedIn() && (isOwner() || hasRole('returns_manager') || hasRole('finance') || refundOrder().userId == request.auth.uid);
+        allow create, update: if isSignedIn() && refundOrder().userId == request.auth.uid
+          && refundOrder().get('refund', {}).get('status', '') == 'manual'
+          && request.resource.data.keys().hasOnly(['bank', 'number', 'name', 'updatedAt'])
+          && request.resource.data.bank is string && request.resource.data.bank.size() > 0 && request.resource.data.bank.size() <= 40
+          && request.resource.data.number is string && request.resource.data.number.matches('[0-9]{5,30}')
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
       // Order messages between the buyer and staff. Append-only: a message
       // is never edited or deleted, and its time is the server time.
       match /messages/{messageId} {
@@ -641,6 +657,19 @@ service cloud.firestore {
     // Vouchers — public read (customers browse/apply at checkout), staff
     // manage. Discount amounts are always recomputed server-side in
     // checkout_payment, never trusted from the client.
+    // Return window and automation: buyers see the deadline, owner edits.
+    match /zarqa_settings/returns {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['days', 'autoApproveDays', 'autoRefund', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['days', 'autoApproveDays', 'autoRefund'])
+        && request.resource.data.days is int && request.resource.data.days >= 1 && request.resource.data.days <= 30
+        && request.resource.data.autoApproveDays is int && request.resource.data.autoApproveDays >= 0 && request.resource.data.autoApproveDays <= 14
+        && request.resource.data.autoRefund is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     // Loyalty rules: anyone can read them (checkout shows the offer), owner edits.
     match /zarqa_settings/loyalty {
       allow read: if true;

@@ -18,7 +18,7 @@ export function ShipmentFollowup({ order }: { order: Order }) {
       setError('Tulis catatan tindak lanjut terlebih dahulu.');
       return;
     }
-    if (action === 'refund' && !window.confirm('Batalkan pesanan ini? Pengembalian dana tetap dilakukan manual.')) return;
+    if (action === 'refund' && !window.confirm('Batalkan pesanan ini? Pembeli mendapat refund penuh dan pembatalan tidak bisa diurungkan.')) return;
     setBusy(true);
     setError('');
     try {
@@ -36,8 +36,8 @@ export function ShipmentFollowup({ order }: { order: Order }) {
       <p className="font-medium">Tindak lanjut pengiriman</p>
       <p className="text-xs text-neutral-600">
         {reship
-          ? 'Kirim ulang membuka pickup baru untuk alamat yang sama. Pembatalan menandai pesanan untuk refund manual.'
-          : 'Paket tidak dapat dikirim ulang. Pembatalan menandai pesanan untuk refund manual.'}
+          ? 'Kirim ulang membuka pickup baru untuk alamat yang sama. Pembatalan langsung memproses refund penuh ke pembeli.'
+          : 'Paket tidak dapat dikirim ulang. Pembatalan langsung memproses refund penuh ke pembeli.'}
       </p>
       <label className="block text-xs text-neutral-600">
         Catatan
@@ -59,7 +59,7 @@ export function ShipmentFollowup({ order }: { order: Order }) {
         )}
         <button type="button" disabled={busy} onClick={() => submit('refund')}
           className="rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 disabled:opacity-50">
-          Batalkan untuk refund
+          Batalkan dan refund
         </button>
       </div>
     </section>

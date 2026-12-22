@@ -159,6 +159,19 @@ def expire_transaction(order_id: str) -> None:
     # already closed) is decided there, not here.
 
 
+def refund(transaction_id: str, refund_key: str, amount: int, reason: str) -> dict:
+    """Ask for a refund. Returns Midtrans' answer, refusals included; raises when there is none."""
+    resp = requests.post(f'https://{STATUS_HOST}/v2/{transaction_id}/refund', headers=_auth_header(),
+                         json={'refund_key': refund_key, 'amount': amount, 'reason': reason[:255]}, timeout=20)
+    if resp.status_code >= 500:
+        resp.raise_for_status()
+    messages = _error_messages(resp)
+    if resp.status_code >= 400:
+        return {'status_code': str(resp.status_code), 'messages': messages}
+    body = resp.json()
+    return {**body, 'messages': messages}
+
+
 def verify_signature(order_id: str, status_code: str, gross_amount: str, signature_key: str) -> bool:
     if IS_MOCK:
         return True

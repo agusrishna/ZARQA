@@ -6,6 +6,7 @@ from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from adapters import biteship
+from services.return_settings import DAY, load_return_settings
 from shared.firestore_client import db
 from shared.transactions import transact
 
@@ -111,6 +112,10 @@ def _apply(transaction, reference, expected, provider_status, waybill):
     updates[RECOVERY_FIELD] = (
         firestore.DELETE_FIELD if state in TERMINAL else time.time() + RECOVERY_DELAY_SECONDS
     )
+    if updates.get('shipping.status') == 'delivered':
+        delivered = time.time()
+        updates['shipping.delivered_at'] = delivered
+        updates['shipping.auto_complete_at'] = delivered + load_return_settings(db)['days'] * DAY
     transaction.update(reference, {**updates, 'updatedAt': firestore.SERVER_TIMESTAMP})
     return True
 

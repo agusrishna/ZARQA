@@ -6,7 +6,7 @@ import { Check, Copy, MessageCircle } from 'lucide-react';
 import type { Order } from '@/lib/types/order';
 import { formatRupiah } from '@/lib/format';
 import { ORDER_STATUS_LABEL, orderNote } from '@/lib/seller/orderTabs';
-import { shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
+import { canRefundShipment, shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
 import { canPrintLabel, canRequestPickup } from '@/lib/seller/bulkActions';
 import { Avatar, Thumb } from '@/components/seller/SellerUi';
 import { cn } from '@/lib/cn';
@@ -40,7 +40,9 @@ export function OrderCard({ order, nowSeconds, selected, onToggle, onPickup, bus
   const units = order.items.reduce((sum, item) => sum + item.quantity, 0);
   const visible = open ? order.items : order.items.slice(0, 1);
   const pickup = canRequestPickup(order);
-  const label = canPrintLabel(order);
+  // Without a courier there is nothing to stick the label on: decide first.
+  const stuck = canRefundShipment(order);
+  const label = canPrintLabel(order) && !stuck;
   const selectable = onToggle && (pickup || label);
 
   return (
@@ -83,7 +85,7 @@ export function OrderCard({ order, nowSeconds, selected, onToggle, onPickup, bus
           {canChat && <Link href={`/seller/messages/${encodeURIComponent(order.id)}`} className={secondary}><MessageCircle size={16} aria-hidden="true" />Chat</Link>}
           {label && <a href={`/seller/orders/print-awb?ids=${encodeURIComponent(order.id)}`} target="_blank" rel="noopener noreferrer" className={order.status === 'processing' ? primary : secondary}>Cetak Label</a>}
           {pickup && onPickup ? <button type="button" disabled={busy} onClick={() => onPickup(order)} className={primary}>Atur Pengiriman</button>
-            : !(label && order.status === 'processing') && <Link href={href} className={note.urgent ? primary : secondary}>Lihat Rincian</Link>}
+            : !(label && order.status === 'processing') && <Link href={href} className={note.urgent ? primary : secondary}>{stuck ? 'Tindak Lanjuti' : 'Lihat Rincian'}</Link>}
         </div>
       </div>
 

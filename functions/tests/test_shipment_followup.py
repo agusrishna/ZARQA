@@ -8,7 +8,7 @@ if os.getenv('FIRESTORE_EMULATOR_HOST') != '127.0.0.1:8080' or os.getenv('GCLOUD
     pytest.skip('requires demo-zarqa Firestore emulator', allow_module_level=True)
 os.environ.update(MIDTRANS_SERVER_KEY='', BITESHIP_API_KEY='', FIREBASE_CONFIG='{"projectId":"demo-zarqa"}')
 from services.pickup_service import request_order_pickup
-from services.shipment_followup import FollowupError, resolve_returned_shipment
+from services.shipment_followup import FollowupError, never_collected, resolve_returned_shipment
 from services.shipment_sync import sync_shipping_notice
 from shared.firestore_client import db
 
@@ -22,6 +22,7 @@ def returned():
         provider_id = f'MOCK-BTS-{ref.id}'
         order = {
             'userId': 'buyer', 'status': 'shipped', 'payment': {'status': 'paid'},
+            'financials': {'total': 110000, 'shipping_fee': 10000},
             'items': [{'productId': 'p', 'sku': 'S', 'name': 'Baju', 'quantity': 1,
                        'price_at_purchase': 100000, 'weight_grams': 600}],
             'shipping': {
@@ -81,9 +82,27 @@ def test_refund_cancels_the_order_once(returned):
     assert order['status'] == 'cancelled'
     assert order['payment']['status'] == 'paid'
     assert order['shipping']['followup']['action'] == 'refund'
+    assert (order['refund']['status'], order['refund']['amount']) == ('queued', 110000)
     assert resolve_returned_shipment(ref.id, 'owner', 'refund', 'Refund via transfer.') == 'refund'
     with pytest.raises(FollowupError):
         resolve_returned_shipment(ref.id, 'owner', 'refund', 'Catatan lain.')
+
+
+def test_order_without_a_courier_can_be_closed(returned):
+    ref, _ = returned('courier_not_found')
+    ref.update({'shipping.status': 'ready_to_ship',
+                'shipping.history': [{'status': 'ready_to_ship', 'provider_status': 'courier_not_found', 'at': 1}]})
+    assert never_collected(ref.get().to_dict()['shipping'])
+    assert resolve_returned_shipment(ref.id, 'owner', 'reship', 'Cari kurir lain.') == 'reship'
+    assert ref.get().to_dict()['shipping']['status'] == 'pending'
+
+
+def test_goods_a_courier_took_are_not_assumed_in_the_shop():
+    taken = {'status': 'in_transit', 'provider_status': 'in_transit'}
+    lost = {'status': 'cancelled', 'provider_status': 'cancelled'}
+    assert not never_collected({'provider_status': 'cancelled', 'history': [taken, lost]})
+    assert never_collected({'provider_status': 'cancelled', 'history': [taken, {'status': 'pending', 'provider_status': 'reship'}, lost]})
+    assert not never_collected({'provider_status': 'returned', 'history': [lost]})
 
 
 @pytest.mark.parametrize('provider_status, overrides', [

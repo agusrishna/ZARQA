@@ -9,6 +9,8 @@ import { db } from '@/lib/firebase/client';
 import { useOrdersById } from '@/lib/data/orderLookup';
 import { formatRupiah } from '@/lib/format';
 import { RETURN_ACTION, RETURN_GROUPS, returnGroup, type ReturnGroup } from '@/lib/seller/returnGroups';
+import { returnReason } from '@/lib/returns/claim';
+import { formatShippingTime } from '@/lib/shipping/status';
 import { returnLabels, type StaffReturn } from '@/lib/types/returns';
 import type { Order } from '@/lib/types/order';
 import { OrderTabsNav } from '@/components/seller/OrderTabsNav';
@@ -50,7 +52,10 @@ function ReturnCard({ id, item, order }: { id: string; item: StaffReturn; order:
       ) : <p className="px-4 py-3 text-sm text-neutral-600">{order === undefined ? 'Memuat produk…' : 'Rincian produk tidak tersedia.'}</p>}
       {order && <p className="flex justify-between border-t border-neutral-100 px-4 py-2.5 text-sm"><span className="text-neutral-600">Total pesanan</span><strong className="font-semibold text-accent">{formatRupiah(order.financials.total)}</strong></p>}
       <dl className="mx-4 grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 rounded-md bg-neutral-100 p-3 text-xs">
-        <dt className="text-neutral-600">Alasan</dt><dd className="line-clamp-3 break-words text-neutral-900">{item.reason || '–'}</dd>
+        <dt className="text-neutral-600">Alasan</dt><dd className="line-clamp-3 break-words text-neutral-900">{returnReason(item.reason_code)?.label ?? (item.reason || '–')}</dd>
+        {item.refund_amount ? <><dt className="text-neutral-600">Refund</dt><dd className="text-neutral-900">{formatRupiah(item.refund_amount)}</dd></> : null}
+        {item.respond_due_at && item.status === 'submitted' ? <><dt className="text-neutral-600">Batas respons</dt><dd className="text-neutral-900">{formatShippingTime(item.respond_due_at)}, lalu disetujui otomatis</dd></> : null}
+        {item.inspect_due_at && item.status === 'received' ? <><dt className="text-neutral-600">Batas periksa</dt><dd className="text-neutral-900">{formatShippingTime(item.inspect_due_at)}, lalu direfund otomatis</dd></> : null}
         {item.return_shipping && <><dt className="text-neutral-600">Kiriman balik</dt><dd className="break-all text-neutral-900">{item.return_shipping.courier} · {item.return_shipping.waybill}</dd></>}
       </dl>
       <div className="flex justify-end px-4 py-3">

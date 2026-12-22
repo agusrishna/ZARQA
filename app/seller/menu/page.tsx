@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {
-  Boxes, ClipboardCheck, ExternalLink, FileSearch, Landmark, LifeBuoy, Package, Palette, Printer, ReceiptText, Truck, UserRound, UsersRound, Wallet,
+  Boxes, ClipboardCheck, ExternalLink, FileSearch, Landmark, LifeBuoy, Package, Palette, Printer, ReceiptText, Truck, Undo2, UserRound, UsersRound, Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useRole } from '@/lib/auth/useRole';
@@ -88,6 +88,7 @@ export default function SellerMenuPage() {
         <div className="mt-1">
           <RowLink href="/profile" icon={<UserRound size={20} />} title="Profil saya" />
           {isOwner && <RowLink href="/seller/settings/shipping" icon={<Truck size={20} />} title="Pengaturan pengiriman" />}
+          {isOwner && <RowLink href="/seller/settings/returns" icon={<Undo2 size={20} />} title="Retur dan refund" detail="Batas waktu dan refund otomatis" />}
           {canOrders && <RowLink href="/seller/settings/label" icon={<Printer size={20} />} title="Pengaturan cetak label" detail="Format kertas dan desain resi" />}
           {isOwner && <RowLink href="/seller/users" icon={<UsersRound size={20} />} title="Akses staf" />}
           {isOwner && <RowLink href="/seller/audit" icon={<FileSearch size={20} />} title="Log audit" />}

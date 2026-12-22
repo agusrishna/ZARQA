@@ -80,7 +80,7 @@ export default function SellerCostsPage() {
       </Card>
       <Card label="Tambah catatan">
         <CardTitle>Tambah catatan</CardTitle>
-        <p className="mt-1 text-xs text-neutral-600">Halaman ini hanya mencatat. Refund tetap dilakukan lewat Midtrans atau transfer bank.</p>
+        <p className="mt-1 text-xs text-neutral-600">Refund retur tercatat otomatis di sini. Tambahkan sendiri hanya refund yang dilakukan di luar ZARQA.</p>
         <form onSubmit={save} className="mt-3 grid grid-cols-1 gap-3 text-sm text-neutral-700 sm:grid-cols-2">
           <label className="sm:col-span-2">Jenis
             <select value={form.kind} onChange={(e) => set({ kind: e.target.value as EntryKind })} aria-describedby="entry-kind-hint" className={field}>

@@ -71,6 +71,9 @@ def order_staff_notices(order_id, before, after):
         attempt = len(previous) if isinstance(previous, list) else 0
         notices.append(_notice(order_id, f'ship{attempt}-{problem}', 'shipping', SHIPPING_PROBLEMS[problem],
                                f'Pengiriman pesanan {order_id} perlu ditindaklanjuti.'))
+    if _get(after, 'refund', 'status') == 'manual' and _get(before, 'refund', 'status') != 'manual':
+        notices.append(_notice(order_id, 'refund-manual', 'return', 'Refund perlu ditransfer',
+                               f'Refund pesanan {order_id} tidak bisa dikirim otomatis. Transfer ke rekening pembeli.'))
     return notices
 
 

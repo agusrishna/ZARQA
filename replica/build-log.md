@@ -41,3 +41,13 @@ Diperiksa di emulator pada lebar 390 px dan desktop sebagai owner. Checkout Pre-
 - Belum dibuat: kondisi barang, kategori bertingkat, indeks pencarian, notifikasi push.
 
 Diperiksa di emulator pada lebar 390 px sebagai pembeli dan owner. Tarif ongkir di checkout memakai jawaban tiruan lokal dan trigger chat dijalankan lewat skrip, karena emulator Functions tidak menyala. Pembuatan pesanan, tarif Biteship asli, dan staging belum diperiksa.
+
+## Retur dan refund otomatis (22 Desember 2026)
+
+- Pembeli memilih alasan, barang, dan foto; melihat perkiraan refund, batas pengajuan, dan status refund. Untuk VA dan minimarket pembeli mengisi rekening.
+- Refund jalan lewat Midtrans setelah barang dinyatakan sesuai, klaim tanpa kirim balik disetujui, atau kiriman gagal dibatalkan. Status transaksi dibaca dulu dan `refund_key` yang sama dipakai ulang, jadi jawaban yang hilang tidak membayar dua kali. Dicoba ulang tiap jam, setelah tiga hari diserahkan ke staf.
+- Otomatis: pesanan selesai setelah batas retur, pengajuan disetujui dan barang dianggap sesuai kalau toko diam, poin ditarik, refund retur tercatat di keuangan, stok kembali kalau kurir belum pernah mengambil paket.
+- "Kurir belum tersedia" sekarang punya pilihan kirim ulang atau refund.
+- Belum ada: COD, tawar-menawar refund, banding, dan resi retur otomatis.
+
+Diperiksa di emulator pada lebar 390 px sebagai pembeli dan owner. Refund ke Midtrans Sandbox, foto dari iPhone, dan alur Functions penuh di staging belum diperiksa. Rilis butuh indeks, Rules (Firestore dan Storage), Functions, lalu web; tidak ada Function baru.

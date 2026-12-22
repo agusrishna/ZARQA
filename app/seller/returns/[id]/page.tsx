@@ -7,6 +7,10 @@ import { useRole } from '@/lib/auth/useRole';
 import { db } from '@/lib/firebase/client';
 import { formatRupiah } from '@/lib/format';
 import { advanceReturn, recordReturnInventory, resolveReturn, reviewReturn } from '@/lib/functions/returns';
+import { ChatPhoto } from '@/components/chat/ChatPhotos';
+import { RefundPanel } from '@/components/seller/RefundPanel';
+import { refundEstimate, returnReason } from '@/lib/returns/claim';
+import { formatShippingTime } from '@/lib/shipping/status';
 import type { Order } from '@/lib/types/order';
 import { returnLabels, type StaffReturn } from '@/lib/types/returns';
 
@@ -57,16 +61,15 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
   const status = request?.status;
   const inspected = status === 'inspected' || status === 'inspection_review';
   const canRecord = !request?.stock_disposition &&
-    (inspected || status === 'refund_drafted' || status === 'closed_no_refund');
+    (inspected || status === 'refund_drafted' || status === 'refund_processing' || status === 'refunded' || status === 'closed_no_refund');
 
   useEffect(()=>onSnapshot(doc(db,'return_requests',id),snapshot=>{
     setRequest(snapshot.exists() ? snapshot.data() as StaffReturn : null);
   },()=>setError('Pengajuan retur belum dapat dimuat.')),[id]);
   useEffect(()=>{
-    if (!(canReview || canStock) || (!inspected && !canRecord)) return;
     return onSnapshot(doc(db,'orders',id),snapshot=>setOrder(snapshot.data() as Order | undefined),
       ()=>setError('Data pesanan belum dapat dimuat.'));
-  },[id,canReview,canStock,inspected,canRecord]);
+  },[id]);
   useEffect(()=>{
     if (!canReview || status!=='refund_drafted') return;
     return onSnapshot(doc(db,'return_requests',id,'internal','refund_draft'),snapshot=>
@@ -74,6 +77,8 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
   },[id,canReview,status]);
 
   const orderId = id;
+  const reason = returnReason(request?.reason_code);
+  const suggested = order && request?.items ? refundEstimate(order,request.items,request.reason_code) : 0;
   const total = order?.payment.status === 'paid' ? order.financials.total : 0;
 
   return <section className="mx-auto grid grid-cols-1 max-w-2xl gap-4">
@@ -85,18 +90,28 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
     {request && <article className="grid gap-2 rounded border bg-white p-3">
       <p className="break-all">{id}</p>
       <p role="status" className="font-semibold">{returnLabels[request.status]}</p>
+      {reason && <p>{reason.label}</p>}
+      {order && request.items?.map(({index,quantity})=>order.items[index] && <p key={index} className="text-sm text-neutral-700">{order.items[index].name} · {order.items[index].sku} · {quantity} pcs</p>)}
+      {request.photos?.length ? <div className="flex flex-wrap gap-2">{request.photos.map(path=><ChatPhoto key={path} path={path}/>)}</div> : null}
+      {request.refund_amount ? <p>Refund disetujui {formatRupiah(request.refund_amount)}</p> : null}
+      {status==='submitted' && request.respond_due_at && <p className="text-sm text-amber-900">Tanpa keputusan sampai {formatShippingTime(request.respond_due_at)}, pengajuan disetujui otomatis.</p>}
+      {status==='received' && request.inspect_due_at && <p className="text-sm text-amber-900">Tanpa hasil pemeriksaan sampai {formatShippingTime(request.inspect_due_at)}, refund diproses otomatis.</p>}
       {[request.reason,request.decision_note,request.inspection_note,request.resolution_note].filter(Boolean)
         .map((note,index)=><p key={index} className="whitespace-pre-wrap break-words">{note}</p>)}
       {request.return_shipping && <p>{request.return_shipping.courier} · Resi {request.return_shipping.waybill}</p>}
       {request.stock_disposition && <p>{request.stock_disposition==='restocked' ? 'Barang sudah dikembalikan ke stok.' : 'Barang tidak masuk kembali ke stok.'}</p>}
     </article>}
+    {order && <RefundPanel order={order}/>}
     {status==='submitted' && (canReview ? (
       <Operation label="Simpan keputusan" submit={data=>reviewReturn({
         orderId,decision:read(data,'decision') as 'approved'|'declined',decisionNote:read(data,'note'),
+        ...(suggested>0 && read(data,'decision')==='approved' ? {amount:Number(read(data,'amount'))} : {}),
       })}>
         <label>Keputusan<select name="decision" required defaultValue="" className={inputClass}>
           <option value="">Pilih keputusan</option><option value="approved">Setujui pengajuan</option><option value="declined">Tolak pengajuan</option>
         </select></label>
+        {suggested>0 && <label>Nominal refund kalau disetujui (rupiah)<input key={suggested} type="number" name="amount" min={1} max={total} step={1} required defaultValue={suggested} className={inputClass}/>
+          <span className="text-xs text-neutral-600">{reason?.refundOnly ? 'Barang tidak dikirim balik. Refund langsung diproses setelah disetujui.' : 'Refund diproses setelah barang diterima dan dinyatakan sesuai.'}</span></label>}
         <Note label="Pesan untuk pembeli"/>
       </Operation>
     ) : <p>Menunggu keputusan admin retur.</p>)}
@@ -107,15 +122,16 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
       <label>Hasil pemeriksaan<select name="result" required defaultValue="" className={inputClass}>
         <option value="">Pilih hasil</option><option value="checked">Sesuai pengajuan</option><option value="needs_review">Perlu peninjauan owner</option>
       </select></label>
+      {request?.refund_amount ? <p>Pilih Sesuai pengajuan untuk langsung memproses refund {formatRupiah(request.refund_amount)}.</p> : null}
       <Note label="Pesan hasil untuk pembeli"/>
     </Operation>}
     {inspected && canReview && <>
-      {total>0 && <Operation label="Simpan draf refund" submit={data=>resolveReturn({
-        orderId,action:'draft',amount:Number(read(data,'amount')),note:read(data,'note'),
+      {total>0 && <Operation label="Proses refund" submit={data=>resolveReturn({
+        orderId,action:'refund',amount:Number(read(data,'amount')),note:read(data,'note'),
       })}>
-        <p>Batas draf {formatRupiah(total)}. Dana belum dikirim.</p>
-        <label>Nominal draf (rupiah)<input type="number" name="amount" min={1} max={total} step={1} required className={inputClass}/></label>
-        <Note label="Catatan internal refund"/>
+        <p>Paling banyak {formatRupiah(total)}. Refund langsung diproses ke pembeli.</p>
+        <label>Nominal refund (rupiah)<input type="number" defaultValue={request?.refund_amount} name="amount" min={1} max={total} step={1} required className={inputClass}/></label>
+        <Note label="Catatan refund untuk pembeli"/>
       </Operation>}
       <details><summary>Tutup retur tanpa refund</summary>
         <Operation label="Konfirmasi penutupan retur" submit={data=>resolveReturn({orderId,action:'close',note:read(data,'note')})}>

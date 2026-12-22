@@ -44,6 +44,14 @@ async function main() {
   ]));
   await check('buyers CANNOT upload product images', assertFails(put(buyer, 'products/p1/a.jpg')));
 
+  const evidence = `return_photos/buyer/o1/${'r'.repeat(20)}.jpg`;
+  await check('buyer CAN store return evidence', assertSucceeds(put(buyer, evidence)));
+  await check('warehouse CAN open return evidence', assertSucceeds(warehouse.ref(evidence).getDownloadURL()));
+  await check('another buyer and support CANNOT open return evidence', Promise.all([
+    assertFails(other.ref(evidence).getDownloadURL()), assertFails(support.ref(evidence).getDownloadURL())]));
+  await check('nobody CAN replace or plant return evidence', Promise.all([
+    assertFails(put(buyer, evidence, 20)), assertFails(put(other, `return_photos/buyer/o1/${'s'.repeat(20)}.jpg`))]));
+
   await env.cleanup();
   if (failures > 0) {
     console.error(`${failures} storage rule check(s) failed.`);

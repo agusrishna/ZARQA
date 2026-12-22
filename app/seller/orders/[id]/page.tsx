@@ -10,6 +10,7 @@ import { useRole } from '@/lib/auth/useRole';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { OrderChat } from '@/components/OrderChat';
 import { ShipmentFollowup } from '@/components/seller/ShipmentFollowup';
+import { RefundPanel } from '@/components/seller/RefundPanel';
 import { ParcelStock } from '@/components/seller/ParcelStock';
 import { formatShippingTime, shippingHistory, shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
 import { OrderAmounts } from '@/components/OrderAmounts';
@@ -48,7 +49,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
         <p className="mt-1 text-sm">Status: {order.status} · Pembayaran: {order.payment.status} · Pengiriman: {shippingLabel(order.shipping)}</p>
         {shippingNeedsAttention(order.shipping) && (
           <p role="status" className="mt-2 rounded-md bg-amber-50 p-2 text-sm text-amber-900">
-            Perlu tindakan: {shippingLabel(order.shipping)}. Hubungi pembeli dan atur pengiriman ulang atau pengembalian dana.
+            Perlu tindakan: {shippingLabel(order.shipping)}. Pilih kirim ulang atau refund di bawah.
           </p>
         )}
         {shippingHistory(order).length > 0 && (
@@ -64,7 +65,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
         {order.shipping.waybill_number && <p className="mt-1 text-sm">No. Resi: <span className="font-mono">{order.shipping.waybill_number}</span></p>}
         {order.shipping.followup && (
           <p className="mt-2 text-sm">
-            Tindak lanjut: {order.shipping.followup.action === 'reship' ? 'Kirim ulang' : 'Dibatalkan untuk refund manual'} · {formatShippingTime(order.shipping.followup.at)}
+            Tindak lanjut: {order.shipping.followup.action === 'reship' ? 'Kirim ulang' : 'Dibatalkan dan direfund'} · {formatShippingTime(order.shipping.followup.at)}
             <span className="block text-xs text-neutral-600">{order.shipping.followup.note}</span>
           </p>
         )}
@@ -78,6 +79,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
         )}
       </div>
 
+      <RefundPanel order={order} />
       {canFollowup && <ShipmentFollowup order={order} />}
       {canRestockParcel && <ParcelStock order={order} />}
 

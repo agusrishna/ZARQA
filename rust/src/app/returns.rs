@@ -47,7 +47,7 @@ pub(super) async fn staff_returns(id: &str, d: &V, can_decide: bool) -> R<Markup
     let inspected = matches!(s(&request["status"]), "inspected" | "inspection_review");
     let stock_recorded = s(&request["stock_disposition"]);
     let stock_eligible =
-        inspected || matches!(s(&request["status"]), "refund_drafted" | "closed_no_refund");
+        inspected || matches!(s(&request["status"]), "refund_drafted" | "refund_processing" | "refunded" | "closed_no_refund");
     let order = if can_decide && (inspected || (stock_eligible && stock_recorded.is_empty())) {
         get(&format!("orders/{id}")).await?
     } else {

@@ -468,6 +468,37 @@ async function main() {
     assertFails(updateDoc(doc(marketingOnly, 'vouchers/ONGKIRX'), { kind: 'goods' })),
   ]).then(() => true, () => false));
 
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), 'orders/refund-manual'), { userId: 'customer-uid', refund: { status: 'manual' } });
+    await setDoc(doc(admin.firestore(), 'orders/refund-queued'), { userId: 'customer-uid', refund: { status: 'queued' } });
+    await setDoc(doc(admin.firestore(), 'orders/refund-none'), { userId: 'customer-uid' });
+  });
+  const account = { bank: 'BCA', number: '1234567890', name: 'Contoh', updatedAt: serverTimestamp() };
+  const accountOf = (order: string) => `orders/${order}/refund_account/account`;
+  check('buyer CAN give and read an account for a manual refund', await Promise.all([
+    assertSucceeds(setDoc(doc(customer, accountOf('refund-manual')), account)),
+    assertSucceeds(getDoc(doc(customer, accountOf('refund-manual')))),
+    assertSucceeds(getDoc(doc(owner, accountOf('refund-manual')))),
+  ]).then(() => true, () => false));
+  check('refund account CANNOT be set early, by others, or with a bad number', await Promise.all([
+    assertFails(setDoc(doc(customer, accountOf('refund-queued')), account)),
+    assertFails(setDoc(doc(customer, accountOf('refund-none')), account)),
+    assertFails(setDoc(doc(otherCustomer, accountOf('refund-manual')), account)),
+    assertFails(setDoc(doc(owner, accountOf('refund-manual')), account)),
+    assertFails(setDoc(doc(customer, accountOf('refund-manual')), { ...account, number: '12ab' })),
+  ]).then(() => true, () => false));
+  check('refund account CANNOT be read by other buyers or the warehouse', await Promise.all([
+    assertFails(getDoc(doc(otherCustomer, accountOf('refund-manual')))),
+    assertFails(getDoc(doc(warehouse, accountOf('refund-manual')))),
+  ]).then(() => true, () => false));
+  const returns = { days: 7, autoApproveDays: 2, autoRefund: true, updatedAt: serverTimestamp() };
+  check('only the owner CAN set return rules, within limits', await Promise.all([
+    assertSucceeds(setDoc(doc(owner, 'zarqa_settings/returns'), returns)),
+    assertSucceeds(getDoc(doc(anon, 'zarqa_settings/returns'))),
+    assertFails(setDoc(doc(owner, 'zarqa_settings/returns'), { ...returns, days: 0 })),
+    assertFails(setDoc(doc(warehouse, 'zarqa_settings/returns'), returns)),
+  ]).then(() => true, () => false));
+
   await testEnv.cleanup();
 
   if (failures > 0) {

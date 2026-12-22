@@ -41,6 +41,20 @@ service firebase.storage {
                     && request.resource.contentType == 'image/jpeg';
     }
 
+    // Return evidence: private to the buyer in the path and staff who handle returns.
+    function isReturnStaff() {
+      return isSignedIn() && (roles().hasAny(['owner', 'returns_manager', 'warehouse_manager', 'warehouse_staff'])
+        || (roles().size() == 0 && role() in ['owner', 'returns_manager', 'warehouse_manager', 'warehouse_staff']));
+    }
+    match /return_photos/{buyerId}/{orderId}/{fileName} {
+      allow get: if isSignedIn() && (request.auth.uid == buyerId || isReturnStaff());
+      allow create: if isSignedIn() && request.auth.uid == buyerId
+                    && resource == null
+                    && fileName.matches('[A-Za-z0-9]{20}[.]jpg')
+                    && request.resource.size < 2 * 1024 * 1024
+                    && request.resource.contentType == 'image/jpeg';
+    }
+
     // Product images/video — public read (storefront), staff-only upload.
     match /products/{productId}/{fileName} {
       allow read: if true;

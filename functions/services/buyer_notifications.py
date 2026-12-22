@@ -27,6 +27,7 @@ RETURN_NOTICES = {
     'approved': ('Retur disetujui', 'Pengajuan retur pesanan {order} disetujui. Kirim barang sesuai petunjuk.'),
     'declined': ('Retur ditolak', 'Pengajuan retur pesanan {order} ditolak. Lihat alasannya di detail pesanan.'),
     'received': ('Barang retur diterima', 'Barang retur pesanan {order} sudah kami terima dan akan diperiksa.'),
+    'return_shipped': ('Resi retur tercatat', 'Resi pengembalian pesanan {order} sudah tercatat.'),
     'refund_drafted': ('Refund sedang diproses', 'Refund pesanan {order} sedang ditinjau tim ZARQA.'),
     'closed_no_refund': ('Retur ditutup', 'Retur pesanan {order} ditutup tanpa refund. Lihat catatan di detail pesanan.'),
 }
@@ -77,7 +78,19 @@ def order_notices(order_id, before, after):
                 'Kiriman sebelumnya tidak sampai. Pesanan {order} akan dikirim ulang.')
         elif followup.get('action') == 'refund':
             add('shipment-refund', 'shipping', 'Pengiriman tidak dilanjutkan',
-                'Pesanan {order} dibatalkan karena paket tidak dapat dikirim. Tim ZARQA akan menghubungi Anda soal refund.')
+                'Pesanan {order} dibatalkan karena paket tidak dapat dikirim. Dananya kami kembalikan.')
+
+    refund, earlier = _get(after, 'refund') or {}, _get(before, 'refund') or {}
+    amount = 'Rp' + f"{refund.get('amount', 0):,}".replace(',', '.')
+    if refund.get('status') != earlier.get('status'):
+        if refund.get('status') == 'queued' and not earlier:
+            add('refund-queued', 'payment', 'Refund diproses', f'Refund {amount} untuk pesanan {{order}} sedang diproses.')
+        elif refund.get('status') == 'manual' and refund.get('manual_reason') != 'disabled':
+            add('refund-account', 'payment', 'Isi rekening untuk refund',
+                f'Refund {amount} untuk pesanan {{order}} dikirim lewat transfer bank. Isi rekeningmu di detail pesanan.')
+        elif refund.get('status') == 'sent':
+            add('refund-sent', 'payment', 'Refund sudah dikirim',
+                f'Refund {amount} untuk pesanan {{order}} sudah dikirim. Waktu masuknya mengikuti bank atau penyedia pembayaran.')
 
     ret_after = _get(after, 'return_request', 'status')
     if ret_after != _get(before, 'return_request', 'status') and ret_after in RETURN_NOTICES:

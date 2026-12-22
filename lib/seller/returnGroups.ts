@@ -9,7 +9,8 @@ export const RETURN_GROUPS: ReturnGroup[] = [
   { id: 'buyer', label: 'Menunggu kiriman pembeli', statuses: ['approved'] },
   { id: 'parcel', label: 'Periksa barang', statuses: ['return_shipped', 'received'] },
   { id: 'refund', label: 'Putuskan refund', statuses: ['inspected', 'inspection_review', 'refund_drafted'] },
-  { id: 'done', label: 'Selesai', statuses: ['declined', 'closed_no_refund'] },
+  { id: 'refunding', label: 'Refund diproses', statuses: ['refund_processing'] },
+  { id: 'done', label: 'Selesai', statuses: ['refunded', 'declined', 'closed_no_refund'] },
 ];
 
 export const RETURN_ACTION: Record<ReturnStatus, { action: string; urgent: boolean }> = {
@@ -20,6 +21,8 @@ export const RETURN_ACTION: Record<ReturnStatus, { action: string; urgent: boole
   inspection_review: { action: 'Putuskan', urgent: true },
   inspected: { action: 'Putuskan', urgent: true },
   refund_drafted: { action: 'Tinjau Draf Refund', urgent: true },
+  refund_processing: { action: 'Lihat Refund', urgent: false },
+  refunded: { action: 'Lihat Rincian', urgent: false },
   declined: { action: 'Lihat Rincian', urgent: false },
   closed_no_refund: { action: 'Lihat Rincian', urgent: false },
 };

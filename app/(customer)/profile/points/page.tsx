@@ -5,7 +5,7 @@ import { useAuth } from '@/lib/auth/AuthProvider';
 import { useLoyaltySettings, usePointBalance, usePointLedger } from '@/lib/data/loyalty';
 import { formatRupiah } from '@/lib/format';
 
-const REASONS: Record<string, string> = { earn: 'Pesanan selesai', redeem: 'Dipakai di checkout', refund: 'Dikembalikan (pesanan batal)', expire: 'Kedaluwarsa' };
+const REASONS: Record<string, string> = { earn: 'Pesanan selesai', redeem: 'Dipakai di checkout', refund: 'Dikembalikan (pesanan batal)', return: 'Ditarik (barang diretur)', expire: 'Kedaluwarsa' };
 
 export default function PointsPage() {
   const { user, loading } = useAuth();

@@ -17,7 +17,7 @@ from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_staging
 from services.broadcasts import send_broadcast
 from services.product_alerts import deliver_product_alerts
-from services.loyalty import earn_for_order, expire_inactive
+from services.loyalty import earn_for_order, expire_inactive, take_back_for_refund
 from services.cart_reminders import send_cart_reminders
 from services.attribution import record_order_attribution
 from services.visit_analytics import AnalyticsError, record_events
@@ -28,9 +28,12 @@ from services.stock_service import InsufficientStockError
 from services.stats_service import apply_paid_order_stats
 from services.review_service import apply_review_created
 from services.return_inventory import record_inventory
-from services.returns_service import ReturnError, advance_return, request_return, resolve_return, review_return
+from services.returns_service import ReturnError, advance_return, clean_claim, request_return, resolve_return, review_return
 from services.pickup_service import request_order_pickup
-from services.shipment_followup import FollowupError, resolve_returned_shipment
+from services.shipment_followup import FollowupError, never_collected, resolve_returned_shipment
+from services.refunds import RefundError, confirm_manual, retry_refund, try_refund
+from services.return_settings import load_return_settings
+from services.order_automation import run_order_automation
 from services.parcel_return import ParcelError, record_parcel_stock
 from services.bulk_labels import check_labels, provider_label_id, start_labels
 from services.shipment_sync import (
@@ -356,6 +359,7 @@ def on_order_loyalty(event: firestore_fn.Event) -> None:
     before = (event.data.before.to_dict() if event.data.before else None) or {}
     after = (event.data.after.to_dict() if event.data.after else None) or {}
     earn_for_order(db, event.params['orderId'], before, after)
+    take_back_for_refund(db, event.params['orderId'], before, after)
 
 
 @firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
@@ -515,6 +519,7 @@ def _return_details(data, note_key):
 def _return_failure(error):
     code = {
         'not_found': https_fn.FunctionsErrorCode.NOT_FOUND,
+        'invalid': https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
         'invalid_amount': https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
         'invalid_stock': https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
     }.get(error.code, https_fn.FunctionsErrorCode.FAILED_PRECONDITION)
@@ -529,7 +534,10 @@ def submit_return_request(req: https_fn.CallableRequest) -> dict:
     data = req.data if isinstance(req.data, dict) else {}
     order_id, reason = _return_details(data, 'reason')
     try:
-        return {'status': request_return(order_id, req.auth.uid, reason)}
+        # Without a code this is the form from before reasons, items and photos.
+        claim = clean_claim(req.auth.uid, order_id, data['reasonCode'], data.get('items'), data.get('photos')) \
+            if data.get('reasonCode') is not None else None
+        return {'status': request_return(order_id, req.auth.uid, reason, claim, load_return_settings(db))}
     except ReturnError as error:
         raise _return_failure(error) from None
 
@@ -544,9 +552,11 @@ def review_return_request(req: https_fn.CallableRequest) -> dict:
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Keputusan retur tidak valid.')
     try:
-        status = review_return(order_id, reviewer, decision, note)
+        status = review_return(order_id, reviewer, decision, note, data.get('amount'))
     except ReturnError as error:
         raise _return_failure(error) from None
+    if status == 'refund_processing':
+        try_refund(order_id)
     record_action(reviewer, f'return_{decision}', 'order', order_id, f'Retur {order_id}', {'keputusan': decision, 'catatan': note})
     return {'status': status}
 
@@ -580,11 +590,15 @@ def advance_return_request(req: https_fn.CallableRequest) -> dict:
             raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                       message='Pilih hasil pemeriksaan.')
         details = {'result': result, 'note': note}
+    else:
+        details = {'inspect_days': load_return_settings(db)['autoApproveDays']}
 
     try:
         status = advance_return(order_id, actor, action, details)
     except ReturnError as error:
         raise _return_failure(error) from None
+    if status == 'refund_processing':
+        try_refund(order_id)
     if action != 'ship':
         record_action(actor, f'return_{action}', 'order', order_id, f'Retur {order_id}', details)
     return {'status': status}
@@ -596,7 +610,19 @@ def resolve_return_request(req: https_fn.CallableRequest) -> dict:
     data = req.data if isinstance(req.data, dict) else {}
     action = data.get('action')
     order_id = _return_order_id(data)
-    if action == 'draft':
+    if action in ('refund_sent', 'refund_retry'):
+        reference = data.get('reference')
+        if action == 'refund_sent' and (not isinstance(reference, str) or not 1 <= len(reference.strip()) <= 100):
+            raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
+                                      message='Isi nomor referensi transfer.')
+        try:
+            status = confirm_manual(order_id, actor, reference.strip()) if action == 'refund_sent' else retry_refund(order_id)
+        except RefundError as error:
+            raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION, message=str(error)) from None
+        record_action(actor, action, 'order', order_id, f'Refund {order_id}',
+                      {'referensi': reference.strip()} if action == 'refund_sent' else {})
+        return {'status': status}
+    if action in ('draft', 'refund'):
         _, note = _return_details(data, 'note')
         amount = data.get('amount')
         if type(amount) is not int or amount < 1:
@@ -619,6 +645,8 @@ def resolve_return_request(req: https_fn.CallableRequest) -> dict:
         status = resolve_return(order_id, actor, action, details)
     except ReturnError as error:
         raise _return_failure(error) from None
+    if status == 'refund_processing':
+        try_refund(order_id)
     record_action(actor, f'refund_{action}', 'order', order_id, f'Retur {order_id}', details)
     return {'status': status}
 
@@ -829,11 +857,33 @@ def biteship_reconcile_shipment(req: https_fn.CallableRequest) -> dict:
         ) from None
 
 
+def _finish_cancelled_shipment(order_id):
+    """Refund, and put goods the courier never took back on sale. Staff can do the latter by hand if it fails."""
+    try_refund(order_id)
+    try:
+        order = db.collection('orders').document(order_id).get().to_dict() or {}
+        if never_collected(order.get('shipping') or {}):
+            record_parcel_stock(order_id, 'system', 'restock',
+                                [{'index': i, 'quantity': item['quantity']} for i, item in enumerate(order['items'])],
+                                'Otomatis: barang belum diambil kurir.')
+    except Exception:
+        logging.exception('Automatic restock failed for %s', order_id)
+
+
 @https_fn.on_call()
 def resolve_shipment_followup(req: https_fn.CallableRequest) -> dict:
     actor = require_role(req, {'operations', 'returns_manager'})
     data = req.data if isinstance(req.data, dict) else {}
     order_id, note = _return_details(data, 'note')
+    current = db.collection('orders').document(order_id).get().to_dict() or {}
+    if (current.get('shipping') or {}).get('provider_status') == 'courier_not_found':
+        # A courier may have turned up since; the decision below reads the refreshed order.
+        try:
+            reconcile_shipment(order_id, demo=biteship.IS_MOCK and os.getenv('FUNCTIONS_EMULATOR') == 'true')
+        except Exception:
+            logging.warning('Shipment check before follow-up failed for %s', order_id)
+            raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.UNAVAILABLE,
+                                      message='Status kurir belum bisa dicek. Coba lagi sebentar.') from None
     try:
         result = resolve_returned_shipment(order_id, actor, data.get('action'), note)
     except FollowupError as error:
@@ -842,6 +892,8 @@ def resolve_shipment_followup(req: https_fn.CallableRequest) -> dict:
             'invalid': https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
         }.get(error.code, https_fn.FunctionsErrorCode.FAILED_PRECONDITION)
         raise https_fn.HttpsError(code=code, message=str(error)) from None
+    if result == 'refund':
+        _finish_cancelled_shipment(order_id)
     record_action(actor, 'shipment_followup', 'order', order_id, f'Pengiriman {order_id}', {'tindakan': data.get('action'), 'catatan': note})
     return {'result': result}
 
@@ -1054,6 +1106,9 @@ def release_expired_reservations(event: scheduler_fn.ScheduledEvent) -> None:
             logging.info('Published %s scheduled products', published)
     except Exception:
         logging.exception('Scheduled publishing failed')
+    automated = run_order_automation()
+    if automated:
+        logging.info('Order automation %s', automated)
     expired = (db.collection('orders')
                .where(filter=FieldFilter('payment.status', '==', 'pending'))
                .where(filter=FieldFilter('reservation_expires_at', '<', time.time()))
