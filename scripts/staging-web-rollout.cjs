@@ -36,6 +36,25 @@ function target(sha, env) {
   };
 }
 
+// Roll the backend back to the build of an earlier release. Only a commit whose
+// own rollout succeeded qualifies, and nothing is rebuilt. Each run gets its
+// own rollout id, so the same release can be restored more than once.
+function rollbackTarget(sha, env) {
+  const {build, rollout: release} = target(sha, env);
+  if (!/^\d+$/.test(env.GITHUB_RUN_ID ?? '') || !/^\d+$/.test(env.GITHUB_RUN_ATTEMPT ?? '')) {
+    throw new Error('Rollback runs only in GitHub Actions.');
+  }
+  const id = `rb-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}`;
+  return {build, release, id, rollout: `${PARENT}/rollouts/${id}`};
+}
+
+function requireHealthyRelease(build, release, expectedBuild) {
+  if (build?.state !== 'READY') throw new Error('No READY staging build exists for that commit.');
+  if (release?.state !== 'SUCCEEDED' || release.build !== expectedBuild) {
+    throw new Error('That commit was never rolled out successfully to staging.');
+  }
+}
+
 async function token() {
   return (await applicationDefault().getAccessToken()).access_token;
 }
@@ -84,7 +103,32 @@ async function waitForResource(path) {
   throw new Error('App Hosting resource did not appear after creation.');
 }
 
+async function waitForRollout(rollout, build, id, first) {
+  if (first.build !== build) throw new Error('Existing staging rollout points at another build.');
+  for (let attempt = 0; attempt < 140; attempt++) {
+    const current = attempt === 0 ? first : await request(rollout);
+    if (current.state === 'SUCCEEDED') {
+      console.log(`Staging rollout ${id} succeeded.`);
+      return;
+    }
+    if (['FAILED', 'CANCELLED', 'SKIPPED'].includes(current.state)) {
+      throw new Error(`Staging rollout ${id} ${current.state}: ${current.error?.message ?? 'see App Hosting build logs'}`);
+    }
+    await delay(15000);
+  }
+  throw new Error(`Staging rollout ${id} timed out.`);
+}
+
+async function rollback(sha) {
+  const {build, release, id, rollout} = rollbackTarget(sha, process.env);
+  requireHealthyRelease(await request(build), await request(release), build);
+  await request(`${PARENT}/rollouts?rolloutId=${id}&requestId=${randomUUID()}`, 'POST', {build});
+  console.log(`Created staging rollback ${id} to ${sha.slice(0, 7)}.`);
+  await waitForRollout(rollout, build, id, await waitForResource(rollout));
+}
+
 async function main() {
+  if (process.argv[2] === 'rollback') return rollback(process.argv[3] ?? '');
   const sha = process.argv[2];
   const {build, rollout, id, object, archive} = target(sha, process.env);
   let existingBuild = await request(build);
@@ -106,22 +150,10 @@ async function main() {
     existingRollout = await waitForResource(rollout);
     console.log(`Created staging rollout ${id}.`);
   }
-  if (existingRollout.build !== build) throw new Error('Existing staging rollout points at another build.');
-  for (let attempt = 0; attempt < 140; attempt++) {
-    const current = attempt === 0 ? existingRollout : await request(rollout);
-    if (current.state === 'SUCCEEDED') {
-      console.log(`Staging rollout ${id} succeeded.`);
-      return;
-    }
-    if (['FAILED', 'CANCELLED', 'SKIPPED'].includes(current.state)) {
-      throw new Error(`Staging rollout ${id} ${current.state}: ${current.error?.message ?? 'see App Hosting build logs'}`);
-    }
-    await delay(15000);
-  }
-  throw new Error(`Staging rollout ${id} timed out.`);
+  await waitForRollout(rollout, build, id, existingRollout);
 }
 
-module.exports = {target};
+module.exports = {target, rollbackTarget, requireHealthyRelease};
 if (require.main === module) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;

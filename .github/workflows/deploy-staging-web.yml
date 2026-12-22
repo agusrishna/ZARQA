@@ -2,6 +2,11 @@ name: Deploy ZARQA staging web
 
 on:
   workflow_dispatch:
+    inputs:
+      rollback_to:
+        description: "Leave empty to release main. To roll back, give the full commit SHA of an earlier successful staging release."
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -85,7 +90,15 @@ jobs:
         run: node scripts/staging-web.cjs indexes
 
       - name: Build and roll out this commit
+        if: inputs.rollback_to == ''
         run: node scripts/staging-web-rollout.cjs "$GITHUB_SHA"
+
+      # Reuses the build of that release; Functions, Rules and indexes stay.
+      - name: Roll back to an earlier release
+        if: inputs.rollback_to != ''
+        env:
+          ROLLBACK_TO: ${{ inputs.rollback_to }}
+        run: node scripts/staging-web-rollout.cjs rollback "$ROLLBACK_TO"
 
       - name: Smoke-test the staging web
         run: |

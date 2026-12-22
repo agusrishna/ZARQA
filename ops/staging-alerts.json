@@ -1,0 +1,50 @@
+[
+  {
+    "displayName": "ZARQA staging: error Functions",
+    "combiner": "OR",
+    "userLabels": {"app": "zarqa", "environment": "staging"},
+    "conditions": [{
+      "displayName": "Error di Functions staging",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=~\"^zarqa-staging-\" AND severity>=ERROR"
+      }
+    }],
+    "alertStrategy": {"notificationRateLimit": {"period": "1800s"}, "autoClose": "86400s"},
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "Buka log fungsi yang disebut di insiden. Bila menyangkut pembayaran, cek Rekonsiliasi pembayaran di Seller Center sebelum mengubah pesanan. Langkah pemulihan: docs/STAGING_RUNBOOK.md, bagian Pemulihan."
+    }
+  },
+  {
+    "displayName": "ZARQA staging: error web",
+    "combiner": "OR",
+    "userLabels": {"app": "zarqa", "environment": "staging"},
+    "conditions": [{
+      "displayName": "Error di web staging",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"zarqa-staging\" AND severity>=ERROR"
+      }
+    }],
+    "alertStrategy": {"notificationRateLimit": {"period": "1800s"}, "autoClose": "86400s"},
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "Bila error muncul sesudah rilis, jalankan workflow Deploy ZARQA staging web dengan rollback_to berisi commit rilis sehat sebelumnya. Lihat docs/STAGING_RUNBOOK.md, bagian Pemulihan."
+    }
+  },
+  {
+    "displayName": "ZARQA staging: job terjadwal gagal",
+    "combiner": "OR",
+    "userLabels": {"app": "zarqa", "environment": "staging"},
+    "conditions": [{
+      "displayName": "Cloud Scheduler staging gagal",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_scheduler_job\" AND resource.labels.job_id=~\"zarqa-staging\" AND severity>=ERROR"
+      }
+    }],
+    "alertStrategy": {"notificationRateLimit": {"period": "3600s"}, "autoClose": "86400s"},
+    "documentation": {
+      "mimeType": "text/markdown",
+      "content": "Job terjadwal melepas reservasi stok dan merekonsiliasi pembayaran. Periksa log fungsi terkait, lalu pastikan jalan berikutnya berhasil."
+    }
+  }
+]
