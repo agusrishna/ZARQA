@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { MessageCircleMore, Search, ShoppingBag } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { ArrowLeft, MessageCircleMore, Search, ShoppingBag } from 'lucide-react';
 import { NotificationBell } from '@/components/customer/NotificationBell';
 import { useCart } from '@/lib/data/cart';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -10,6 +10,8 @@ import { useUnreadChatNotices } from '@/lib/data/notifications';
 
 export function TopSearchBar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const isProduct = pathname.startsWith('/product/');
   const { itemCount } = useCart();
   const { user } = useAuth();
   const unreadChats = useUnreadChatNotices(user?.uid).length;
@@ -18,7 +20,8 @@ export function TopSearchBar() {
 
   return (
     <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-neutral-200 bg-neutral-900 px-4 py-3 sm:px-8">
-      <Link href="/" className="shrink-0 text-lg font-extrabold tracking-tight text-white">
+      {isProduct && <button type="button" onClick={() => (window.history.length > 1 ? router.back() : router.push('/'))} aria-label="Kembali" className="shrink-0 text-white lg:hidden"><ArrowLeft size={22} aria-hidden="true" /></button>}
+      <Link href="/" className={`shrink-0 text-lg font-extrabold tracking-tight text-white ${isProduct ? 'max-lg:hidden' : ''}`}>
         ZARQA
       </Link>
       <Link

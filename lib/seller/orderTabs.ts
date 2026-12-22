@@ -1,0 +1,100 @@
+import { toEpochSeconds } from '@/lib/firestoreTime';
+import type { Order } from '@/lib/types/order';
+
+// Status tabs of the seller order list. Each clause is one Firestore equality,
+// backed by a composite index that ends in createdAt (see firestore.indexes.json).
+export interface OrderClause { field: 'status' | 'payment.status' | 'shipping.provider_status'; values: string[] }
+export interface OrderSubTab { id: string; label: string; clauses: OrderClause[] }
+export interface OrderTab extends OrderSubTab { subs?: OrderSubTab[] }
+
+const status = (...values: string[]): OrderClause => ({ field: 'status', values });
+const provider = (...values: string[]): OrderClause => ({ field: 'shipping.provider_status', values });
+
+// The same provider states that shippingNeedsAttention reports.
+const FAILED = ['on_hold', 'courier_not_found', 'return_in_transit', 'returned', 'rejected', 'disposed'];
+
+export const ORDER_TABS: OrderTab[] = [
+  { id: 'unpaid', label: 'Belum Bayar', clauses: [status('awaiting_payment')] },
+  {
+    id: 'to_ship', label: 'Perlu Dikirim', clauses: [status('paid', 'processing')],
+    subs: [
+      { id: 'to_process', label: 'Perlu diproses', clauses: [status('paid')] },
+      { id: 'processed', label: 'Sudah diproses', clauses: [status('processing')] },
+    ],
+  },
+  { id: 'shipping', label: 'Dikirim', clauses: [status('shipped')] },
+  { id: 'completed', label: 'Selesai', clauses: [status('completed')] },
+  {
+    id: 'cancelled', label: 'Pembatalan', clauses: [status('cancelled')],
+    subs: [{ id: 'refund', label: 'Dana perlu dikembalikan', clauses: [status('cancelled'), { field: 'payment.status', values: ['paid'] }] }],
+  },
+  {
+    id: 'failed', label: 'Gagal Kirim', clauses: [provider(...FAILED)],
+    subs: [
+      { id: 'returning', label: 'Menuju penjual', clauses: [provider('return_in_transit')] },
+      { id: 'returned', label: 'Sampai di penjual', clauses: [provider('returned')] },
+      { id: 'stuck', label: 'Tertunda atau ditolak', clauses: [provider('on_hold', 'courier_not_found', 'rejected', 'disposed')] },
+    ],
+  },
+  { id: 'all', label: 'Semua', clauses: [] },
+];
+
+export type OrderSort = 'newest' | 'oldest';
+export interface OrderTabState { tab: string; sub?: string; sort: OrderSort }
+
+export function parseOrderTab(params: { get(name: string): string | null }): OrderTabState {
+  const tab = ORDER_TABS.find((t) => t.id === params.get('tab')) ?? ORDER_TABS[1];
+  const sub = tab.subs?.find((s) => s.id === params.get('sub'));
+  return { tab: tab.id, sub: sub?.id, sort: params.get('sort') === 'oldest' ? 'oldest' : 'newest' };
+}
+
+export function orderTabHref({ tab, sub, sort }: { tab: string; sub?: string; sort?: OrderSort }) {
+  const params = new URLSearchParams({ tab });
+  if (sub) params.set('sub', sub);
+  if (sort === 'oldest') params.set('sort', sort);
+  return `/seller/orders?${params}`;
+}
+
+export function orderTabClauses({ tab, sub }: Pick<OrderTabState, 'tab' | 'sub'>): OrderClause[] {
+  const found = ORDER_TABS.find((t) => t.id === tab);
+  return found?.subs?.find((s) => s.id === sub)?.clauses ?? found?.clauses ?? [];
+}
+
+export const PROCESS_WITHIN_SECONDS = 24 * 60 * 60;
+
+const when = (seconds: number) => new Date(seconds * 1000).toLocaleString('id-ID', {
+  day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta',
+}) + ' WIB';
+
+type CardOrder = Pick<Order, 'status' | 'payment' | 'shipping' | 'reservation_expires_at' | 'cancellation'>;
+
+export const ORDER_STATUS_LABEL: Record<Order['status'], string> = {
+  awaiting_payment: 'Belum bayar', paid: 'Perlu dikirim', processing: 'Sudah diproses', shipped: 'Dikirim',
+  completed: 'Selesai', cancelled: 'Dibatalkan',
+};
+
+// The one line under an order card that says what happens next.
+export function orderNote(order: CardOrder, nowSeconds: number): { text: string; urgent: boolean } {
+  if (order.status === 'cancelled') {
+    const reason = order.cancellation?.reason;
+    if (order.payment.status === 'paid') return { text: 'Sudah dibayar lalu dibatalkan. Kembalikan dana lewat dashboard Midtrans.', urgent: true };
+    return { text: reason ? `Dibatalkan pembeli: ${reason}` : 'Dibatalkan sebelum dibayar.', urgent: false };
+  }
+  if (FAILED.includes(order.shipping.provider_status ?? '')) return { text: 'Pengiriman bermasalah. Tentukan tindak lanjutnya.', urgent: true };
+  if (order.status === 'awaiting_payment') {
+    const until = toEpochSeconds(order.reservation_expires_at);
+    return { text: until ? `Menunggu pembayaran sampai ${when(until)}.` : 'Menunggu pembayaran pembeli.', urgent: false };
+  }
+  if (order.status === 'paid') {
+    if (order.shipping.pickup_state === 'review') return { text: 'Hasil permintaan pickup belum pasti. Periksa rinciannya.', urgent: true };
+    const paidAt = toEpochSeconds(order.payment.paid_at);
+    if (!paidAt) return { text: 'Atur pengiriman pesanan ini.', urgent: false };
+    const due = paidAt + PROCESS_WITHIN_SECONDS;
+    return due <= nowSeconds
+      ? { text: `Terlambat diproses, target ${when(due)}.`, urgent: true }
+      : { text: `Atur pengiriman sebelum ${when(due)}.`, urgent: false };
+  }
+  if (order.status === 'processing') return { text: 'Menunggu kurir mengambil paket.', urgent: false };
+  if (order.status === 'shipped') return { text: order.shipping.status === 'delivered' ? 'Paket tiba, menunggu pembeli menyelesaikan pesanan.' : 'Paket sedang dikirim ke pembeli.', urgent: false };
+  return { text: 'Pesanan sudah selesai.', urgent: false };
+}

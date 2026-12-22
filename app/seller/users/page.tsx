@@ -78,7 +78,7 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-3">
-      <h1 className="text-lg font-semibold text-neutral-900">Akun & akses staf</h1>
+      <h1 className="text-lg font-semibold text-neutral-900 max-lg:sr-only">Akun & akses staf</h1>
       <p className="text-sm text-neutral-600">Owner dapat memberi beberapa role pada satu akun. Owner sendiri mencakup semua izin.</p>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <form onSubmit={handleCreate} className="space-y-4 rounded-xl border border-neutral-200 bg-white p-4">

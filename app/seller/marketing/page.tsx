@@ -1,22 +1,92 @@
 'use client';
 
 import Link from 'next/link';
-import { BarChart3, Coins, LayoutTemplate, Package, TicketPercent } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { BarChart3, Boxes, Coins, Newspaper, Palette, Send, TicketPercent, Zap } from 'lucide-react';
+import { db } from '@/lib/firebase/client';
 import { useRole } from '@/lib/auth/useRole';
+import { MAX_CAMPAIGNS_SHOWN, campaignStatus, formatWib, parseCampaign, sortForManagement, type CampaignStatus, type HomeCampaign } from '@/lib/storefront/campaigns';
+import { Card, CardTitle, Loading, PillButton, PillRow } from '@/components/seller/SellerUi';
+
+const FILTERS: Array<{ id: CampaignStatus | 'all'; label: string }> = [
+  { id: 'all', label: 'Semua' }, { id: 'live', label: 'Berlangsung' }, { id: 'scheduled', label: 'Terjadwal' }, { id: 'ended', label: 'Selesai' },
+];
+const STATUS = { live: 'Berlangsung', scheduled: 'Terjadwal', ended: 'Selesai' } as const;
 
 export default function SellerMarketingPage() {
-  const { hasRole, isOwner: storeOwner } = useRole();
-  const isOwner = hasRole('catalog_manager', 'marketing');
+  const { hasRole, isOwner, loading } = useRole();
+  const canProducts = hasRole('catalog_manager', 'warehouse_manager');
+  const canDecorate = hasRole('catalog_manager', 'marketing');
+  const [campaigns, setCampaigns] = useState<HomeCampaign[]>();
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState<CampaignStatus | 'all'>('all');
+  const [now] = useState(() => Math.floor(Date.now() / 1000));
+
+  useEffect(() => onSnapshot(query(collection(db, 'zarqa_storefront', 'home', 'campaigns'), orderBy('endsAt', 'desc'), limit(MAX_CAMPAIGNS_SHOWN)),
+    (snapshot) => setCampaigns(snapshot.docs.map((d) => parseCampaign(d.id, d.data())).filter((c): c is HomeCampaign => c !== null)),
+    () => setError('Daftar kampanye belum dapat dimuat.')), []);
+
+  if (loading) return <Loading />;
   const tools = [
-    { href: '/seller/vouchers', title: 'Voucher toko', detail: 'Atur potongan dan kuota yang berlaku saat checkout.', icon: TicketPercent },
-    ...(hasRole('catalog_manager', 'warehouse_manager') ? [{ href: '/seller/products', title: 'Pilihan produk', detail: 'Perbarui foto, harga, stok, dan rincian produk.', icon: Package }] : []),
-    ...(isOwner ? [{ href: '/seller/storefront', title: 'Beranda toko', detail: 'Tentukan pesan utama yang dilihat pembeli.', icon: LayoutTemplate }] : []),
-    ...(storeOwner ? [{ href: '/seller/settings/loyalty', title: 'Poin loyalitas', detail: 'Atur cara pembeli mendapat dan memakai poin.', icon: Coins }] : []),
-    ...(storeOwner ? [{ href: '/seller/attribution', title: 'Atribusi promosi', detail: 'Lihat kanal, kampanye, dan voucher yang menghasilkan pesanan lunas.', icon: BarChart3 }] : []),
-  ];
-  return <section className="mx-auto max-w-5xl space-y-5">
-    <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">ZARQA Seller Center</p><h1 className="mt-1 font-serif text-3xl text-neutral-900">Pusat pemasaran</h1><p className="mt-2 text-sm text-neutral-700">Kelola materi dan penawaran ZARQA dari alat yang sudah aktif.</p></div>
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{tools.map(({ href, title, detail, icon: Icon }) => <Link key={href} href={href} className="rounded-xl border border-neutral-200 bg-white p-5 transition hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"><Icon className="text-accent" aria-hidden="true" /><h2 className="mt-4 text-lg font-semibold text-neutral-900">{title}</h2><p className="mt-1 text-sm text-neutral-700">{detail}</p></Link>)}</div>
-    <p className="rounded-lg bg-neutral-100 p-4 text-sm text-neutral-700">Kampanye terjadwal, live commerce, jaringan affiliate, dan iklan Shopee belum tersedia di ZARQA. Fitur itu memerlukan layanan dan aturan bisnis ZARQA sendiri sebelum dapat digunakan.</p>
-  </section>;
+    { href: '/seller/vouchers', label: 'Voucher', icon: TicketPercent, show: hasRole('marketing') },
+    { href: '/seller/products', label: 'Flash Sale', icon: Zap, show: isOwner },
+    { href: '/seller/bundles', label: 'Paket Hemat', icon: Boxes, show: isOwner },
+    { href: '/seller/broadcasts', label: 'Siaran', icon: Send, show: isOwner },
+    { href: '/seller/settings/loyalty', label: 'Poin ZARQA', icon: Coins, show: isOwner },
+    { href: '/seller/articles', label: 'Artikel', icon: Newspaper, show: isOwner },
+    { href: '/seller/storefront', label: 'Dekorasi Toko', icon: Palette, show: canDecorate },
+    { href: '/seller/performance', label: 'Performa', icon: BarChart3, show: hasRole('operations', 'marketing', 'finance') },
+  ].filter((tool) => tool.show);
+  const live = campaigns?.filter((c) => campaignStatus(c, now) === 'live').length ?? 0;
+  const rows = sortForManagement(campaigns ?? [], now).filter((c) => filter === 'all' || campaignStatus(c, now) === filter);
+
+  return (
+    <div className="mx-auto grid grid-cols-1 max-w-5xl gap-3">
+      <h1 className="sr-only">Pusat Pemasaran</h1>
+      <section aria-label="Ringkasan kampanye" className="flex min-h-32 items-end justify-between gap-4 rounded-xl bg-accent p-5 text-white [background-image:linear-gradient(150deg,rgba(255,255,255,.16),transparent_60%)]">
+        <div><p className="text-xl font-semibold">{live ? `${live} kampanye sedang tayang` : 'Bikin tokomu lebih ramai'}</p>
+          <p className="mt-1 text-sm text-white/85">{live ? 'Pembeli melihatnya di beranda toko.' : 'Jadwalkan kampanye untuk beranda toko.'}</p></div>
+        {canDecorate && <Link href="/seller/storefront#kampanye" className="shrink-0 rounded-md bg-white px-4 py-2 text-sm font-semibold text-accent">{live ? 'Kelola' : 'Jadwalkan'}</Link>}
+      </section>
+
+      <Card label="Alat pemasaran">
+        <CardTitle>Alat pemasaran</CardTitle>
+        <ul className="mt-4 grid grid-cols-4 gap-x-2 gap-y-5 lg:grid-cols-8">
+          {tools.map(({ href, label, icon: Icon }) => (
+            <li key={href}><Link href={href} className="flex flex-col items-center gap-1.5 text-center text-xs text-neutral-800">
+              <span className="flex size-11 items-center justify-center rounded-2xl bg-accent-soft text-accent"><Icon size={22} aria-hidden="true" /></span>{label}
+            </Link></li>
+          ))}
+        </ul>
+        {canProducts && isOwner && <p className="mt-4 text-xs text-neutral-600">Flash sale diatur di halaman tiap produk.</p>}
+      </Card>
+
+      {isOwner && (
+        <Card label="Hasil promosi">
+          <CardTitle href="/seller/attribution" more="Buka">Hasil promosi</CardTitle>
+          <p className="mt-1 text-sm text-neutral-700">Lihat kanal, kampanye, dan voucher yang menghasilkan pesanan dibayar.</p>
+        </Card>
+      )}
+
+      <Card label="Kampanye">
+        <CardTitle href={canDecorate ? '/seller/storefront#kampanye' : undefined} more="Kelola">Kampanye beranda</CardTitle>
+        <div className="mt-3 px-3 -mx-3"><PillRow label="Status kampanye">{FILTERS.map((f) => <PillButton key={f.id} active={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</PillButton>)}</PillRow></div>
+        {error ? <p role="alert" className="py-4 text-sm text-red-800">{error}</p> : !campaigns ? <Loading /> : rows.length === 0 ? <p className="py-8 text-center text-sm text-neutral-600">Belum ada kampanye di sini.</p> : (
+          <ul className="mt-1">
+            {rows.map((campaign) => {
+              const state = campaignStatus(campaign, now);
+              return (
+                <li key={campaign.id} className="flex items-center gap-3 border-b border-neutral-100 py-3 last:border-b-0">
+                  <div className="min-w-0 flex-1 text-sm"><p className="font-medium text-neutral-900">{campaign.title}</p>
+                    <p className="text-xs text-neutral-600">{formatWib(campaign.startsAt)} sampai {formatWib(campaign.endsAt)}</p></div>
+                  <span className={`shrink-0 rounded px-2 py-0.5 text-xs ${state === 'live' ? 'bg-accent text-white' : 'bg-neutral-100 text-neutral-700'}`}>{STATUS[state]}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
 }

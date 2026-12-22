@@ -148,7 +148,7 @@ export default function SellerVouchersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="mb-3 text-lg font-semibold text-neutral-900">Voucher</h1>
+        <h1 className="mb-3 text-lg font-semibold text-neutral-900 max-lg:sr-only">Voucher</h1>
         {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
         <form onSubmit={handleSubmit} className="grid max-w-xl grid-cols-2 gap-2">
           <input required placeholder="Kode Voucher" className="col-span-2 rounded-md border border-neutral-300 p-2 text-sm" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />

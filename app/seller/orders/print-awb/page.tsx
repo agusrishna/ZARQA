@@ -137,7 +137,7 @@ function SelectedLabels({selection}: {selection:string}) {
     <section className="mx-auto max-w-3xl space-y-4 p-4 print:p-0">
       <div className="grid gap-2 print:hidden">
         <Link href="/seller/orders" className="underline">Kembali ke pesanan</Link>
-        <h1 className="text-lg font-semibold">Label pengiriman</h1>
+        <h1 className="text-lg font-semibold max-lg:sr-only">Label pengiriman</h1>
         {!ids && <p role="alert">Pilih 1 sampai 20 pesanan yang valid.</p>}
         {error && <p role="alert">{error}</p>}
         {ids && !orders && !error && <p role="status">Memuat label…</p>}

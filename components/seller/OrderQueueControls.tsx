@@ -68,7 +68,7 @@ export function OrderQueueControls({
   }
 
   return (
-    <div className="grid gap-2 rounded-lg border border-neutral-200 bg-white p-3 text-sm text-neutral-700">
+    <div className="grid gap-3 text-sm text-neutral-700">
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1">
           Pembayaran

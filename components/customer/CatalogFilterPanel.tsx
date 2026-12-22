@@ -6,7 +6,7 @@ import {
   NO_FILTERS, activeFilterCount, toggleValue, type CatalogFilters, type FacetOption,
 } from '@/lib/product/filters';
 
-interface Props {
+export interface CatalogFilterProps {
   filters: CatalogFilters;
   sizes: FacetOption[];
   colors: FacetOption[];
@@ -26,7 +26,7 @@ function Chips({ legend, options, selected, onToggle }: {
           const on = selected.includes(option.value);
           return (
             <label key={option.value}
-              className={`cursor-pointer rounded-full border px-3 py-1 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-neutral-900 ${on ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300 bg-white text-neutral-800'}`}>
+              className={`cursor-pointer rounded-full border px-3 py-1 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-neutral-900 ${on ? 'border-accent bg-accent text-white' : 'border-neutral-300 bg-white text-neutral-800'}`}>
               <input type="checkbox" className="sr-only" checked={on} onChange={() => onToggle(option.value)} />
               {option.value} <span className={on ? 'text-neutral-300' : 'text-neutral-400'}>({option.count})</span>
             </label>
@@ -38,7 +38,7 @@ function Chips({ legend, options, selected, onToggle }: {
 }
 
 // Keyed by the applied range, so the inputs follow the URL without the panel closing.
-function PriceForm({ filters, priceRange, onChange }: Pick<Props, 'filters' | 'priceRange' | 'onChange'>) {
+function PriceForm({ filters, priceRange, onChange }: Pick<CatalogFilterProps, 'filters' | 'priceRange' | 'onChange'>) {
   const [min, setMin] = useState(filters.min?.toString() ?? '');
   const [max, setMax] = useState(filters.max?.toString() ?? '');
 
@@ -68,14 +68,10 @@ function PriceForm({ filters, priceRange, onChange }: Pick<Props, 'filters' | 'p
   );
 }
 
-export function CatalogFilterPanel({ filters, sizes, colors, priceRange, onChange }: Props) {
+export function CatalogFilterPanel({ filters, sizes, colors, priceRange, onChange }: CatalogFilterProps) {
   const active = activeFilterCount(filters);
   return (
-    <details className="mx-4 mt-3 rounded-lg border border-neutral-200 bg-white">
-      <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-neutral-900">
-        Filter{active > 0 && <span className="ml-1 rounded-full bg-neutral-900 px-2 text-xs text-white">{active}</span>}
-      </summary>
-      <div className="grid gap-4 border-t border-neutral-200 p-3">
+      <div className="grid gap-5 pb-2">
         <Chips legend="Ukuran" options={sizes} selected={filters.sizes}
           onToggle={(value) => onChange({ ...filters, sizes: toggleValue(filters.sizes, value) })} />
         <Chips legend="Warna" options={colors} selected={filters.colors}
@@ -92,6 +88,5 @@ export function CatalogFilterPanel({ filters, sizes, colors, priceRange, onChang
           </button>
         )}
       </div>
-    </details>
   );
 }

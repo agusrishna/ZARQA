@@ -95,10 +95,10 @@ export default function SellerArticlesPage() {
   const set = (patch: Partial<ArticleDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
 
   return (
-    <section className="mx-auto grid max-w-4xl gap-4">
+    <section className="mx-auto grid grid-cols-1 max-w-4xl gap-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-xl font-semibold text-neutral-900">Artikel</h1>
+          <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Artikel</h1>
           <p className="text-sm text-neutral-600">Tulis tips dan cerita koleksi untuk halaman <Link href="/artikel" className="text-accent underline">Jurnal ZARQA</Link>.</p>
         </div>
         <button type="button" onClick={() => { setDraft(empty()); setEditing(null); setSlugTouched(false); setMessage(null); }}

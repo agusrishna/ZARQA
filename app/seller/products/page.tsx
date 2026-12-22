@@ -63,7 +63,7 @@ export default function SellerProductsPage() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-neutral-900">Produk</h1>
+        <h1 className="text-lg font-semibold text-neutral-900 max-lg:sr-only">Produk</h1>
         <Link href="/seller/products/new" className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-semibold text-white">
           + Tambah Produk
         </Link>

@@ -45,9 +45,9 @@ export default function LoyaltySettingsPage() {
 
   const example = 200_000;
   return (
-    <form onSubmit={save} className="mx-auto grid max-w-xl gap-4">
+    <form onSubmit={save} className="mx-auto grid grid-cols-1 max-w-xl gap-4">
       <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Poin loyalitas</h1>
+        <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Poin loyalitas</h1>
         <p className="text-sm text-neutral-600">Pembeli mendapat poin saat pesanan selesai dan memakainya sebagai potongan di checkout. Poin yang dipakai pada pesanan yang batal dikembalikan.</p>
       </div>
       <label className="flex items-center gap-2 text-sm font-medium text-neutral-900">

@@ -60,7 +60,7 @@ export default function SellerStockPage() {
   return (
     <section className="mx-auto max-w-4xl space-y-4">
       <div>
-        <h1 className="font-serif text-3xl text-neutral-900">Stok menipis</h1>
+        <h1 className="font-serif text-3xl text-neutral-900 max-lg:sr-only">Stok menipis</h1>
         <p className="mt-1 text-sm text-neutral-700">
           Varian produk aktif dengan {threshold ?? '…'} unit tersedia atau kurang. Yang paling laku dalam {SALES_DAYS} hari
           terakhir tampil lebih dulu, supaya restok dimulai dari sana. Tim mendapat notifikasi ketika varian laris mulai menipis.

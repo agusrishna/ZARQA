@@ -1,0 +1,45 @@
+// Written help for the seller assistant. Plain answers and shortcuts; no generated text.
+export interface HelpTopic { id: string; group: 'orders' | 'store' | 'promo' | 'money'; question: string; answer: string; href: string; action: string; keywords: string }
+
+export const HELP_GROUPS = [
+  { id: 'recommended', label: 'Direkomendasikan' },
+  { id: 'orders', label: 'Pesanan' },
+  { id: 'store', label: 'Kelola toko' },
+  { id: 'promo', label: 'Promosi' },
+  { id: 'money', label: 'Keuangan' },
+] as const;
+
+export const HELP_TOPICS: HelpTopic[] = [
+  { id: 'atur-pengiriman', group: 'orders', question: 'Bagaimana cara mengatur pengiriman?', answer: 'Buka Pesanan, pilih tab Perlu Dikirim, lalu ketuk Atur Pengiriman pada pesanan yang sudah dibayar. ZARQA meminta kurir lewat Biteship dan nomor resi muncul setelah permintaan diterima.', href: '/seller/orders?tab=to_ship&sub=to_process', action: 'Buka pesanan', keywords: 'pickup jemput kurir kirim resi proses' },
+  { id: 'cetak-resi', group: 'orders', question: 'Bagaimana cara mencetak resi?', answer: 'Resi bisa dicetak setelah kurir dipesan. Di tab Perlu Dikirim, pilih Sudah diproses, centang pesanannya, lalu ketuk Cetak Label. Satu kali cetak paling banyak 20 pesanan.', href: '/seller/orders?tab=to_ship&sub=processed', action: 'Buka pesanan siap cetak', keywords: 'label awb print thermal printer' },
+  { id: 'gagal-kirim', group: 'orders', question: 'Paket gagal sampai ke pembeli, harus apa?', answer: 'Buka tab Gagal Kirim. Jika paket sudah kembali atau ditolak, rincian pesanan menyediakan pilihan kirim ulang atau batalkan untuk refund manual.', href: '/seller/orders?tab=failed', action: 'Buka gagal kirim', keywords: 'kembali rts ditolak tertunda ulang' },
+  { id: 'proses-retur', group: 'orders', question: 'Bagaimana memproses pengajuan retur?', answer: 'Tinjau alasan pembeli, lalu setujui atau tolak. Setelah barang diterima dan diperiksa, buat draf refund atau tutup retur, kemudian catat keputusan stoknya.', href: '/seller/returns', action: 'Buka retur', keywords: 'pengembalian barang refund tukar' },
+  { id: 'pesanan-batal', group: 'orders', question: 'Pesanan sudah dibayar lalu dibatalkan, dananya bagaimana?', answer: 'Lihat daftar Dana perlu dikembalikan di tab Pembatalan. Pengembalian dana dilakukan manual dari dashboard Midtrans.', href: '/seller/orders?tab=cancelled&sub=refund', action: 'Lihat daftarnya', keywords: 'cancel refund uang kembali' },
+  { id: 'tambah-produk', group: 'store', question: 'Bagaimana menambah produk?', answer: 'Buka Produk lalu buat produk baru. Untuk banyak produk sekaligus, pakai panel impor di halaman yang sama.', href: '/seller/products', action: 'Buka produk', keywords: 'barang upload csv shopee impor katalog foto' },
+  { id: 'stok-menipis', group: 'store', question: 'Di mana melihat stok yang hampir habis?', answer: 'Laporan Stok menipis mengurutkan varian yang paling laku dan hampir habis. Batas jumlahnya bisa diubah di halaman itu.', href: '/seller/stock', action: 'Buka laporan stok', keywords: 'habis restock persediaan gudang' },
+  { id: 'balas-cepat', group: 'store', question: 'Bagaimana membalas chat lebih cepat?', answer: 'Simpan jawaban yang sering dipakai sebagai template. Saat membalas, template yang paling cocok disarankan dari kebiasaan pemakaian toko.', href: '/seller/messages/templates', action: 'Kelola template', keywords: 'pesan template balasan otomatis' },
+  { id: 'dekorasi', group: 'store', question: 'Bagaimana mengubah tampilan beranda toko?', answer: 'Di Dekorasi Toko, ubah judul, deskripsi, dan tombol utama, atau jadwalkan kampanye yang menggantikan pesan itu pada waktu tertentu.', href: '/seller/storefront', action: 'Buka dekorasi toko', keywords: 'banner hero homepage kampanye' },
+  { id: 'buat-voucher', group: 'promo', question: 'Bagaimana membuat voucher?', answer: 'Buka Voucher, tentukan kode, potongan, syarat, dan kuotanya. Potongan dihitung ulang di server saat pembeli checkout.', href: '/seller/vouchers', action: 'Buka voucher', keywords: 'diskon kode potongan kupon' },
+  { id: 'flash-sale', group: 'promo', question: 'Bagaimana membuat flash sale?', answer: 'Owner membuka produk yang ingin dipromosikan, lalu mengisi harga flash sale, waktu, dan kuota. Satu flash sale berlangsung paling lama 7 hari.', href: '/seller/products', action: 'Pilih produk', keywords: 'promo diskon kilat hitung mundur' },
+  { id: 'sumber-pesanan', group: 'promo', question: 'Dari mana pembeli datang?', answer: 'Performa menunjukkan sumber kunjungan. Owner juga bisa melihat kanal, kampanye, dan voucher yang menghasilkan pesanan di Atribusi promosi.', href: '/seller/performance', action: 'Buka performa', keywords: 'trafik kunjungan utm iklan instagram tiktok' },
+  { id: 'pencairan', group: 'money', question: 'Bagaimana dana penjualan dicairkan?', answer: 'Dana diterima dan dicairkan oleh Midtrans ke rekening yang terdaftar di sana. ZARQA mencatat penjualan, tetapi tidak menyimpan saldo dan tidak bisa menarik dana.', href: '/seller/finance', action: 'Buka keuangan', keywords: 'pencairan dana cair withdraw tarik saldo rekening bank settlement' },
+  { id: 'laporan-csv', group: 'money', question: 'Bagaimana mengunduh laporan penjualan?', answer: 'Buka Keuangan, pilih periodenya, lalu unduh CSV di bagian pesanan pada periode itu.', href: '/seller/finance', action: 'Buka keuangan', keywords: 'ekspor excel spreadsheet pajak laporan' },
+];
+
+const RECOMMENDED = ['atur-pengiriman', 'cetak-resi', 'buat-voucher', 'stok-menipis', 'proses-retur'];
+
+export function helpForGroup(group: string) {
+  return group === 'recommended' ? RECOMMENDED.map((id) => HELP_TOPICS.find((t) => t.id === id)!) : HELP_TOPICS.filter((t) => t.group === group);
+}
+
+// Topics that contain every meaningful word, or else the most words.
+export function searchHelp(text: string, max = 4): HelpTopic[] {
+  const skip = new Set(['yang', 'dan', 'cara', 'bagaimana', 'gimana', 'saya', 'untuk', 'atau', 'dari', 'apa', 'ada', 'bisa', 'mau']);
+  const words = (text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((w) => !skip.has(w));
+  if (!words.length) return [];
+  return HELP_TOPICS.map((topic) => {
+    const title = topic.question.toLowerCase();
+    const rest = `${topic.keywords} ${topic.answer}`.toLowerCase();
+    return { topic, score: words.reduce((n, w) => n + (title.includes(w) ? 3 : 0) + (topic.keywords.includes(w) ? 2 : rest.includes(w) ? 1 : 0), 0) };
+  }).filter((r) => r.score > 0).sort((a, b) => b.score - a.score).slice(0, max).map((r) => r.topic);
+}

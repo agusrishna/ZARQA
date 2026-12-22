@@ -34,10 +34,10 @@ export default function StockCountsPage() {
   }
 
   return (
-    <section className="mx-auto grid max-w-4xl gap-3">
+    <section className="mx-auto grid grid-cols-1 max-w-4xl gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-xl font-semibold text-neutral-900">Riwayat stock opname</h1>
+          <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Riwayat stock opname</h1>
           <p className="text-sm text-neutral-600">Hitungan rak dari semua produk, terbaru di atas. Selisih positif berarti stok bertambah.</p>
         </div>
         <button type="button" onClick={download} disabled={!records?.length}

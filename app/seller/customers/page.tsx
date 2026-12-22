@@ -26,9 +26,9 @@ function CustomersFromUrl() {
   }
 
   return (
-    <section className="mx-auto grid max-w-4xl gap-3">
+    <section className="mx-auto grid grid-cols-1 max-w-4xl gap-3">
       <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Pelanggan</h1>
+        <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Pelanggan</h1>
         <p className="text-sm text-neutral-600">Ringkasan dari pesanan yang sudah dibayar. Buka pelanggan untuk melihat riwayat pesanannya.</p>
       </div>
       <div role="tablist" aria-label="Segmen pelanggan" className="flex flex-wrap gap-2">

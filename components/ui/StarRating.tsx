@@ -16,7 +16,7 @@ export function StarRating({
 
   return (
     <div className={cn('inline-flex items-center gap-0.5', className)}>
-      <Star size={size} className="fill-neutral-900 text-neutral-900" />
+      <Star size={size} className="fill-amber-400 text-amber-500" />
       <span className="text-xs text-neutral-600">{value.toFixed(1)}</span>
       {typeof count === 'number' && <span className="text-xs text-neutral-400">({count})</span>}
     </div>

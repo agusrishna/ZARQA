@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { Zap } from 'lucide-react';
 import { getBundlesForProduct, getRelatedProducts, getProductById } from '@/lib/data/products';
 import { BundleOffer } from '@/components/customer/BundleOffer';
 import { StickyBuyBar } from '@/components/customer/StickyBuyBar';
@@ -31,13 +32,19 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
     ? `${formatRupiah(range.min)} – ${formatRupiah(range.max)}` : formatRupiah(tag.price);
 
   return (
-    <div className="pb-24">
+    <div className="mx-auto max-w-3xl pb-24">
       <ProductGallery images={product.images} name={product.name} />
 
+      {tag.flash && (
+        <p className="flex items-center justify-between gap-3 bg-accent px-4 py-2.5 text-sm text-white">
+          <span className="flex items-center gap-1 font-extrabold"><Zap size={16} className="fill-highlight text-highlight" aria-hidden="true" />FLASH SALE</span>
+          <span className="text-xs">Sampai {formatWibTime(tag.flash.endsAtMs)} · sisa {tag.flash.remaining}</span>
+        </p>
+      )}
       <div className="space-y-2 p-4">
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-baseline gap-2">
-            <p className="text-xl font-bold text-neutral-900">{priceText}</p>
+          <div className="flex flex-wrap items-baseline gap-2">
+            <p className="text-2xl font-bold text-accent">{priceText}</p>
             {tag.strike && (
               <p className="text-sm text-neutral-400 line-through">{formatRupiah(tag.strike)}</p>
             )}
@@ -45,11 +52,6 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           </div>
           <WishlistButton productId={product.id} className="text-neutral-400" />
         </div>
-        {tag.flash && (
-          <p className="inline-flex rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-700">
-            Flash sale sampai {formatWibTime(tag.flash.endsAtMs)} · sisa {tag.flash.remaining}
-          </p>
-        )}
         <h1 className="text-base text-neutral-900">{product.name}</h1>
         <div className="flex items-center gap-2 text-xs text-neutral-500">
           <StarRating value={product.ratingAvg} count={product.ratingCount} />
