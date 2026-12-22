@@ -211,6 +211,8 @@ export interface ResiCodes {
 export const SIDE_MM = 6;
 export const AWB_BARCODE_MAX_MM = 88; // 100 − 2×6 tepi: barcode resi selebar label
 export const ORDER_BARCODE_MAX_MM = 52;
+/** QR nomor pesanan, dipakai kalau barcode garisnya tidak muat di dalam garis tepi. */
+export const ORDER_QR_MM = 14;
 /** Kertas pendek (< 110 mm) → QR resi diperkecil supaya bagian atas label tetap muat. */
 export const awbQrMm = (design: ResiDesign): number => (paperMm(design).h < 110 ? 16 : AWB_QR_MM);
 /** Lebar maksimal barcode mengikuti lebar kertas (100 mm → 88 selebar label / 52). */
@@ -237,6 +239,21 @@ function svgParts(svg: string): { w: number; h: number; inner: string } {
   const vb = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
   const inner = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'));
   return { w: Number(vb?.[1] ?? 0), h: Number(vb?.[2] ?? 0), inner };
+}
+
+/** Lebar Code 128 (mm) pada modul terkecil yang masih terbaca di printer 203 dpi. */
+function code128MinMm(toSVG: ToSvg, text: string): number {
+  const x = MODULE_MM[MODULE_MM.length - 1];
+  const { w } = svgParts(toSVG({ bcid: 'code128', text, scale: 1, height: 10, paddingwidth: 0, paddingheight: 0 }));
+  return (w + 2 * Math.ceil(QUIET_MM / x)) * x;
+}
+
+/** Nomor pesanan: barcode garis selama muat, selain itu QR (nomor ZARQA 36 karakter butuh ±113 mm). */
+function orderCode(toSVG: ToSvg, text: string, maxWidthMm: number): string {
+  if (!text) return '';
+  return code128MinMm(toSVG, text) <= maxWidthMm
+    ? code128Svg(toSVG, text, maxWidthMm, ORDER_BARCODE_H_MM)
+    : qrSvg(toSVG, text, ORDER_QR_MM).svg;
 }
 
 /** Code 128: 1 unit viewBox = 1 modul. Lebar total = (modul + 2×quiet) × X mm; quiet zone putih di dalam SVG. */
@@ -277,7 +294,7 @@ export async function buildResiCodes(view: ResiLabelView, design: ResiDesign): P
   return {
     awbBarcode: code128Svg(toSVG, view.noResi, max.awb, AWB_BARCODE_H_MM),
     awbQr: qrSvg(toSVG, view.noResi, awbQrMm(design)).svg,
-    orderBarcode: code128Svg(toSVG, view.orderId, max.order, ORDER_BARCODE_H_MM),
+    orderBarcode: orderCode(toSVG, view.orderId, max.order),
     itemQr: itemQr.svg,
     itemQrMm: itemQr.sizeMm,
   };
@@ -289,11 +306,18 @@ const css = (w: number, h: number, awbQr: number): string => `
 @page{size:${w}mm ${h}mm;margin:0}
 *{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 html,body{background:#fff}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{font-family:'Plus Jakarta Sans Variable',sans-serif;color:#000}
 [hidden]{display:none!important}
 .label{--fs:1;width:${w}mm;height:${h}mm;overflow:hidden;page-break-after:always;break-after:page;background:#fff;position:relative}
 .label:last-of-type{page-break-after:auto;break-after:auto}
-.inner{position:relative;z-index:1;min-height:${h}mm;padding:3mm ${SIDE_MM}mm 3.6mm;display:flex;flex-direction:column}
+.inner{position:relative;z-index:1;min-height:${h}mm;padding:3mm ${SIDE_MM}mm 4mm;display:flex;flex-direction:column}
+/* Cadangan 2 mm di atas footer: ikut dihitung saat fit, lalu boleh menyusut kalau hasil cetak sedikit lebih tinggi
+   dari layar (Safari iPhone), supaya footer tidak menembus garis tepi. */
+.slack{flex:0 0 2mm}
+[data-fit] .label:not(.cont)>.inner{height:${h}mm}
+[data-fit] .inner>*{flex-shrink:0}
+[data-fit] .inner>.slack{flex-shrink:1}
 /* Garis tepi + No. resi tegak di luar garis (kiri & kanan) — gaya resi marketplace. */
 .label::before{content:'';position:absolute;inset:1.6mm 4.4mm 2.4mm;border:.35mm solid #000;z-index:2;pointer-events:none}
 .side{position:absolute;z-index:2;font-family:'JetBrains Mono Variable',monospace;font-size:6pt;font-weight:700;letter-spacing:.06em;line-height:1;white-space:nowrap}
@@ -355,9 +379,10 @@ ${Z_QR_CSS}
 .meta>div{padding:1.3mm 1.6mm;border-left:.35mm solid #000;min-width:0}
 .meta>div:first-child{border-left:0;padding-left:0}
 .meta .v{font-size:calc(var(--fs)*8.6pt);font-weight:800;margin-top:.3mm;white-space:nowrap}
-.order{display:flex;flex-wrap:wrap;align-items:center;gap:1mm 3mm;padding:1.2mm 0;border-bottom:.7mm solid #000}
-.order-no{font-size:calc(var(--fs)*9.6pt);font-weight:800;letter-spacing:.02em;margin-top:.3mm;white-space:nowrap}
-.order-bc{margin-left:auto;height:${ORDER_BARCODE_H_MM}mm}
+.order{display:flex;align-items:center;gap:3mm;padding:1.2mm 0;border-bottom:.7mm solid #000}
+.order-no{font-size:calc(var(--fs)*9.6pt);font-weight:800;letter-spacing:.02em;margin-top:.3mm;overflow-wrap:anywhere}
+.order-text{min-width:0}
+.order-bc{margin-left:auto;flex:none}
 .items{display:grid;grid-template-columns:1fr;gap:2.6mm;padding-top:2mm;align-items:start}
 .items.has-qr{grid-template-columns:1fr var(--qr)}
 .items.at-top{padding-bottom:2mm;border-bottom:.7mm solid #000}
@@ -380,7 +405,7 @@ ${Z_QR_CSS}
 .more{margin-top:.8mm;background:#000;color:#fff;border-radius:1.2mm;padding:.6mm 1.6mm;font-size:calc(var(--fs)*7.4pt);font-weight:800;text-align:center;letter-spacing:.02em}
 .cont-items{padding-top:0}
 .pack-qr{text-align:center}
-.pack-qr .cap{font-size:calc(var(--fs)*5.4pt);font-weight:800;letter-spacing:.14em;margin-top:.5mm}
+.pack-qr .cap{font-size:calc(var(--fs)*5.4pt);font-weight:800;letter-spacing:.06em;margin-top:.5mm;white-space:nowrap}
 .foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;border-top:.35mm solid #000;padding-top:1mm}
 .brand{font-family:'Instrument Serif',serif;font-size:13pt;letter-spacing:.2em;line-height:1}
 .thanks{font-size:6.2pt;font-weight:600;letter-spacing:.02em}
@@ -461,7 +486,7 @@ export const fitScript = (autoPrint: boolean): string => `
             var pin=s.querySelector('.inner');pin.textContent='';var h=document.createElement('div');h.className='part-head';h.textContent='LANJUTAN · NO. RESI '+(l.getAttribute('data-awb')||'')+' · LEMBAR 00/00';pin.appendChild(h);
             var prev=parts.length?parts[parts.length-1]:l;prev.parentNode.insertBefore(s,prev.nextSibling);parts.push(s);return s;};
           var inner=l.querySelector('.inner');var foot=l.querySelector('.foot');
-          var kids=[].slice.call(inner.children).filter(function(c){return !/^(top|sort|awb|listref|foot)$/.test(c.classList[0]);});
+          var kids=[].slice.call(inner.children).filter(function(c){return !/^(top|sort|awb|listref|slack|foot)$/.test(c.classList[0]);});
           kids.forEach(function(c){inner.removeChild(c);});
           var ki=0;
           var fill=function(){for(;ki<kids.length;ki++){inner.insertBefore(kids[ki],foot);if(over(l)){inner.removeChild(kids[ki]);break;}}};
@@ -539,7 +564,10 @@ export const fitScript = (autoPrint: boolean): string => `
     window.__resiFit=report;document.documentElement.setAttribute('data-fit','1');
     ${autoPrint ? 'setTimeout(function(){window.focus();window.print();},50);' : ''}
   }
-  var ready=document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve();
+  // Safari menganggap font siap sebelum mulai memuatnya: minta tiap font dulu, baru ukur.
+  var ready=document.fonts&&document.fonts.load
+    ?Promise.all(['500 12px "Plus Jakarta Sans Variable"','700 12px "JetBrains Mono Variable"','400 12px "Instrument Serif"'].map(function(f){return document.fonts.load(f);})).then(function(){return document.fonts.ready;})
+    :Promise.resolve();
   ready.then(fit,fit);
 })();`;
 
@@ -597,6 +625,10 @@ function renderLabel(view: ResiLabelView, codes: ResiCodes, design: ResiDesign, 
   const sortLen = Math.max(1, (view.sortCode || '—').length);
   const sortAvailMm = (paperMm(design).w - 2 * SIDE_MM - awbQrMm(design) - 2.5 - 6) * (sortSide ? 0.52 : 1);
   const sortFitPt = Math.floor((sortAvailMm / (sortLen * 0.62)) * 2.835 * 10) / 10;
+  // Nomor pesanan sebaris di samping kodenya: huruf mengikuti panjang nomor (min. 6 pt, lalu membungkus).
+  const codeMm = Number(/ width="([\d.]+)mm"/.exec(codes.orderBarcode)?.[1] ?? 0);
+  const orderFitPt = Math.max(6, Math.floor(
+    (paperMm(design).w - 2 * SIDE_MM - codeMm - 3.5) / (Math.max(1, view.orderId.length) * 0.625) * 28.35) / 10);
   const p = view.penerima;
   const meta = view.meta.filter(m => design.showMetaTanggal || !m.tanggal);
   const items = renderItems(view, codes, design);
@@ -654,11 +686,12 @@ function renderLabel(view: ResiLabelView, codes: ResiCodes, design: ResiDesign, 
   ${design.showPengirim ? `<section class="from"><span class="k">DARI</span> <b>${e(view.pengirim.nama)}</b>${view.pengirim.detail.map(d => ` · ${e(d)}`).join('')}</section>` : ''}
   ${meta.length ? `<section class="meta" style="grid-template-columns:repeat(${meta.length},1fr)">${meta.map(m => `<div><div class="k">${e(m.label)}</div><div class="v">${e(m.value)}</div></div>`).join('')}</section>` : ''}
   <section class="order">
-    <div><div class="k">${e(view.orderLabel)}</div><div class="order-no">${e(view.orderId)}</div></div>
+    <div class="order-text"><div class="k">${e(view.orderLabel)}</div><div class="order-no" style="font-size:min(calc(var(--fs)*9.6pt),${orderFitPt}pt)">${e(view.orderId)}</div></div>
     <div class="bc order-bc">${codes.orderBarcode}</div>
   </section>
   ${listRef}
   ${design.posisiIsi === 'atas' ? '' : items}
+  <div class="slack"></div>
   <footer class="foot">
     <span class="brand">ZARQA</span>
     <span class="thanks">Terima kasih sudah belanja di ZARQA${view.kodePojok ? ` <i>· ${e(view.kodePojok)}</i>` : ''}</span>
@@ -674,7 +707,7 @@ export function renderResiDocument(
   design: ResiDesign,
   opts: RenderOptions = {},
 ): string {
-  return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>${e(opts.title ?? 'Resi ZARQA')}</title>
+  return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(opts.title ?? 'Resi ZARQA')}</title>
 <style>${opts.fontCss ?? ''}
 ${css(paperMm(design).w, paperMm(design).h, awbQrMm(design))}</style></head><body class="tpl-${e(design.template)}">${labels.map(l => renderLabel(l.view, l.codes, design, opts)).join('')}
 <script>${fitScript(!!opts.autoPrint)}</script></body></html>`;

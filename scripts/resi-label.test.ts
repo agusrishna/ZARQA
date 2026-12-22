@@ -55,6 +55,17 @@ test('barcodes and QR codes render as SVG', async () => {
   assert.match(codes.itemQr, /^<svg /);
 });
 
+test('the order code stays inside the label border', async () => {
+  const width = (svg: string) => Number(/ width="([\d.]+)mm"/.exec(svg)?.[1]);
+  const long = await buildResiCodes(orderToResiView({ ...order, id: 'ORD-1497BE0BB058F470317B00A27D4C355A' } as Order, null), DEFAULT_RESI_DESIGN);
+  // 36 characters do not fit as printable bars, so the number becomes a QR code.
+  assert.match(long.orderBarcode, /data-modules/);
+  assert.equal(width(long.orderBarcode), 14);
+  const short = await buildResiCodes(orderToResiView(order, null), DEFAULT_RESI_DESIGN);
+  assert.match(short.orderBarcode, /data-module-mm/);
+  assert.ok(width(short.orderBarcode) <= 52);
+});
+
 test('the saved design is checked before use', () => {
   const store = new Map<string, string>();
   const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
