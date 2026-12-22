@@ -4,13 +4,29 @@ Dokumen ini mendampingi [Grandplan 1 · Foundation](GRANDPLAN.md). Status di sin
 
 | Tahap | Implementasi lokal | Gate yang belum lulus |
 |---|---|---|
-| 0 Baseline | Rute awal, fixture emulator, dan skrip rilis tersedia | Ulangi gate penuh pada checkout bersih di CI |
-| 1 Integritas transaksi | Reservasi banyak SKU, webhook idempoten, rekonsiliasi, dan tes emulator tersedia | Validasi provider asli, termasuk cek status sebelum pelepasan stok dan expiry Snap. Keputusan atas pesanan yang ditahan masih manual |
+| 0 Baseline | Rute awal, fixture emulator, dan skrip rilis tersedia | Jalankan `npm run test:foundation` di CI; sudah masuk `verify.yml`, belum pernah berjalan di sana |
+| 1 Integritas transaksi | Reservasi banyak SKU, webhook idempoten, rekonsiliasi, dan tes emulator tersedia. Skenario sukses, gagal, rebutan stok, retry, dan kedaluwarsa lulus lewat Functions, Rules, dan trigger yang sebenarnya, tanpa selisih stok atau uang | Validasi provider asli, termasuk cek status sebelum pelepasan stok dan expiry Snap. Keputusan atas pesanan yang ditahan masih manual |
 | 2 Fondasi Rust | Prototipe Axum dan Leptos, SSR katalog, sesi emulator, serta tes Rust tersedia | Mode live kini memilih Firestore bernama dan menolak database selain `zarqa-staging` di project bersama; belum dijalankan terhadap staging, dan klaim staf staging belum dibaca |
-| 3 Pembelian | Keranjang, Beli Sekarang, alamat, ongkir, voucher dengan kuota yang mengikuti siklus pembayaran, dan riwayat tersedia untuk uji lokal | Skenario sandbox pembayaran dan pengiriman, serta pemulihan sesi di perangkat nyata |
-| 4 Operasional | Pickup, status kurir, label, retur, keputusan stok retur, edit stok seller yang menjaga reservasi lewat transaksi, penanda pesanan belum diproses 24 jam, validasi inti produk, daftar voucher seller bertahap, pencegahan demosi owner dari halaman staf (juga untuk akun multi-peran), serta alat transfer owner dry run tersedia dalam implementasi lokal | Validasi provider asli, refund aktual, impor, rekonsiliasi laporan, verifikasi transfer owner nyata dan kebijakan operasi |
-| 5 Peralihan | CI `main` lulus pada `13375c5`; Rules, 45 Functions (`ACTIVE`), dan web staging terbit dari commit itu, 30 indeks dari `801f985`; rollback web sudah dilatih; App Check terpasang di klien staging; katalog staging berisi 18 produk (22 Desember 2026) | Layar Seller Center baru belum dibuka dengan akun staf di staging; webhook Biteship testing dan ID area gudang belum dikonfirmasi lewat provider; alur pesanan sandbox end-to-end belum diuji penuh; alert dan observabilitas belum siap; izin rilis CI masih grant sementara |
+| 3 Pembelian | Keranjang, Beli Sekarang, alamat, ongkir, voucher dengan kuota yang mengikuti siklus pembayaran, dan riwayat tersedia. Beli Sekarang, keranjang, lanjut bayar setelah halaman ditutup, dan ulasan lulus di Chrome ukuran HP dengan emulator | Skenario sandbox pembayaran dan pengiriman, serta pemulihan sesi di perangkat nyata |
+| 4 Operasional | Pickup, status kurir, label, retur, keputusan stok retur, edit stok seller yang menjaga reservasi lewat transaksi, penanda pesanan belum diproses 24 jam, validasi inti produk, daftar voucher seller bertahap, pencegahan demosi owner dari halaman staf (juga untuk akun multi-peran), serta alat transfer owner dry run tersedia dalam implementasi lokal. Lima pesanan diproses sekaligus dan labelnya dicetak ulang tanpa kiriman ganda; halaman Keuangan cocok dengan pesanan dan catatan refund | Validasi provider asli, refund aktual, impor, rekonsiliasi laporan, verifikasi transfer owner nyata dan kebijakan operasi |
+| 5 Peralihan | CI `main` lulus pada `13375c5`; Rules, 45 Functions (`ACTIVE`), dan web staging terbit dari commit itu, 30 indeks dari `801f985`; rollback web sudah dilatih; App Check terpasang di klien staging; katalog staging berisi 18 produk (22 Desember 2026) | Regresi 74 rute untuk pembeli, owner, dan kepala gudang serta menu tujuh peran lain lulus di emulator; layar Seller Center baru belum dibuka dengan akun staf di staging; webhook Biteship testing dan ID area gudang belum dikonfirmasi lewat provider; alur pesanan sandbox end-to-end belum diuji penuh; alert dan observabilitas belum siap; izin rilis CI masih grant sementara |
 | 6 Optimasi | Ada pengukuran lokal katalog dan checkout untuk pembanding; LCP, INP, dan CLS pengunjung nyata dicatat anonim per perangkat dan p75-nya tampil di Performa toko | Baseline trafik nyata, p75 Core Web Vitals, biaya per order, hipotesis dan eksperimen |
+
+## Uji Foundation di emulator
+
+`npm run test:foundation` membuat build web, menyalakan emulator Auth, Firestore, Functions, Storage, dan Pub/Sub, lalu menjalankan dua bagian. Butuh `functions/venv`, Chrome, dan `playwright-core` di `.rust-local` (atau `ZARQA_PLAYWRIGHT_DIR`). Selesai dalam sekitar 90 detik.
+
+- `scripts/foundation-e2e.cjs`: 13 skenario pesanan, dari checkout sampai refund, restock, COD, kurir instan, dan hapus akun. Di akhir, stok, pembayaran, penjualan harian, dan catatan refund dicocokkan.
+- `scripts/foundation-browser.cjs`: dua jalur beli dari daftar akun sampai ulasan, lalu semua rute pada lebar 390 px. Gagal bila halaman error, melebar, macet memuat, menampilkan data rusak, atau menu sebuah peran menuju halaman yang menolak peran itu.
+
+Pembayaran, kurir, dan refund di sini **simulasi**. Hasilnya membuktikan perilaku ZARQA, bukan Midtrans atau Biteship.
+
+Yang ditemukan dan diperbaiki pada 22 Desember 2026:
+
+- Satu pesanan bisa mengirim banyak ulasan untuk produk yang sama lewat Firestore langsung dan menggeser rating. Rules kini mengunci satu ulasan per produk per pesanan. **Perlu rilis Rules.**
+- Retur 1 dari 2 barang bisa dicatat masuk stok 2 barang. Batasnya kini jumlah yang diretur. **Perlu rilis Functions dan web.**
+- Saat banyak pembeli berebut satu produk, checkout menyerah setelah tiga kali coba walaupun barang masih ada. Kini mencoba sampai delapan kali. **Perlu rilis Functions.**
+- Hapus akun tidak pernah selesai di emulator karena Storage meminta kredensial Google. Hanya memengaruhi komputer lokal.
 
 ## Batas resource staging
 

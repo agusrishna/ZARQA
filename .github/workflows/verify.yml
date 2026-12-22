@@ -113,6 +113,7 @@ jobs:
         env:
           NEXT_PUBLIC_FIREBASE_PROJECT_ID: demo-zarqa
           NEXT_PUBLIC_FIREBASE_API_KEY: demo-key
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: demo-zarqa.appspot.com
           NEXT_PUBLIC_USE_EMULATOR: 'true'
           GCLOUD_PROJECT: demo-zarqa
         run: |
@@ -123,6 +124,13 @@ jobs:
           PYTHONPATH=functions functions/venv/bin/python -m pytest -q functions/tests/test_firestore_target.py functions/tests/test_midtrans_signature.py functions/tests/test_return_inventory.py functions/tests/test_local_shipping.py functions/tests/test_payment_recovery.py functions/tests/test_payment_status.py functions/tests/test_role_claim.py functions/tests/test_role_migration.py functions/tests/test_buyer_notifications.py functions/tests/test_order_chat.py functions/tests/test_bundles.py functions/tests/test_flash_sale.py functions/tests/test_customer_summary.py functions/tests/test_staff_notifications.py functions/tests/test_audit_log.py functions/tests/test_shipping_settings.py functions/tests/test_stock_history.py functions/tests/test_visit_analytics.py functions/tests/test_attribution.py functions/tests/test_cart_reminders.py functions/tests/test_purchase_limit.py functions/tests/test_loyalty.py functions/tests/test_product_alerts.py functions/tests/test_broadcasts.py functions/tests/test_auth_guard_multi_role.py functions/tests/test_stock_count.py functions/tests/test_owner_transfer.py
           npm run build
           ./node_modules/.bin/firebase emulators:exec --only firestore,storage --project demo-zarqa "npm run test:rules && npm run test:storage-rules && ./node_modules/.bin/tsx --test scripts/voucher-admin.test.ts && FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 PYTHONPATH=functions functions/venv/bin/python -m pytest -q -rs functions/tests"
+
+      - name: Walk through orders and every screen on the emulators
+        if: ${{ !inputs.full_release }}
+        shell: bash
+        run: |
+          npm install --prefix .rust-local --no-save --ignore-scripts playwright-core@1.66.1
+          node scripts/foundation.cjs --no-build
 
       - name: Save demo measurement reports
         if: ${{ always() && inputs.full_release }}

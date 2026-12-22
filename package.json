@@ -11,7 +11,8 @@
     "dev:all": "node scripts/dev-all.cjs",
     "seed": "tsx scripts/seed_emulator.ts",
     "test:rules": "tsx scripts/test_rules.ts",
-    "test:storage-rules": "tsx scripts/test_storage_rules.ts"
+    "test:storage-rules": "tsx scripts/test_storage_rules.ts",
+    "test:foundation": "node scripts/foundation.cjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.2",
