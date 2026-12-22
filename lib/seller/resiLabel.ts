@@ -93,6 +93,11 @@ export function paperMm(design: Pick<ResiDesign, 'ukuran' | 'customW' | 'customH
   return { w: p.w, h: p.h };
 }
 
+/** Label pendek (100×100, 80×100, 100×75) memakai tata letak ringkas supaya pesanan biasa tetap satu lembar. */
+export const isCompact = (design: Pick<ResiDesign, 'ukuran' | 'customW' | 'customH'>): boolean => paperMm(design).h < 110;
+/** Label sangat pendek (100×75): QR isi paket dan footer tidak dicetak. */
+export const isMini = (design: Pick<ResiDesign, 'ukuran' | 'customW' | 'customH'>): boolean => paperMm(design).h < 90;
+
 export const paperLabel = (design: Pick<ResiDesign, 'ukuran' | 'customW' | 'customH'>): string => {
   const { w, h } = paperMm(design);
   return `${w}×${h} mm`;
@@ -227,7 +232,7 @@ export const AWB_BARCODE_H_MM = 14;
 export const ORDER_BARCODE_H_MM = 12;   // aturan: bar Code 128 ≥ 12 mm
 export const QUIET_MM = 3;
 export const AWB_QR_MM = 21;
-export const itemQrMm = (design: ResiDesign): number => (design.template === 'ringkas' ? 18 : 21);
+export const itemQrMm = (design: ResiDesign): number => (isCompact(design) ? 16 : design.template === 'ringkas' ? 18 : 21);
 export const ITEM_QR_MAX_MM = 30;
 const QR_TARGET_MODULE_MM = 0.33; // ±2,6 dot di 203 dpi — masih terbaca kamera HP & scanner 2D
 // Lebar modul = kelipatan dot printer 203 dpi (0,125 mm): 4 / 3 / 2 dot. Diambil yang terbesar yang muat.
@@ -413,6 +418,47 @@ ${Z_QR_CSS}
 .wm{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
 .wm-text{position:absolute;top:50%;left:50%;white-space:nowrap;font-weight:800}
 .wm-logo{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);max-width:70%;max-height:70%;object-fit:contain}
+/* Label pendek: jarak dan huruf dirapatkan; kurir & jumlah sudah ada di kepala dan daftar isi, jadi baris meta
+   serta kode nomor pesanan tidak dicetak (nomornya tetap ada sebagai teks). */
+.compact .top{row-gap:1mm;padding-bottom:1mm}
+.compact .sort{padding:1mm 2.4mm;border-radius:1.8mm}
+.compact .sort-side{gap:.6mm}
+.compact .sort-side span{padding:.2mm 1.6mm;font-size:8.5pt}
+.compact .sort-side span.long{font-size:7pt}
+.compact .awb{padding:1mm 0 .8mm}
+.compact .awb-bc,.compact .awb-bc svg{height:12mm}
+.compact .awb-no{font-size:calc(var(--fs)*12pt);margin-top:.6mm}
+.compact .to{padding:1mm 0}
+.compact .to-head{margin-top:.3mm}
+.compact .to-name{font-size:calc(var(--fs)*13pt)}
+.compact .to-addr{font-size:calc(var(--fs)*8.4pt);margin-top:.4mm;line-height:1.22}
+.compact .chips{margin-top:.8mm}
+.compact .chips span{font-size:calc(var(--fs)*6.8pt);padding:.1mm 1.3mm}
+.compact .from{padding:.8mm 0}
+.compact .meta,.compact .order-bc{display:none}
+.compact .order{padding:.8mm 0;border-bottom-width:.35mm}
+.compact .order-text{display:flex;align-items:baseline;gap:2mm}
+.compact .order-text .k{white-space:nowrap;letter-spacing:.06em}
+.compact .items{padding-top:1mm;gap:2mm}
+.compact .items.at-top{padding-bottom:1mm;border-bottom-width:.35mm}
+.compact .items.few .it{padding:1mm .4mm}
+.compact .items.few .it-name b{font-size:calc(var(--fs)*10.5pt)}
+.compact .items.few .it-name span{font-size:calc(var(--fs)*8pt);margin-top:0}
+.compact .items.few .it-size{font-size:calc(var(--fs)*9pt);padding:.25mm 1.4mm}
+.compact .items.few .it-qty{font-size:calc(var(--fs)*13pt)}
+.compact .pack-qr .cap{margin-top:0;font-size:4.6pt;letter-spacing:0}
+.compact .foot{padding-top:.5mm}
+.compact .brand{font-size:9pt}
+.compact .thanks{font-size:5.6pt}
+.mini .foot,.mini .items-head{display:none}
+.mini .inner{padding-top:2.4mm}
+.mini .sort-side{flex-direction:row;max-width:none}
+.mini .awb-no{font-size:calc(var(--fs)*11pt);margin-top:.4mm}
+.mini .items.few .it{padding:.5mm .4mm}
+.mini .it-name{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:0 1.6mm}
+.mini .row-k{float:left;margin:1.6mm 2mm 0 0}
+.mini .chips{gap:0 1.6mm;margin-top:.3mm}
+.mini .chips span,.mini .chips span:first-child{border:0;padding:0;background:none;color:#000}
 /* Template Bold: kontras maksimal, penerima ekstra besar */
 .tpl-bold .to-name{font-size:calc(var(--fs)*20pt);font-weight:900}
 .tpl-bold .to-addr{font-size:calc(var(--fs)*10.5pt);font-weight:700}
@@ -430,8 +476,8 @@ ${Z_QR_CSS}
 .tpl-ringkas .it-qty{font-size:calc(var(--fs)*10pt)}
 .tpl-ringkas .to-addr{font-size:calc(var(--fs)*8pt)}
 .tpl-ringkas .to-name{font-size:calc(var(--fs)*13pt)}
-${w < 90 ? `/* Kertas sempit: meta 2 kolom, QR isi paket di bawah daftar item, label "NO. RESI" di atas nomornya */
-.items.has-qr{grid-template-columns:1fr}
+${w < 90 ? `/* Kertas sempit: meta 2 kolom, label "NO. RESI" di atas nomornya */
+${w < 75 ? '.items.has-qr{grid-template-columns:1fr}' : ''}
 .kh-svc,.kh>.cod b,.kh>.cod.is-cod b{font-size:11pt}
 .kh>.cod small{display:none}
 .awb-left{min-width:0}
@@ -477,7 +523,8 @@ export const fitScript = (autoPrint: boolean): string => `
       var more=l.querySelector('.more');var rows=[].slice.call(l.querySelectorAll('.items-list > .it'));var moved=[];
       var parts=[];
       if(over(l)){
-        rows.forEach(function(r){r.hidden=true;});var fixedOver=over(l);rows.forEach(function(r){r.hidden=false;});
+        // Minimal satu baris item harus ikut muat; kalau tidak, bagian lain yang pindah lembar, bukan isinya saja.
+        rows.forEach(function(r,i){r.hidden=i>0;});var fixedOver=over(l);rows.forEach(function(r){r.hidden=false;});
         if(fixedOver){
           setFs(fs0);if(addr)addr.style.fontSize='';
           dropped.forEach(function(sel){l.querySelectorAll(sel).forEach(function(el){el.hidden=false;});});dropped=[];
@@ -511,6 +558,8 @@ export const fitScript = (autoPrint: boolean): string => `
           if(over(l)&&foot&&!foot.hidden){foot.hidden=true;dropped.push('.foot');}
           var lr=inner.querySelector(':scope > .listref');
           if(over(l)&&lr){var tg=parts.length?parts[0]:newPart();var ti=tg.querySelector('.inner');ti.insertBefore(lr,ti.children[1]||null);}
+          // Alamat yang sangat panjang di lembar lanjutan label kecil: huruf lembar itu saja yang dikecilkan.
+          parts.forEach(function(s){var pf=fs0;while(over(s)&&pf>0.7){pf=Math.max(0.7,Math.round((pf-0.025)*1000)/1000);s.style.setProperty('--fs',String(pf));}});
           parts.forEach(function(s,j){s.setAttribute('data-id',l.getAttribute('data-id')+'#'+(j+2));
             s.querySelector('.part-head').textContent='LANJUTAN · NO. RESI '+(l.getAttribute('data-awb')||'')+' · LEMBAR '+(j+2)+'/'+(parts.length+1);});
           if(over(l))shrink();
@@ -593,7 +642,7 @@ const e = escapeHtml;
 
 // Semua item selalu dirender; kalau tidak muat, script fit memindahkan baris ke lembar lanjutan.
 function renderItems(view: ResiLabelView, codes: ResiCodes, design: ResiDesign): string {
-  const showQr = design.showQrIsi && !!codes.itemQr;
+  const showQr = design.showQrIsi && !isMini(design) && !!codes.itemQr;
   const few = view.items.length <= 2 && design.template !== 'ringkas';
   const rows = view.items.map((it, i) => `
       <div class="it${i === view.items.length - 1 ? ' last' : ''}">
@@ -617,16 +666,22 @@ function renderLabel(view: ResiLabelView, codes: ResiCodes, design: ResiDesign, 
     ? `<div class="cod is-cod"><b>COD</b><small>${e(view.codNote)}</small></div>`
     : view.cod === false ? '<div class="cod"><b>NON-COD</b></div>' : '';
   // Teks panjang (mis. patokan kotak hitam Shopee) dibungkus, tidak dipotong — isinya untuk kurir.
+  const cardMm = paperMm(design).w - 2 * SIDE_MM - awbQrMm(design) - 2.5 - 6;
+  const sideLen = Math.max(1, ...view.sortSide.filter(s => s.length <= 12).map(s => s.length));
+  // 100×75: kedua kotak wilayah berjajar di samping kode pos, bukan bertumpuk.
+  const sideMm = isMini(design) ? (cardMm - 24) / Math.max(1, view.sortSide.length) - 0.6 : cardMm * 0.46;
+  const sideFitPt = Math.max(6, Math.floor((sideMm - 4.8) / (sideLen * 0.62) * 28.35) / 10);
+  const sidePt = `min(${isCompact(design) ? '8.5pt' : 'max(8pt,calc(var(--fs)*11pt))'},${sideFitPt}pt)`;
   const sortSide = view.sortSide.length
-    ? `<div class="sort-side">${view.sortSide.map(s => `<span${s.length > 12 ? ' class="long"' : ''}>${e(s)}</span>`).join('')}</div>`
+    ? `<div class="sort-side">${view.sortSide.map(s => `<span${s.length > 12 ? ' class="long"' : ` style="font-size:${sidePt}"`}>${e(s)}</span>`).join('')}</div>`
     : '';
   // Kode sortir sebaris penuh: huruf dikecilkan sesuai panjangnya supaya muat di kartu (kolom kiri, sebelah QR).
   // Lebar kartu = kertas − tepi − kolom QR − gap − padding; huruf mono ±0,62 em per karakter.
   const sortLen = Math.max(1, (view.sortCode || '—').length);
-  const sortAvailMm = (paperMm(design).w - 2 * SIDE_MM - awbQrMm(design) - 2.5 - 6) * (sortSide ? 0.52 : 1);
+  const sortAvailMm = cardMm * (sortSide ? 0.52 : 1);
   const sortFitPt = Math.floor((sortAvailMm / (sortLen * 0.62)) * 2.835 * 10) / 10;
   // Nomor pesanan sebaris di samping kodenya: huruf mengikuti panjang nomor (min. 6 pt, lalu membungkus).
-  const codeMm = Number(/ width="([\d.]+)mm"/.exec(codes.orderBarcode)?.[1] ?? 0);
+  const codeMm = isCompact(design) ? 17 : Number(/ width="([\d.]+)mm"/.exec(codes.orderBarcode)?.[1] ?? 0);
   const orderFitPt = Math.max(6, Math.floor(
     (paperMm(design).w - 2 * SIDE_MM - codeMm - 3.5) / (Math.max(1, view.orderId.length) * 0.625) * 28.35) / 10);
   const p = view.penerima;
@@ -670,7 +725,7 @@ function renderLabel(view: ResiLabelView, codes: ResiCodes, design: ResiDesign, 
     ${kurirHeaderHtml({ nama: view.kurirNama, layanan: view.layanan, via: view.platformLabel, logos: opts.kurirLogos, extra: cod })}
     <div class="qr awb-qr">${codes.awbQr}</div>
     <section class="sort">
-      <div class="sort-main"><div class="k">${e(view.sortLabel)}</div><div class="sort-code" style="font-size:min(max(17pt,calc(var(--fs)*23pt)),${sortFitPt}pt)">${e(view.sortCode || '—')}</div></div>
+      <div class="sort-main"><div class="k">${e(view.sortLabel)}</div><div class="sort-code" style="font-size:min(max(17pt,calc(var(--fs)*${isCompact(design) ? 19 : 23}pt)),${sortFitPt}pt)">${e(view.sortCode || '—')}</div></div>
       ${sortSide}
     </section>
   </header>
@@ -709,7 +764,7 @@ export function renderResiDocument(
 ): string {
   return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(opts.title ?? 'Resi ZARQA')}</title>
 <style>${opts.fontCss ?? ''}
-${css(paperMm(design).w, paperMm(design).h, awbQrMm(design))}</style></head><body class="tpl-${e(design.template)}">${labels.map(l => renderLabel(l.view, l.codes, design, opts)).join('')}
+${css(paperMm(design).w, paperMm(design).h, awbQrMm(design))}</style></head><body class="tpl-${e(design.template)}${isCompact(design) ? ' compact' : ''}${isMini(design) ? ' mini' : ''}">${labels.map(l => renderLabel(l.view, l.codes, design, opts)).join('')}
 <script>${fitScript(!!opts.autoPrint)}</script></body></html>`;
 }
 

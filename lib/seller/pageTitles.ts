@@ -3,6 +3,7 @@ export const SELLER_TABS = ['/seller/dashboard', '/seller/messages', '/seller/as
 
 const PAGES: Array<[pattern: RegExp, title: string, parent: string]> = [
   [/^\/seller\/orders\/search$/, 'Cari pesanan', '/seller/orders'],
+  [/^\/seller\/orders\/bulk-print$/, 'Cetak massal', '/seller/orders'],
   [/^\/seller\/orders\/print-awb$/, 'Cetak resi', '/seller/orders'],
   [/^\/seller\/orders\/[^/]+$/, 'Rincian pesanan', '/seller/orders'],
   [/^\/seller\/orders$/, 'Pesanan', '/seller/dashboard'],
@@ -29,6 +30,7 @@ const PAGES: Array<[pattern: RegExp, title: string, parent: string]> = [
   [/^\/seller\/articles$/, 'Artikel', '/seller/marketing'],
   [/^\/seller\/attribution$/, 'Atribusi promosi', '/seller/marketing'],
   [/^\/seller\/settings\/loyalty$/, 'Poin ZARQA', '/seller/marketing'],
+  [/^\/seller\/settings\/label$/, 'Pengaturan cetak label', '/seller/menu'],
   [/^\/seller\/settings\/shipping$/, 'Gudang dan kurir', '/seller/menu'],
   [/^\/seller\/customers\/.+$/, 'Profil pelanggan', '/seller/customers'],
   [/^\/seller\/customers$/, 'Pelanggan', '/seller/menu'],
