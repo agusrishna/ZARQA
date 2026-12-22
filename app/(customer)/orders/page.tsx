@@ -137,7 +137,7 @@ function BuyerOrderPage({uid,tab,after,before}: {uid:string;tab:string;after:str
           <Link href={`/orders/${encodeURIComponent(order.id)}`} className="block space-y-2">
             <div className="flex flex-wrap justify-between gap-2 text-xs">
               <span className="break-all text-neutral-500">{order.id}</span>
-              <span className="font-semibold text-neutral-900">{tab==='returns' && order.return_request ? returnLabels[order.return_request.status] : STATUS_LABEL[order.status]}</span>
+              <span className="font-semibold text-neutral-900">{tab==='returns' && order.return_request ? returnLabels[order.return_request.status] : order.payment?.method==='cod' && order.status==='paid' ? 'Sedang Dikemas' : STATUS_LABEL[order.status]}</span>
             </div>
             {first && (
               <div className="flex gap-3">
@@ -153,7 +153,7 @@ function BuyerOrderPage({uid,tab,after,before}: {uid:string;tab:string;after:str
             )}
           </Link>
             <div className="flex items-center justify-between gap-2 border-t border-neutral-100 pt-2">
-              <span className="text-neutral-600">{units} produk · Total <span className="font-semibold text-neutral-900">{formatRupiah(order.financials?.total??0)}</span></span>
+              <span className="text-neutral-600">{units} produk · Total <span className="font-semibold text-neutral-900">{formatRupiah(order.financials?.total??0)}</span>{order.payment?.method==='cod' && ' · COD'}</span>
               {unpaid && <Link href={`/orders/${encodeURIComponent(order.id)}/pay`} className="shrink-0 rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-white">Bayar Sekarang</Link>}
             </div>
             {unpaid && <PayBefore order={order} />}

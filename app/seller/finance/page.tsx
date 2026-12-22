@@ -38,6 +38,7 @@ function TotalsTable({ title, totals, note }: { title: string; totals: FinanceTo
     ['Potongan paket hemat', totals.bundleDiscount ? -totals.bundleDiscount : 0],
     ['Potongan poin', totals.pointsDiscount ? -totals.pointsDiscount : 0],
     ['Ongkir dibayar pembeli', totals.shipping],
+    ...(totals.codFee ? [['Biaya penanganan COD', totals.codFee] as [string, number]] : []),
     ['Total dibayar pembeli', totals.total],
   ];
   return (
@@ -111,7 +112,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
         )}
         {(entries.isError || payouts.isError) && <p role="alert" className="mt-2 text-xs text-red-700">Catatan biaya belum dapat dimuat.</p>}
         <p className="mt-2 text-xs text-neutral-600">Biaya hanya berisi yang sudah kamu catat. Modal barang dan pajak belum dikurangi.</p>
-        <p className="mt-3 rounded-md bg-neutral-100 px-3 py-2 text-xs text-neutral-700">Dana disimpan dan dicairkan oleh Midtrans ke rekening yang terdaftar di sana, bukan oleh ZARQA.</p>
+        <p className="mt-3 rounded-md bg-neutral-100 px-3 py-2 text-xs text-neutral-700">Dana disimpan dan dicairkan oleh Midtrans ke rekening yang terdaftar di sana, bukan oleh ZARQA.{summary && summary.paid.codTotal > 0 && ` ${formatRupiah(summary.paid.codTotal)} dari pesanan COD dicairkan oleh Biteship.`}</p>
       </Card>
       <Card label="Alat keuangan" className="py-1">
         <RowLink href="/seller/finance/income" icon={<Wallet size={20} />} title="Penghasilan pesanan" detail="Yang masih berjalan dan yang sudah selesai" />

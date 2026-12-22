@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { resolveShipmentFollowup } from '@/lib/functions/shipping';
+import { isCod } from '@/lib/payment/cod';
 import { canRefundShipment, canReshipShipment } from '@/lib/shipping/status';
 import type { Order } from '@/lib/types/order';
 
@@ -12,13 +13,17 @@ export function ShipmentFollowup({ order }: { order: Order }) {
   const [error, setError] = useState('');
   const reship = canReshipShipment(order);
   if (!canRefundShipment(order)) return null;
+  const cod = isCod(order);
+  const outcome = cod ? 'Pembeli belum membayar, jadi tidak ada refund.' : 'Pembatalan langsung memproses refund penuh ke pembeli.';
 
   async function submit(action: 'reship' | 'refund') {
     if (!note.trim()) {
       setError('Tulis catatan tindak lanjut terlebih dahulu.');
       return;
     }
-    if (action === 'refund' && !window.confirm('Batalkan pesanan ini? Pembeli mendapat refund penuh dan pembatalan tidak bisa diurungkan.')) return;
+    if (action === 'refund' && !window.confirm(cod
+      ? 'Batalkan pesanan COD ini? Pembatalan tidak bisa diurungkan.'
+      : 'Batalkan pesanan ini? Pembeli mendapat refund penuh dan pembatalan tidak bisa diurungkan.')) return;
     setBusy(true);
     setError('');
     try {
@@ -36,8 +41,8 @@ export function ShipmentFollowup({ order }: { order: Order }) {
       <p className="font-medium">Tindak lanjut pengiriman</p>
       <p className="text-xs text-neutral-600">
         {reship
-          ? 'Kirim ulang membuka pickup baru untuk alamat yang sama. Pembatalan langsung memproses refund penuh ke pembeli.'
-          : 'Paket tidak dapat dikirim ulang. Pembatalan langsung memproses refund penuh ke pembeli.'}
+          ? `Kirim ulang membuka pickup baru untuk alamat yang sama. ${outcome}`
+          : `Paket tidak dapat dikirim ulang. ${outcome}`}
       </p>
       <label className="block text-xs text-neutral-600">
         Catatan
@@ -59,7 +64,7 @@ export function ShipmentFollowup({ order }: { order: Order }) {
         )}
         <button type="button" disabled={busy} onClick={() => submit('refund')}
           className="rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 disabled:opacity-50">
-          Batalkan dan refund
+          {cod ? 'Batalkan pesanan' : 'Batalkan dan refund'}
         </button>
       </div>
     </section>

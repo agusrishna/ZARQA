@@ -9,6 +9,7 @@ import { db, functions } from '@/lib/firebase/client';
 import { functionName } from '@/lib/functions/name';
 import { Card } from '@/components/seller/SellerUi';
 import { LabelPreview, LabelSettings } from '@/components/seller/LabelSettings';
+import { canShip } from '@/lib/payment/cod';
 import type { Order } from '@/lib/types/order';
 import {
   buildResiDocument, paperLabel, type ResiDesign,
@@ -25,7 +26,7 @@ const bulkLabel = httpsCallable<
 >(functions, functionName('biteship_bulk_labels'));
 
 function printable(order: Order) {
-  return order.payment?.status==='paid' && order.status!=='cancelled'
+  return canShip(order)
     && Boolean(order.shipping?.waybill_number?.trim())
     && ['ready_to_ship','picked_up','in_transit','delivered'].includes(order.shipping.status)
     && order.shipping.provider_status!=='return_in_transit';
@@ -126,7 +127,7 @@ function SelectedLabels({selection}: {selection:string}) {
   };
   return (
     <section className="mx-auto max-w-3xl space-y-4 print:p-0">
-      <div className="grid gap-2 print:hidden">
+      <div className="grid grid-cols-1 gap-2 print:hidden">
         <Link href="/seller/orders" className="underline">Kembali ke pesanan</Link>
         <h1 className="text-lg font-semibold max-lg:sr-only">Label pengiriman</h1>
         {!ids && <p role="alert">Pilih 1 sampai 20 pesanan yang valid.</p>}

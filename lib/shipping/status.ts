@@ -1,3 +1,4 @@
+import { canShip, isCod } from '@/lib/payment/cod';
 import type { Order } from '@/lib/types/order';
 
 // Kept in step with shipping_label in rust/src/app/orders.rs.
@@ -51,7 +52,7 @@ export function waybillReplaced(shipping: Pick<Order['shipping'], 'status' | 'hi
 const RESHIPPABLE = new Set(['returned', 'rejected', 'cancelled', 'courier_not_found']);
 
 function followupOpen(order: Pick<Order, 'status' | 'payment' | 'shipping'>) {
-  return order.payment.status === 'paid' && order.status !== 'completed' && order.status !== 'cancelled'
+  return canShip(order) && order.status !== 'completed'
     && (order.shipping.status === 'cancelled' || order.shipping.provider_status === 'courier_not_found');
 }
 
@@ -65,7 +66,7 @@ export function canRefundShipment(order: Pick<Order, 'status' | 'payment' | 'shi
 
 // Mirrors ready_for_stock in functions/services/parcel_return.py.
 export function canDecideParcelStock(order: Pick<Order, 'status' | 'payment' | 'shipping'>) {
-  return order.status === 'cancelled' && order.payment.status === 'paid'
+  return order.status === 'cancelled' && order.payment.status === (isCod(order) ? 'failed' : 'paid')
     && order.shipping.followup?.action === 'refund' && RESHIPPABLE.has(order.shipping.provider_status ?? '')
     && !order.shipping.parcel_stock;
 }

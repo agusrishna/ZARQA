@@ -8,7 +8,8 @@ const TOPICS: Array<{ id: string; title: string; faqs: Array<{ q: string; a: str
     id: 'pembayaran', title: 'Pembayaran', faqs: [
       { q: 'Berapa lama batas waktu pembayaran?', a: 'Selesaikan pembayaran dalam 24 jam setelah pesanan dibuat. Hitung mundurnya tampil di halaman pesanan. Lewat dari itu, pesanan batal otomatis dan stoknya dilepas.' },
       { q: 'Sudah bayar tapi status belum berubah?', a: 'Status biasanya berubah sendiri dalam beberapa menit. Buka pesanan di menu Pesanan Saya: halaman itu menanyakan status langsung ke penyedia pembayaran.' },
-      { q: 'Metode pembayaran apa saja yang tersedia?', a: 'Transfer Virtual Account (BCA, BNI, BRI, Mandiri, Permata), QRIS, GoPay, ShopeePay, kartu kredit/debit, serta bayar tunai di Indomaret dan Alfamart.' },
+      { q: 'Metode pembayaran apa saja yang tersedia?', a: 'Transfer Virtual Account (BCA, BNI, BRI, Mandiri, Permata), QRIS, GoPay, ShopeePay, kartu kredit/debit, serta bayar tunai di Indomaret dan Alfamart. Bayar di Tempat (COD) muncul di checkout kalau toko membukanya dan ekspedisimu melayaninya.' },
+      { q: 'Bagaimana cara kerja COD?', a: 'Pesanan langsung diproses tanpa bayar di awal. Siapkan uang tunai sesuai total, bayar ke kurir, lalu terima paketnya. Pesanan COD bisa dibatalkan selama pengirimannya belum diatur. Kalau paket COD berulang kali tidak diterima, pilihan COD di akunmu dijeda sementara.' },
     ],
   },
   {

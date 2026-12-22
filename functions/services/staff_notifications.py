@@ -54,7 +54,14 @@ def order_staff_notices(order_id, before, after):
     before, after = before or {}, after or {}
     notices = []
 
-    if _get(after, 'payment', 'status') == 'paid' and _get(before, 'payment', 'status') != 'paid':
+    was, now = _get(before, 'payment', 'status'), _get(after, 'payment', 'status')
+    if now == 'cod' and was != 'cod':
+        notices.append(_notice(order_id, 'cod', 'order', 'Pesanan COD baru',
+                               f'Pesanan {order_id} dibayar saat paket diterima dan siap disiapkan.'))
+    if was == 'cod' and _get(after, 'cancellation', 'by') == 'buyer' and _get(before, 'cancellation', 'by') != 'buyer':
+        notices.append(_notice(order_id, 'cod-cancelled', 'order', 'Pesanan COD dibatalkan pembeli',
+                               f'Jangan kirim pesanan {order_id}. Stoknya sudah kembali.'))
+    if now == 'paid' and was not in ('paid', 'cod'):
         notices.append(_notice(order_id, 'paid', 'order', 'Pesanan baru dibayar',
                                f'Pesanan {order_id} sudah dibayar dan siap disiapkan.'))
 

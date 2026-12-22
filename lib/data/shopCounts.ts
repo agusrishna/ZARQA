@@ -7,11 +7,12 @@ import { useRole } from '@/lib/auth/useRole';
 import { tabConstraints } from '@/lib/data/orders';
 import { PROCESS_WITHIN_SECONDS, orderTabClauses } from '@/lib/seller/orderTabs';
 import { needsPreparationReview } from '@/lib/seller/orderAttention';
+import { isCod } from '@/lib/payment/cod';
 import type { Order } from '@/lib/types/order';
 import { activeReturnStatuses } from '@/lib/types/returns';
 
-// Pre-orders waiting to ship, read to see which are still within their own period.
-const PREORDERS_READ = 200;
+// COD orders and pre-orders waiting to ship, read to see which are still within their own period.
+const WAITING_READ = 200;
 
 export interface ShopCounts { toShip: number; late: number; refund: number; failed: number; returns: number; chats: number }
 
@@ -34,12 +35,16 @@ export function useShopCounts() {
       // Paid over a day ago, less the pre-orders whose longer period has not passed.
       const lateOrders = async () => {
         const all = await count(canOrders, () => query(orders, where('status', '==', 'paid'), where('payment.paid_at', '<', lateBefore)));
-        if (!all) return all;
+        if (all === null) return all;
         const now = Date.now() / 1000;
-        return getDocs(query(orders, where('status', '==', 'paid'), where('preorder', '==', true), limit(PREORDERS_READ))).then((snap) => {
+        // COD orders have no payment time, so they are counted from their own.
+        const cod = await getDocs(query(orders, where('status', '==', 'paid'), where('payment.status', '==', 'cod'), limit(WAITING_READ)))
+          .then((snap) => snap.docs.filter((d) => needsPreparationReview(d.data() as Order, now)).length, () => null);
+        if (cod === null || !all) return cod;
+        return getDocs(query(orders, where('status', '==', 'paid'), where('preorder', '==', true), limit(WAITING_READ))).then((snap) => {
           const waiting = snap.docs.map((d) => d.data() as Order)
-            .filter((order) => needsPreparationReview({ ...order, preorder_days: undefined }, now) && !needsPreparationReview(order, now));
-          return Math.max(0, all - waiting.length);
+            .filter((order) => !isCod(order) && needsPreparationReview({ ...order, preorder_days: undefined }, now) && !needsPreparationReview(order, now));
+          return Math.max(0, all - waiting.length) + cod;
         }, () => null);
       };
       const [toShip, late, refund, failed, returns, chats] = await Promise.all([

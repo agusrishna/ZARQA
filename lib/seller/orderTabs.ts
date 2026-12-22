@@ -1,4 +1,5 @@
 import { toEpochSeconds } from '@/lib/firestoreTime';
+import { acceptedAt, isCod } from '@/lib/payment/cod';
 import { preorderDays, shipWithinSeconds } from '@/lib/product/preorder';
 import { shippingLabel, waybillReplaced } from '@/lib/shipping/status';
 import type { Order } from '@/lib/types/order';
@@ -83,16 +84,16 @@ export function orderNote(order: CardOrder, nowSeconds: number): { text: string;
     if (order.refund?.status === 'sent') return { text: 'Dibatalkan. Refund sudah dikirim.', urgent: false };
     const reason = order.cancellation?.reason;
     if (order.payment.status === 'paid') return { text: 'Sudah dibayar lalu dibatalkan, refund belum tercatat. Kembalikan dana lewat dashboard Midtrans.', urgent: true };
-    return { text: reason ? `Dibatalkan pembeli: ${reason}` : 'Dibatalkan sebelum dibayar.', urgent: false };
+    return { text: reason ? `Dibatalkan ${order.cancellation?.by === 'seller' ? 'toko' : 'pembeli'}: ${reason}` : isCod(order) ? 'Pesanan COD dibatalkan, tidak ada uang yang diterima.' : 'Dibatalkan sebelum dibayar.', urgent: false };
   }
-  if (FAILED.includes(order.shipping.provider_status ?? '')) return { text: `${shippingLabel(order.shipping)}. Pilih kirim ulang atau refund di rincian pesanan.`, urgent: true };
+  if (FAILED.includes(order.shipping.provider_status ?? '')) return { text: `${shippingLabel(order.shipping)}. Pilih kirim ulang atau ${isCod(order) ? 'batalkan' : 'refund'} di rincian pesanan.`, urgent: true };
   if (order.status === 'awaiting_payment') {
     const until = toEpochSeconds(order.reservation_expires_at);
     return { text: until ? `Menunggu pembayaran sampai ${when(until)}.` : 'Menunggu pembayaran pembeli.', urgent: false };
   }
   if (order.status === 'paid') {
     if (order.shipping.pickup_state === 'review') return { text: 'Hasil permintaan pickup belum pasti. Periksa rinciannya.', urgent: true };
-    const paidAt = toEpochSeconds(order.payment.paid_at);
+    const paidAt = toEpochSeconds(acceptedAt(order));
     if (!paidAt) return { text: 'Atur pengiriman pesanan ini.', urgent: false };
     const due = paidAt + shipWithinSeconds(order);
     const kind = preorderDays({ preorderDays: order.preorder_days }) ? 'Pre-Order. ' : '';

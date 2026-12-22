@@ -108,3 +108,17 @@ Dibaca 22 Desember 2026 dari halaman publik. Pusat bantuan dan Seller Education 
 | Batas kirim balik, batas periksa barang, perlakuan ongkir dan stok | Tidak ditemukan | Pilihan ZARQA: batas periksa sama dengan batas respons; ongkir ikut kembali kalau salah toko dan semua barang diretur; stok kembali otomatis hanya kalau kurir belum pernah mengambil paket |
 
 Tidak ditiru: tawar-menawar refund sebagian, sengketa yang diputus Shopee, dan refund ke saldo dompet.
+
+
+## COD di Shopee
+
+Dibaca 22 Desember 2026 dari hasil pencarian. Angka resmi 2026 tidak ditemukan dan sumbernya berbeda-beda, jadi di ZARQA semuanya bisa diatur owner.
+
+| Aturan Shopee | Sumber | Di ZARQA |
+| --- | --- | --- |
+| Maksimal Rp5.000.000 per pesanan | [Inspirasi Shopee ID](https://shopee.co.id/inspirasi-shopee/syarat-pakai-shopee-cod-cek-dulu-belanja-semakin-praktis-dan-aman/) | Bawaan Rp5.000.000, batas atas Biteship Rp15.000.000 |
+| Biaya penanganan dibayar pembeli, 0% lalu 3% | [detikFinance, 2021](https://finance.detik.com/berita-ekonomi-bisnis/d-5584410/mau-cod-an-belanja-online-simak-dulu-syarat-dan-ketentuannya-di-sini) | Bawaan 0%, bisa sampai 10% |
+| Dua kali tidak menerima paket dalam 60 hari, COD diblokir | sumber yang sama | Bawaan sama, dihitung dari paket yang dikembalikan kurir |
+| Hanya ekspedisi tertentu | sumber yang sama | Hanya layanan yang ditandai bisa COD oleh Biteship |
+
+Tidak ditiru: COD Cek Dulu. Pre-Order tidak bisa COD; ini pilihan ZARQA.

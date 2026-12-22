@@ -7,6 +7,7 @@ export function PriceBreakdown({
   shippingDiscount = 0,
   bundleDiscount = 0,
   pointsDiscount = 0,
+  codFee = 0,
 }: {
   subtotal: number;
   shippingFee: number | null;
@@ -14,8 +15,9 @@ export function PriceBreakdown({
   shippingDiscount?: number;
   bundleDiscount?: number;
   pointsDiscount?: number;
+  codFee?: number;
 }) {
-  const total = subtotal + (shippingFee ?? 0) - shippingDiscount - discount - bundleDiscount - pointsDiscount;
+  const total = subtotal + (shippingFee ?? 0) - shippingDiscount - discount - bundleDiscount - pointsDiscount + codFee;
 
   return (
     <div className="space-y-1.5 rounded-lg border border-neutral-200 p-3 text-sm">
@@ -49,6 +51,12 @@ export function PriceBreakdown({
         <div className="flex justify-between text-accent">
           <span>Potongan Poin</span>
           <span>-{formatRupiah(pointsDiscount)}</span>
+        </div>
+      )}
+      {codFee > 0 && (
+        <div className="flex justify-between text-neutral-600">
+          <span>Biaya penanganan COD</span>
+          <span>{formatRupiah(codFee)}</span>
         </div>
       )}
       <div className="flex justify-between border-t border-neutral-200 pt-1.5 font-semibold text-neutral-900">

@@ -498,6 +498,14 @@ async function main() {
     assertFails(setDoc(doc(owner, 'zarqa_settings/returns'), { ...returns, days: 0 })),
     assertFails(setDoc(doc(warehouse, 'zarqa_settings/returns'), returns)),
   ]).then(() => true, () => false));
+  const cod = { enabled: true, maxTotal: 5000000, feePermille: 0, blockAfter: 2, blockDays: 60, updatedAt: serverTimestamp() };
+  check('only the owner CAN set COD rules, within limits', await Promise.all([
+    assertSucceeds(setDoc(doc(owner, 'zarqa_settings/cod'), cod)),
+    assertSucceeds(getDoc(doc(anon, 'zarqa_settings/cod'))),
+    assertFails(setDoc(doc(owner, 'zarqa_settings/cod'), { ...cod, maxTotal: 15000001 })),
+    assertFails(setDoc(doc(owner, 'zarqa_settings/cod'), { ...cod, feePermille: 101 })),
+    assertFails(setDoc(doc(warehouse, 'zarqa_settings/cod'), cod)),
+  ]).then(() => true, () => false));
 
   await testEnv.cleanup();
 

@@ -7,6 +7,7 @@ import type { Order } from '@/lib/types/order';
 import { formatRupiah } from '@/lib/format';
 import { ORDER_STATUS_LABEL, orderNote } from '@/lib/seller/orderTabs';
 import { canRefundShipment, shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
+import { isCod } from '@/lib/payment/cod';
 import { canPrintLabel, canRequestPickup } from '@/lib/seller/bulkActions';
 import { Avatar, Thumb } from '@/components/seller/SellerUi';
 import { cn } from '@/lib/cn';
@@ -75,7 +76,7 @@ export function OrderCard({ order, nowSeconds, selected, onToggle, onPickup, bus
       )}
 
       <p className="flex justify-between gap-3 border-b border-neutral-100 px-4 py-2.5 text-sm">
-        <span className="text-neutral-600">{units} barang</span>
+        <span className="text-neutral-600">{units} barang{isCod(order) && <span className="ml-2 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent">COD</span>}</span>
         <span className="text-neutral-900">Total pembayaran: <strong className="font-semibold text-accent">{formatRupiah(order.financials.total)}</strong></span>
       </p>
 

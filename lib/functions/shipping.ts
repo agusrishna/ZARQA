@@ -3,8 +3,8 @@ import { functionName } from './name';
 import { functions } from '@/lib/firebase/client';
 
 export const resolveShipmentFollowupFn = httpsCallable<
-  { orderId: string; action: 'reship' | 'refund'; note: string },
-  { result: 'reship' | 'refund' }
+  { orderId: string; action: 'reship' | 'refund' | 'cancel_cod'; note: string },
+  { result: 'reship' | 'refund' | 'cancelled' }
 >(functions, functionName('resolve_shipment_followup'));
 
 export type ParcelStockInput = { orderId: string; action: 'restock' | 'no_restock'; items: Array<{ index: number; quantity: number }>; note: string };
@@ -16,6 +16,6 @@ export async function recordReturnedParcelStock(input: ParcelStockInput) {
   return (await recordReturnedParcelStockFn(input)).data.status;
 }
 
-export async function resolveShipmentFollowup(input: { orderId: string; action: 'reship' | 'refund'; note: string }) {
+export async function resolveShipmentFollowup(input: { orderId: string; action: 'reship' | 'refund' | 'cancel_cod'; note: string }) {
   return (await resolveShipmentFollowupFn(input)).data.result;
 }

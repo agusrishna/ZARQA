@@ -8,6 +8,7 @@ from google.cloud import firestore
 
 from adapters import biteship
 from shared.firestore_client import db
+from shared.payment_state import can_ship
 from shared.transactions import transact
 
 
@@ -16,8 +17,7 @@ def provider_label_id(order):
     provider_id = shipping.get('biteship_order_id')
     waybill = shipping.get('waybill_number')
     if (
-        order.get('payment', {}).get('status') != 'paid'
-        or order.get('status') == 'cancelled'
+        not can_ship(order)
         or shipping.get('status') not in {'ready_to_ship', 'picked_up', 'in_transit', 'delivered'}
         or shipping.get('provider_status') == 'return_in_transit'
         or not isinstance(provider_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', provider_id)

@@ -26,7 +26,9 @@ import { FLASH_NOT_IN_BUNDLES, bundleQuantitiesOf, bundleSavings, quantitiesOf }
 import { useLoyaltySettings, usePointBalance } from '@/lib/data/loyalty';
 import { redeemLimit } from '@/lib/loyalty/points';
 import { PaymentMethodPicker } from '@/components/customer/PaymentMethodPicker';
-import { lastPaymentChannel, rememberPaymentChannel } from '@/lib/payment/channels';
+import { COD_CHANNEL, lastPaymentChannel, rememberPaymentChannel } from '@/lib/payment/channels';
+import { codBlocked, codFee } from '@/lib/payment/cod';
+import { useCodSettings } from '@/lib/data/cod';
 import { cheapestCourier } from '@/lib/shipping/cheapest';
 
 const MAX_CHECKOUT_LINES = 100;
@@ -92,7 +94,7 @@ function CheckoutPageInner() {
   const [shippingVoucherCode, setShippingVoucherCode] = useState<string | null | undefined>(undefined);
   const [shippingVoucherOpen, setShippingVoucherOpen] = useState(false);
   // Like Shopee, start from the method this buyer used last time on this device.
-  const [paymentChannelId, setPaymentChannelId] = useState<string | null>(
+  const [pickedChannelId, setPaymentChannelId] = useState<string | null>(
     () => typeof window === 'undefined' ? null : lastPaymentChannel(window.localStorage));
 
   const flashClaims = new Map<string, number>();
@@ -177,6 +179,17 @@ function CheckoutPageInner() {
   const usablePoints = loyalty && pointBalance ? redeemLimit(pointBalance, voucherBase - discount, loyalty) : 0;
   const redeemPoints = usePoints ? usablePoints : 0;
   const pointsDiscount = loyalty ? redeemPoints * loyalty.pointValue : 0;
+  const codSettings = useCodSettings();
+  const totalBeforeFee = subtotal + (shippingFee ?? 0) - shippingDiscount - discount - bundleSaving - pointsDiscount;
+  const codHandling = codSettings ? codFee(totalBeforeFee, codSettings) : 0;
+  const codReason = codSettings?.enabled ? codBlocked(codSettings, {
+    total: totalBeforeFee + codHandling, preorder: orderPreorderDays > 0,
+    courierCod: selectedCourier ? selectedCourier.available_for_cash_on_delivery === true : null,
+  }) : 'off';
+  // Changing the courier or the items can take COD away again.
+  const paymentChannelId = pickedChannelId === COD_CHANNEL.id && codReason ? null : pickedChannelId;
+  const payingCod = paymentChannelId === COD_CHANNEL.id;
+  const orderTotal = totalBeforeFee + (payingCod ? codHandling : 0);
 
   async function handleCheckShipping() {
     if (!selectedAddress?.district_id || !user || !canOrder || submitting || quote.status === 'loading') return;
@@ -266,7 +279,7 @@ function CheckoutPageInner() {
           },
         },
         selectedCourier,
-        subtotal + selectedCourier.price - shippingDiscount - discount - bundleSaving - pointsDiscount,
+        orderTotal,
         selectedVoucher?.code,
         redeemPoints || undefined,
         paymentChannelId,
@@ -276,6 +289,11 @@ function CheckoutPageInner() {
       if (mode === 'cart') {
         // The order already exists. A cart write failure should still leave payment available.
         await cart.removePurchased(purchased).catch(() => {});
+      }
+      if (payingCod) {
+        // Nothing to pay now: the order is placed and its page says what to prepare.
+        router.replace(`/orders/${encodeURIComponent(orderId)}`);
+        return;
       }
       // Like Shopee: straight to the waiting-for-payment page. Only cards open Midtrans.
       const payPage = `/orders/${encodeURIComponent(orderId)}/pay`;
@@ -404,6 +422,7 @@ function CheckoutPageInner() {
           onCheck={handleCheckShipping}
           canCheck={canOrder && !!user && !!selectedAddress?.district_id && !submitting}
           disabled={submitting}
+          showCod={codSettings?.enabled}
         />
         {(quote.status === 'idle' || quote.status === 'error') && quote.message && (
           <p role={quote.status === 'error' ? 'alert' : 'status'} className="text-sm text-neutral-600">{quote.message}</p>
@@ -448,7 +467,11 @@ function CheckoutPageInner() {
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-neutral-900">Metode Pembayaran</h2>
-        <PaymentMethodPicker selected={paymentChannelId} onSelect={setPaymentChannelId} disabled={submitting} />
+        <PaymentMethodPicker selected={paymentChannelId} onSelect={setPaymentChannelId} disabled={submitting}
+          cod={codSettings?.enabled ? {
+            blocked: codReason,
+            note: `Bayar tunai ke kurir saat paket diterima.${codHandling ? ` Biaya penanganan ${formatRupiah(codHandling)}.` : ''}`,
+          } : undefined} />
       </section>
 
       <PriceBreakdown
@@ -458,6 +481,7 @@ function CheckoutPageInner() {
         shippingDiscount={shippingDiscount}
         bundleDiscount={bundleSaving}
         pointsDiscount={pointsDiscount}
+        codFee={payingCod ? codHandling : 0}
       />
       {flashSkippedBundle && <p role="status" className="text-xs text-neutral-600">{FLASH_NOT_IN_BUNDLES}</p>}
 

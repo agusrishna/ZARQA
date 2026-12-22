@@ -28,6 +28,8 @@ export function FinanceCsvButton({ period }: { period: FinancePeriod }) {
         total: order.financials.total,
         shippingDiscount: order.financials.shipping_discount ?? 0,
         shippingVoucherCode: order.shippingVoucherCode,
+        paymentMethod: order.payment.method === 'cod' ? 'cod' : order.payment.channel ?? order.payment.method,
+        codFee: order.financials.cod_fee ?? 0,
       })));
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       const link = document.createElement('a');

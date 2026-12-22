@@ -11,6 +11,7 @@ export function CourierSelector({
   onCheck,
   canCheck,
   disabled,
+  showCod,
 }: {
   couriers: CourierOption[];
   loading: boolean;
@@ -19,6 +20,8 @@ export function CourierSelector({
   onCheck: () => void;
   canCheck: boolean;
   disabled?: boolean;
+  /** Mark the services that collect cash on delivery. */
+  showCod?: boolean;
 }) {
   if (couriers.length === 0) {
     return (
@@ -53,6 +56,7 @@ export function CourierSelector({
               onChange={() => onSelect(c)}
             />
             {c.courier_name} · {c.courier_service_name} ({c.duration})
+            {showCod && c.available_for_cash_on_delivery && <span className="ml-1.5 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">COD</span>}
           </span>
           <span className="font-medium">{formatRupiah(c.price)}</span>
         </label>

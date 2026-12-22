@@ -21,8 +21,8 @@ export function refundEstimate(order: Pick<Order, 'items' | 'financials'>, items
   const goods = order.items.reduce((sum, item) => sum + item.price_at_purchase * item.quantity, 0);
   const picked = order.items.reduce((sum, item, index) => sum + item.price_at_purchase * (chosen.get(index) ?? 0), 0);
   if (goods <= 0 || picked <= 0) return 0;
-  const { total, shipping_fee, shipping_discount } = order.financials;
-  const shipping = shipping_fee - (shipping_discount ?? 0);
+  const { total, shipping_fee, shipping_discount, cod_fee } = order.financials;
+  const shipping = shipping_fee - (shipping_discount ?? 0) + (cod_fee ?? 0);
   const amount = Math.floor(((total - shipping) * picked) / goods) + (picked === goods && returnReason(reasonCode)?.fault ? shipping : 0);
   return Math.max(0, Math.min(amount, total));
 }

@@ -14,6 +14,7 @@ export interface CourierOption {
   courier_service_name: string;
   price: number;
   duration: string;
+  available_for_cash_on_delivery?: boolean;
 }
 
 export interface CheckoutItemInput {
@@ -93,6 +94,8 @@ export async function checkoutPayment(
     voucherCode: voucherCode ?? null,
     ...(points ? { points } : {}),
     ...(shippingVoucherCode ? { shippingVoucherCode } : {}),
+    // A COD order is a different order from a prepaid one, never a retry of it.
+    ...(paymentChannel === 'cod' ? { cod: true } : {}),
   // The touch and the payment channel are left out of the retry key: a new touch never
   // makes a second order, and picking another channel after Midtrans rejected one pays
   // for the same order.

@@ -68,7 +68,7 @@ def refund_amount(order, request):
     chosen = {i['index']: i['quantity'] for i in request.get('items') or []}
     goods = sum(line['price_at_purchase'] * line['quantity'] for line in lines)
     picked = sum(line['price_at_purchase'] * chosen.get(index, 0) for index, line in enumerate(lines))
-    shipping = money.get('shipping_fee', 0) - money.get('shipping_discount', 0)
+    shipping = money.get('shipping_fee', 0) - money.get('shipping_discount', 0) + money.get('cod_fee', 0)
     paid_goods = money['total'] - shipping
     if goods <= 0 or picked <= 0:
         return 0

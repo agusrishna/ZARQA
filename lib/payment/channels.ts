@@ -28,6 +28,9 @@ export const PAYMENT_CHANNELS: PaymentChannel[] = [
   { id: 'alfamart', label: 'Alfamart', group: 'store' },
 ];
 
+/** Cash on delivery: offered beside these at checkout, never a Midtrans channel. */
+export const COD_CHANNEL = { id: 'cod', label: 'Bayar di Tempat (COD)' };
+
 const LAST_CHANNEL_KEY = 'zarqa:last-payment-channel';
 
 export function paymentChannel(id: string | undefined | null): PaymentChannel | null {
@@ -38,7 +41,7 @@ export function paymentChannel(id: string | undefined | null): PaymentChannel | 
 export function lastPaymentChannel(storage: Pick<Storage, 'getItem'> | undefined): string | null {
   try {
     const id = storage?.getItem(LAST_CHANNEL_KEY);
-    return paymentChannel(id)?.id ?? null;
+    return id === COD_CHANNEL.id ? id : paymentChannel(id)?.id ?? null;
   } catch {
     return null;
   }

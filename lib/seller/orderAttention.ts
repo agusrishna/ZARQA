@@ -1,4 +1,5 @@
 import { toEpochSeconds } from '@/lib/firestoreTime';
+import { acceptedAt, canShip } from '@/lib/payment/cod';
 import { shipWithinSeconds } from '@/lib/product/preorder';
 import type { Order } from '@/lib/types/order';
 
@@ -6,8 +7,8 @@ export function needsPreparationReview(
   order: Pick<Order, 'status' | 'payment' | 'shipping' | 'preorder_days'>,
   nowSeconds: number,
 ): boolean {
-  const paidAt = toEpochSeconds(order.payment.paid_at);
-  return order.payment.status === 'paid'
+  const paidAt = toEpochSeconds(acceptedAt(order));
+  return canShip(order)
     && order.shipping.status === 'pending'
     && order.status === 'paid'
     && !order.shipping.pickup_state

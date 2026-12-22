@@ -670,6 +670,22 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Cash on delivery: checkout reads the offer and its limits, owner edits.
+    // The server checks them again when the order is placed.
+    match /zarqa_settings/cod {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['enabled', 'maxTotal', 'feePermille', 'blockAfter', 'blockDays', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['enabled', 'maxTotal', 'feePermille', 'blockAfter', 'blockDays'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.maxTotal is int && request.resource.data.maxTotal >= 10000 && request.resource.data.maxTotal <= 15000000
+        && request.resource.data.feePermille is int && request.resource.data.feePermille >= 0 && request.resource.data.feePermille <= 100
+        && request.resource.data.blockAfter is int && request.resource.data.blockAfter >= 0 && request.resource.data.blockAfter <= 10
+        && request.resource.data.blockDays is int && request.resource.data.blockDays >= 1 && request.resource.data.blockDays <= 365
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     // Loyalty rules: anyone can read them (checkout shows the offer), owner edits.
     match /zarqa_settings/loyalty {
       allow read: if true;

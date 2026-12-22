@@ -12,6 +12,7 @@ from services.returns_service import ReturnError
 from services.shipment_followup import RESHIPPABLE
 from services.stock_service import with_restock
 from shared.firestore_client import db
+from shared.payment_state import is_cod
 from shared.transactions import transact
 
 
@@ -27,7 +28,7 @@ def ready_for_stock(order):
     followup = shipping.get('followup') or {}
     return (
         order.get('status') == 'cancelled'
-        and (order.get('payment') or {}).get('status') == 'paid'
+        and (order.get('payment') or {}).get('status') == ('failed' if is_cod(order) else 'paid')
         and followup.get('action') == 'refund'
         and shipping.get('provider_status') in RESHIPPABLE
     )

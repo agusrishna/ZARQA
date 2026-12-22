@@ -10,18 +10,25 @@ from urllib.parse import urlsplit
 import requests
 
 from shared.config import BITESHIP_API_KEY, BITESHIP_ORIGIN_DISTRICT_ID
+from shared.payment_state import can_ship
 
 BASE_URL = 'https://api.biteship.com/v1'
 IS_MOCK = not BITESHIP_API_KEY
+
+
+# https://biteship.com/id/docs/api/orders/create: the most a courier collects,
+# and when Biteship pays it out after delivery (its default).
+MAX_COD = 15_000_000
+COD_PAYOUT = '7_days'
 
 
 class BiteshipError(Exception):
     """Raised when Biteship rejects a request or the order is not shippable."""
 
 MOCK_COURIERS = [
-    {'courier_code': 'jne', 'courier_name': 'JNE', 'courier_service_code': 'reg', 'courier_service_name': 'REG', 'price': 15000, 'duration': '2-3 hari'},
+    {'courier_code': 'jne', 'courier_name': 'JNE', 'courier_service_code': 'reg', 'courier_service_name': 'REG', 'price': 15000, 'duration': '2-3 hari', 'available_for_cash_on_delivery': True},
     {'courier_code': 'jnt', 'courier_name': 'J&T Express', 'courier_service_code': 'ez', 'courier_service_name': 'EZ', 'price': 13000, 'duration': '2-4 hari'},
-    {'courier_code': 'sicepat', 'courier_name': 'SiCepat', 'courier_service_code': 'reg', 'courier_service_name': 'REG', 'price': 14000, 'duration': '1-3 hari'},
+    {'courier_code': 'sicepat', 'courier_name': 'SiCepat', 'courier_service_code': 'reg', 'courier_service_name': 'REG', 'price': 14000, 'duration': '1-3 hari', 'available_for_cash_on_delivery': True},
 ]
 
 
@@ -141,7 +148,7 @@ def _required_text(value, label):
 
 
 def prepare_pickup(order_id: str, order: dict, settings: dict | None = None) -> dict:
-    if order.get('payment', {}).get('status') != 'paid':
+    if not can_ship(order):
         raise BiteshipError('Pesanan belum dibayar.')
     shipping = order.get('shipping') or {}
     previous = shipping.get('previous_shipments')
@@ -196,8 +203,15 @@ def prepare_pickup(order_id: str, order: dict, settings: dict | None = None) -> 
         _required_text(address.get('detail'), 'Alamat tujuan'),
         address.get('district'), address.get('city'), address.get('province'), address.get('postalCode'),
     ]
+    cod = {}
+    if order['payment']['status'] == 'cod':
+        total = (order.get('financials') or {}).get('total')
+        if type(total) is not int or not 0 < total <= MAX_COD:
+            raise BiteshipError('Nominal COD tidak valid.')
+        cod = {'destination_cash_on_delivery': total, 'destination_cash_on_delivery_type': COD_PAYOUT}
     return {
         **origin,
+        **cod,
         'origin_collection_method': 'pickup',
         'destination_contact_name': _required_text(shipping.get('customer_name'), 'Nama penerima'),
         'destination_contact_phone': _required_text(shipping.get('phone'), 'Nomor penerima'),

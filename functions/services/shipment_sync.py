@@ -8,6 +8,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from adapters import biteship
 from services.return_settings import DAY, load_return_settings
 from shared.firestore_client import db
+from shared.payment_state import can_ship
 from shared.transactions import transact
 
 
@@ -50,7 +51,7 @@ def _tracking_fields(order):
 
 
 def shipment_patch(order, provider_status, waybill, now=None):
-    if order.get('payment', {}).get('status') != 'paid' or order.get('status') == 'cancelled':
+    if not can_ship(order):
         return {}
     _, current, previous_provider, previous_waybill = _tracking_fields(order)
     incoming = PROVIDER_STAGES.get(provider_status)
@@ -92,6 +93,16 @@ def shipment_patch(order, provider_status, waybill, now=None):
             updates['status'] = 'shipped'
         elif incoming == 'ready_to_ship' and order.get('status') == 'paid':
             updates['status'] = 'processing'
+    if order['payment']['status'] == 'cod':
+        if updates.get('shipping.status') == 'delivered':
+            # The courier hands over a COD parcel only against the money.
+            updates.update({'payment.status': 'paid', 'payment.paid_at': firestore.SERVER_TIMESTAMP})
+            if order.get('cod_failed_at'):
+                updates['cod_failed_at'] = firestore.DELETE_FIELD
+        elif (provider_status in {'return_in_transit', 'returned'} and updates
+              and not order.get('cod_failed_at')):
+            # Refused or nobody home: counts toward the buyer's COD limit.
+            updates['cod_failed_at'] = at
     return updates
 
 
@@ -127,7 +138,7 @@ def _reserve_reconciliation(transaction, reference, now, scheduled):
     order = snapshot.to_dict()
     expected = _tracking_fields(order)
     shipping = order.get('shipping') or {}
-    ready = order.get('payment', {}).get('status') == 'paid' and order.get('status') != 'cancelled'
+    ready = can_ship(order)
     due = shipping.get('reconcile_due_at')
     if scheduled:
         if due is None or now < due:
@@ -206,7 +217,7 @@ def sync_shipping_notice(provider_id, status, waybill, *, demo=False):
     snapshot = matches[0]
     order = snapshot.to_dict()
     expected = _tracking_fields(order)
-    if order.get('payment', {}).get('status') != 'paid' or order.get('status') == 'cancelled':
+    if not can_ship(order):
         return
     if status == expected[2] and (not waybill or waybill == expected[3]):
         return

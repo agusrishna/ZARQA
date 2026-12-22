@@ -3,9 +3,11 @@ import time
 
 from google.cloud import firestore
 
+from services.cod import release_plan
 from services.refunds import RefundError, new_refund
 from services.shipment_sync import HISTORY_LIMIT, RECOVERY_FIELD
 from shared.firestore_client import db
+from shared.payment_state import can_ship
 from shared.transactions import transact
 
 # Provider states after which the package will not reach the buyer on this shipment.
@@ -54,8 +56,8 @@ def _resolve(transaction, ref, actor, action, note, now):
 
     provider_status = shipping.get('provider_status')
     if (
-        order.get('payment', {}).get('status') != 'paid'
-        or order.get('status') in {'completed', 'cancelled'}
+        not can_ship(order)
+        or order.get('status') == 'completed'
         or (shipping.get('status') != 'cancelled' and provider_status != 'courier_not_found')
         or provider_status not in REFUNDABLE
         or shipping.get('pickup_state') == 'requesting'
@@ -63,6 +65,18 @@ def _resolve(transaction, ref, actor, action, note, now):
         raise FollowupError('not_ready', 'Tindak lanjut hanya untuk kiriman yang kembali atau gagal.')
 
     followup = {'action': action, 'note': note, 'by': actor, 'at': now}
+    if action == 'refund' and order['payment']['status'] == 'cod':
+        # Nothing was paid, so nothing is owed. Goods return through the parcel stock decision.
+        order['id'] = ref.id
+        release_plan(transaction, order, False)()
+        transaction.update(ref, {
+            'status': 'cancelled',
+            'payment.status': 'failed',
+            'shipping.followup': followup,
+            RECOVERY_FIELD: firestore.DELETE_FIELD,
+            'updatedAt': firestore.SERVER_TIMESTAMP,
+        })
+        return 'refund'
     if action == 'refund':
         try:
             refund = new_refund(ref.id, order, (order.get('financials') or {}).get('total'), 'shipment', actor, now)

@@ -5,6 +5,7 @@ import type { PaymentStatus, ShippingStatus } from '@/lib/types/order';
 export const PAYMENT_FILTERS: ReadonlyArray<{ value: PaymentStatus | 'all'; label: string }> = [
   { value: 'all', label: 'Semua pembayaran' },
   { value: 'pending', label: 'Menunggu pembayaran' },
+  { value: 'cod', label: 'COD, belum diterima' },
   { value: 'paid', label: 'Lunas' },
   { value: 'expired', label: 'Kedaluwarsa' },
   { value: 'failed', label: 'Gagal atau dibatalkan' },

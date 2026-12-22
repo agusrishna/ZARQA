@@ -30,6 +30,7 @@ from services.review_service import apply_review_created
 from services.return_inventory import record_inventory
 from services.returns_service import ReturnError, advance_return, clean_claim, request_return, resolve_return, review_return
 from services.pickup_service import request_order_pickup
+from services.cod import CodError, cancel_cod, confirm_cod
 from services.shipment_followup import FollowupError, never_collected, resolve_returned_shipment
 from services.refunds import RefundError, confirm_manual, retry_refund, try_refund
 from services.return_settings import load_return_settings
@@ -143,8 +144,10 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
     courier = req.data.get('courier')
     voucher_code = req.data.get('voucherCode') or None
     payment_channel = req.data.get('paymentChannel') or None
+    cod = payment_channel == 'cod'
     try:
-        enabled_payments(payment_channel)
+        if not cod:
+            enabled_payments(payment_channel)
     except ValueError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
     if (midtrans.IS_MOCK or biteship.IS_MOCK) and os.getenv('FUNCTIONS_EMULATOR') != 'true':
@@ -171,7 +174,7 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
             req.auth.uid, items, shipping, courier, req.data.get('destination_district_id'), voucher_code,
             req.data.get('requestId'), req.data.get('expectedTotal'), timing=timing,
             points=req.data.get('points') or None,
-            shipping_voucher_code=req.data.get('shippingVoucherCode') or None,
+            shipping_voucher_code=req.data.get('shippingVoucherCode') or None, cod=cod,
         )
     except InsufficientStockError as exc:
         raise https_fn.HttpsError(
@@ -195,6 +198,13 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
         record_order_attribution(db, order_id, req.data.get('attribution'), int(time.time() * 1000))
     except Exception:  # noqa: BLE001 - attribution must never block payment
         logging.exception('Could not record attribution for %s', order_id)
+    if cod:
+        # If this fails the order stays unplaced: a retry finishes it, or its stock is released in time.
+        try:
+            confirm_cod(order_id)
+        except CodError as exc:
+            raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(exc)) from exc
+        return response(order_id, None)
     if result.get('replayed'):
         return response(order_id, result.get('snap_token'))
 
@@ -875,6 +885,14 @@ def resolve_shipment_followup(req: https_fn.CallableRequest) -> dict:
     actor = require_role(req, {'operations', 'returns_manager'})
     data = req.data if isinstance(req.data, dict) else {}
     order_id, note = _return_details(data, 'note')
+    if data.get('action') == 'cancel_cod':
+        # Before any shipment: the shop does not want to send this COD order.
+        try:
+            result = cancel_cod(order_id, 'seller', note)
+        except CodError as error:
+            raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION, message=str(error)) from None
+        record_action(actor, 'shipment_followup', 'order', order_id, f'Pesanan COD {order_id}', {'tindakan': 'cancel_cod', 'catatan': note})
+        return {'result': result}
     current = db.collection('orders').document(order_id).get().to_dict() or {}
     if (current.get('shipping') or {}).get('provider_status') == 'courier_not_found':
         # A courier may have turned up since; the decision below reads the refreshed order.

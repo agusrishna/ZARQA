@@ -54,3 +54,4 @@ Warehouse and courier settings,seller settings,should,yes,yes,Owner sets warehou
 Shopee wallet and seller balance,seller finance,could,yes,skip,Shopee financial account cannot be reproduced
 Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision
 Pre-order products,seller catalog,must,yes,partial,Days to ship from 3 to 30 set per product shown to buyers before payment stored on the order and used for the late-order count; staging validation pending
+Cash on delivery,checkout and orders,must,yes,partial,Owner switch with order limit buyer fee and pause after undelivered parcels; courier collects through Biteship; staging and Biteship COD activation pending

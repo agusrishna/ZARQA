@@ -53,7 +53,17 @@ def order_notices(order_id, before, after):
     paid_before = _get(before, 'payment', 'status')
     paid_after = _get(after, 'payment', 'status')
     if paid_after != paid_before:
-        if paid_after == 'paid':
+        total = 'Rp' + f"{_get(after, 'financials', 'total') or 0:,}".replace(',', '.')
+        if paid_after == 'cod':
+            add('cod', 'payment', 'Pesanan COD dibuat',
+                f'Pesanan {{order}} sedang disiapkan. Siapkan uang tunai {total} saat kurir datang.')
+        elif paid_after == 'paid' and paid_before == 'cod':
+            add('paid', 'payment', 'Pembayaran COD diterima', f'Kurir sudah menerima {total} untuk pesanan {{order}}.')
+        elif paid_before == 'cod' and paid_after == 'failed' and _get(after, 'cancellation', 'by'):
+            who = 'kamu batalkan' if _get(after, 'cancellation', 'by') == 'buyer' else 'dibatalkan toko'
+            add('payment-closed', 'payment', 'Pesanan dibatalkan',
+                f'Pesanan COD {{order}} sudah {who}. Voucher dan poin yang dipakai sudah dikembalikan.')
+        elif paid_after == 'paid':
             add('paid', 'payment', 'Pembayaran diterima', 'Pembayaran pesanan {order} sudah kami terima.')
         elif paid_before == 'pending' and paid_after in {'expired', 'failed'}:
             if _get(after, 'cancellation', 'by') == 'buyer':
@@ -78,7 +88,8 @@ def order_notices(order_id, before, after):
                 'Kiriman sebelumnya tidak sampai. Pesanan {order} akan dikirim ulang.')
         elif followup.get('action') == 'refund':
             add('shipment-refund', 'shipping', 'Pengiriman tidak dilanjutkan',
-                'Pesanan {order} dibatalkan karena paket tidak dapat dikirim. Dananya kami kembalikan.')
+                'Pesanan {order} dibatalkan karena paket tidak dapat dikirim. '
+                + ('Kamu tidak perlu membayar.' if _get(after, 'payment', 'method') == 'cod' else 'Dananya kami kembalikan.'))
 
     refund, earlier = _get(after, 'refund') or {}, _get(before, 'refund') or {}
     amount = 'Rp' + f"{refund.get('amount', 0):,}".replace(',', '.')

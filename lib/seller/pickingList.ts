@@ -1,3 +1,4 @@
+import { canShip } from '@/lib/payment/cod';
 import type { Order } from '@/lib/types/order';
 import { COURIERS } from '@/lib/seller/shippingSettings';
 import { escapeHtml, formatPrintedAt } from '@/lib/seller/resiLabel';
@@ -31,9 +32,9 @@ export function courierName(order: Pick<Order, 'shipping'>): string {
   return COURIERS.find((courier) => courier.code === code)?.name ?? code.toUpperCase();
 }
 
-/** Only paid orders that have not left the warehouse need picking. */
+/** Only accepted orders that have not left the warehouse need picking. */
 export function canPick(order: Pick<Order, 'status' | 'payment'>): boolean {
-  return order.payment?.status === 'paid' && ['paid', 'processing'].includes(order.status);
+  return canShip(order) && ['paid', 'processing'].includes(order.status);
 }
 
 /** Couriers together, so parcels come out of the printer in handover piles. */

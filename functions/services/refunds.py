@@ -22,6 +22,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from adapters import midtrans
 from services.return_settings import load_return_settings
 from shared.firestore_client import db
+from shared.payment_state import is_cod
 from shared.transactions import transact
 
 # https://docs.midtrans.com/reference/refund-transaction: bank transfer and
@@ -152,6 +153,9 @@ def process_refund(order_id, now=None):
                                        'due_at': firestore.DELETE_FIELD, **note})
         return 'manual:' + reason
 
+    if is_cod(order):
+        # The courier collected cash; Midtrans has nothing to give back.
+        return manual('unsupported')
     if not refund.get('forced') and not load_return_settings(db)['autoRefund']:
         return manual('disabled')
     if midtrans.IS_MOCK:

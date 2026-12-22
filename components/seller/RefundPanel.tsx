@@ -6,6 +6,7 @@ import { useRefundAccount } from '@/lib/data/returns';
 import { formatRupiah } from '@/lib/format';
 import { resolveReturn } from '@/lib/functions/returns';
 import { formatShippingTime } from '@/lib/shipping/status';
+import { isCod } from '@/lib/payment/cod';
 import type { Order } from '@/lib/types/order';
 
 const WHY: Record<string, string> = {
@@ -49,7 +50,7 @@ export function RefundPanel({ order }: { order: Order }) {
       {refund.status === 'queued' && <p role="status">Sedang diproses lewat Midtrans. Sistem mencoba lagi sendiri kalau belum berhasil.</p>}
       {refund.status === 'sent' && <p role="status">Sudah dikirim {refund.method === 'transfer' ? `lewat transfer (${refund.reference})` : 'lewat Midtrans'}{refund.sent_at ? ` · ${formatShippingTime(refund.sent_at)}` : ''}</p>}
       {manual && <>
-        <p role="status" className="rounded-md bg-amber-50 p-2 text-amber-900">{WHY[refund.manual_reason ?? ''] ?? 'Refund perlu dikirim manual.'}</p>
+        <p role="status" className="rounded-md bg-amber-50 p-2 text-amber-900">{isCod(order) ? 'Pesanan ini dibayar tunai ke kurir. Transfer refund ke rekening pembeli.' : WHY[refund.manual_reason ?? ''] ?? 'Refund perlu dikirim manual.'}</p>
         {canAct && <>
           <p>{account ? <>Rekening pembeli: <span className="font-mono">{account.bank} {account.number}</span> a.n. {account.name}</> : account === null ? 'Pembeli belum mengisi rekening.' : 'Memuat rekening…'}</p>
           <form onSubmit={sent} className="grid gap-2">

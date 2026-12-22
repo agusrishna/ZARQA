@@ -17,6 +17,7 @@ from services.preorder import order_preorder, preorder_days
 from services.purchase_limit import (BUYER_ORDERS_SCANNED, PurchaseLimitError, buyer_limit, check_buyer_limits,
                                      check_purchase_limits, units_bought)
 from services.shipping_settings import load_shipping_settings
+from services.cod import CodError, check_buyer, check_total, cod_fee
 from services.bundles import active_bundles, below_cost_with_voucher, bundle_quantities, bundle_savings
 from shared.transactions import transact
 from services.flash_sale import flash_price, unit_price
@@ -218,6 +219,8 @@ def replay(order, fingerprint):
         raise CheckoutError('Permintaan checkout sudah berubah')
     payment = order['payment']
     token = payment.get('snap_token')
+    if payment.get('method') == 'cod' and payment['status'] in ('pending', 'cod'):
+        return {'order_id': order['id'], 'snap_token': None, 'replayed': True}
     if payment['status'] != 'pending' or order.get('status') != 'awaiting_payment':
         raise CheckoutError(f"Periksa status pesanan {order['id']} sebelum mencoba lagi")
     if token or payment.get('instructions'):
@@ -262,7 +265,7 @@ def _buyer_units(transaction, uid, product_ids):
 
 def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
                               quoted_packages, voucher_code, order_ref, fingerprint, expected_total, points=None,
-                              shipping_voucher_code=None):
+                              shipping_voucher_code=None, cod=None):
     order_id = order_ref.id
     existing = order_ref.get(transaction=transaction)
     if existing.exists:
@@ -371,6 +374,14 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     total = subtotal + shipping_fee - shipping_discount - discount - bundle_discount - points_discount
     if type(total) is not int or total <= 0:
         raise CheckoutError('Total pembayaran tidak valid')
+    handling_fee = 0
+    if cod:
+        handling_fee = cod_fee(total, cod)
+        total += handling_fee
+        try:
+            check_total(total, order_items, cod)
+        except CodError as exc:
+            raise CheckoutError(str(exc)) from exc
     if expected_total is not None and (type(expected_total) is not int or expected_total != total):
         raise CheckoutError('Total berubah. Periksa kembali pesanan dan konfirmasi ulang.')
     net_profit = subtotal - hpp_total
@@ -399,6 +410,8 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         financials['bundle_discount'] = bundle_discount
     if points_discount:
         financials['points_discount'] = points_discount
+    if handling_fee:
+        financials['cod_fee'] = handling_fee
 
     transaction.set(order_ref, {
         'id': order_id,
@@ -422,7 +435,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
             'phone': shipping['phone'],
             'address': shipping['address'],
         },
-        'payment': {'method': 'midtrans', 'status': 'pending'},
+        'payment': {'method': 'cod' if cod else 'midtrans', 'status': 'pending'},
         'status': 'awaiting_payment',
         'reservation_expires_at': reservation_expires_at,
         'createdAt': now,
@@ -463,6 +476,7 @@ def run_checkout(
     timing: CheckoutTiming | None = None,
     points: int | None = None,
     shipping_voucher_code: str | None = None,
+    cod: bool = False,
 ) -> dict:
     timing = timing or CheckoutTiming()
     with timing.measure('validate_input'):
@@ -488,6 +502,8 @@ def run_checkout(
             fields.append({'points': points})
         if shipping_voucher_code:
             fields.append({'shippingVoucherCode': shipping_voucher_code})
+        if cod:
+            fields.append({'cod': True})
         payload = json.dumps(fields, sort_keys=True)
         fingerprint = hashlib.sha256(payload.encode()).hexdigest()
     with timing.measure('order_lookup'):
@@ -499,8 +515,12 @@ def run_checkout(
     with timing.measure('courier_quote'):
         validated = validate_courier(courier, destination_district_id, packages)
     try:
+        cod_rules = check_buyer(uid, validated) if cod else None
+    except CodError as exc:
+        raise CheckoutError(str(exc)) from exc
+    try:
         with timing.measure('firestore_transaction'):
             return transact(_run_checkout_transaction, uid, items, shipping, validated, packages,
-                            voucher_code, ref, fingerprint, expected_total, points, shipping_voucher_code)
+                            voucher_code, ref, fingerprint, expected_total, points, shipping_voucher_code, cod_rules)
     except Aborted as exc:
         raise CheckoutError('Stok sedang diperbarui. Silakan coba lagi.') from exc

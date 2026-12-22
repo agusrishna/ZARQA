@@ -1,5 +1,6 @@
 import { jakartaDate, periodDayList, type FinancePeriod } from '@/lib/seller/financePeriod';
 import { toEpochSeconds } from '@/lib/firestoreTime';
+import { isCod } from '@/lib/payment/cod';
 import type { Order } from '@/lib/types/order';
 
 export interface FinanceTotals {
@@ -8,6 +9,9 @@ export interface FinanceTotals {
   shipping: number;
   discount: number;
   shippingDiscount: number;
+  codFee: number;
+  // Part of total the courier collected: Biteship pays it out, not Midtrans.
+  codTotal: number;
   bundleDiscount: number;
   pointsDiscount: number;
   total: number;
@@ -28,6 +32,7 @@ function totals(orders: FinanceOrder[]): FinanceTotals {
     orders: orders.length,
     subtotal: sum((f) => f.subtotal), shipping: sum((f) => f.shipping_fee), discount: sum((f) => f.discount), shippingDiscount: sum((f) => f.shipping_discount),
     bundleDiscount: sum((f) => f.bundle_discount), pointsDiscount: sum((f) => f.points_discount), total: sum((f) => f.total),
+    codFee: sum((f) => f.cod_fee), codTotal: orders.reduce((n, o) => n + (isCod(o) ? o.financials.total : 0), 0),
   };
 }
 

@@ -9,6 +9,7 @@ from services.shipment_sync import (
     EXCEPTION_STATES, PROVIDER_STAGES, RECOVERY_DELAY_SECONDS, RECOVERY_FIELD, TERMINAL, shipment_patch,
 )
 from shared.firestore_client import db
+from shared.payment_state import can_ship
 from shared.transactions import transact
 from services.shipping_settings import load_shipping_settings
 
@@ -19,7 +20,7 @@ def _claim(transaction, ref):
         return None, None
     order = snapshot.to_dict()
     shipping = order.get('shipping') or {}
-    if order.get('payment', {}).get('status') != 'paid' or order.get('status') == 'cancelled':
+    if not can_ship(order):
         return None, None
 
     state = shipping.get('pickup_state')
@@ -62,7 +63,7 @@ def _finish(transaction, ref, accepted):
     waybill = accepted['waybill_number']
     known = provider_status in PROVIDER_STAGES or provider_status in EXCEPTION_STATES
     updates = shipment_patch(order, provider_status, waybill) if known else {}
-    eligible = order.get('payment', {}).get('status') == 'paid' and order.get('status') != 'cancelled'
+    eligible = can_ship(order)
     if eligible and waybill and not shipping.get('waybill_number'):
         updates.setdefault('shipping.waybill_number', waybill)
     state = updates.get('shipping.status', shipping.get('status'))
