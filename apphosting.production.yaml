@@ -1,0 +1,17 @@
+# Used by an App Hosting backend whose environment name is `production`. The
+# build stops until the three public values below are filled in; see
+# lib/productionEnvironment.ts and docs/PRODUCTION_RUNBOOK.md.
+env:
+  - variable: ZARQA_APP_ENVIRONMENT
+    value: production
+    availability:
+      - BUILD
+  - variable: NEXT_PUBLIC_ZARQA_ENVIRONMENT
+    value: production
+    availability:
+      - BUILD
+      - RUNTIME
+  # Public values, still to be added with availability BUILD and RUNTIME:
+  # - NEXT_PUBLIC_SITE_URL: https address of the shop
+  # - NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY: reCAPTCHA Enterprise key of the production Web App
+  # - NEXT_PUBLIC_MIDTRANS_CLIENT_KEY: live Midtrans Client Key (never the Server Key)

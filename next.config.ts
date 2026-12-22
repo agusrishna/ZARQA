@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { NextConfig } from "next";
+import { LEGAL_DRAFT } from './lib/legal/business';
+import { isProductionBuild, productionEnvironment } from './lib/productionEnvironment';
 import { sellerHostRedirects } from './lib/sellerHost';
 import { noIndexHeaders } from './lib/site';
 
@@ -53,6 +55,14 @@ function stagingEnvironment(): NextConfig['env'] {
   };
 }
 
+function deployedEnvironment(): NextConfig {
+  if (isProductionBuild(process.env)) {
+    const stagingSettings = readFileSync('apphosting.staging.yaml', 'utf8');
+    return { env: productionEnvironment({ env: process.env, stagingSettings, legalDraft: LEGAL_DRAFT }) };
+  }
+  return process.env.ZARQA_APP_ENVIRONMENT === 'staging' ? { env: stagingEnvironment() } : {};
+}
+
 const nextConfig: NextConfig = {
   async redirects() {
     return sellerHostRedirects();
@@ -62,7 +72,7 @@ const nextConfig: NextConfig = {
     return noIndexHeaders();
   },
 
-  ...(process.env.ZARQA_APP_ENVIRONMENT === 'staging' ? { env: stagingEnvironment() } : {}),
+  ...deployedEnvironment(),
 
   images: {
     // Photos uploaded to the local Storage emulator are not on an allowed host.
