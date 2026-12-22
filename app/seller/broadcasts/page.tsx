@@ -62,9 +62,9 @@ export default function SellerBroadcastsPage() {
   }
 
   return (
-    <section className="mx-auto grid max-w-3xl gap-4">
+    <section className="mx-auto grid grid-cols-1 max-w-3xl gap-4">
       <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Siaran ke pembeli</h1>
+        <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Siaran ke pembeli</h1>
         <p className="text-sm text-neutral-600">Pengumuman masuk ke kotak notifikasi pembeli yang menyalakan &quot;Promosi dan kabar koleksi&quot;. Paling banyak satu siaran per 24 jam. Belum lewat email atau WhatsApp.</p>
       </div>
       <form onSubmit={send} className="grid gap-3 rounded-lg border border-neutral-200 bg-white p-4">

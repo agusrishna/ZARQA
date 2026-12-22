@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query, startAfter, where, type QueryConstraint, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Order } from '@/lib/types/order';
-import { orderQueueKey, type OrderQueueFilter } from '@/lib/seller/orderFilters';
+import type { OrderQueueFilter } from '@/lib/seller/orderFilters';
+import type { OrderClause, OrderSort } from '@/lib/seller/orderTabs';
 
 export const SELLER_ORDER_PAGE_SIZE = 25;
 
@@ -15,8 +16,12 @@ export function filterConstraint(filter: OrderQueueFilter): QueryConstraint[] {
   return constraints;
 }
 
-export function useSellerOrders(filter: OrderQueueFilter) {
-  const filterKey = orderQueueKey(filter);
+export function tabConstraints(clauses: OrderClause[]): QueryConstraint[] {
+  return clauses.map(({ field, values }) => (values.length === 1 ? where(field, '==', values[0]) : where(field, 'in', values)));
+}
+
+// `queryKey` names the constraints, whose object identity changes every render.
+export function useSellerOrders(queryKey: string, filters: QueryConstraint[], sort: OrderSort = 'newest') {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -29,7 +34,7 @@ export function useSellerOrders(filter: OrderQueueFilter) {
 
   useEffect(() => {
     const base = collection(db, 'orders');
-    const constraints = [...filterConstraint(filter), orderBy('createdAt', 'desc')];
+    const constraints = [...filters, orderBy('createdAt', sort === 'oldest' ? 'asc' : 'desc')];
     const q = pageStart
       ? query(base, ...constraints, startAfter(pageStart), limit(SELLER_ORDER_PAGE_SIZE + 1))
       : query(base, ...constraints, limit(SELLER_ORDER_PAGE_SIZE + 1));
@@ -47,9 +52,9 @@ export function useSellerOrders(filter: OrderQueueFilter) {
       setHasNext(false);
       setLoading(false);
     });
-    // filterKey stands for filter, whose object identity changes every render.
+    // queryKey stands for filters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterKey, pageStart, refresh]);
+  }, [queryKey, sort, pageStart, refresh]);
 
   function goToPage(index: number, start?: QueryDocumentSnapshot) {
     if (start) setPageStarts((previous) => [...previous.slice(0, index), start]);

@@ -71,9 +71,9 @@ export default function ShippingSettingsPage() {
   }
 
   return (
-    <form onSubmit={save} className="mx-auto grid max-w-xl gap-4">
+    <form onSubmit={save} className="mx-auto grid grid-cols-1 max-w-xl gap-4">
       <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Gudang dan kurir</h1>
+        <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Gudang dan kurir</h1>
         <p className="text-sm text-neutral-600">
           Alamat asal untuk ongkir dan pickup kurir, serta kurir yang ditawarkan di checkout.
           {!saved && ' Belum disimpan: sistem masih memakai konfigurasi server.'}

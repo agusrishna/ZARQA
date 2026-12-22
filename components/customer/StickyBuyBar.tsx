@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { ShoppingCart } from 'lucide-react';
+import Link from 'next/link';
+import { HelpCircle, ShoppingCart } from 'lucide-react';
 import type { Product } from '@/lib/types/product';
 import { VariantBottomSheet } from '@/components/customer/VariantBottomSheet';
 
@@ -16,20 +17,12 @@ export function StickyBuyBar({ product }: { product: Product }) {
 
   return (
     <>
-      <div className="fixed bottom-0 left-0 right-0 z-30 mx-auto flex w-full max-w-3xl gap-2 border-t border-neutral-200 bg-white p-3">
-        <button
-          onClick={() => openSheet('cart')}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-neutral-900 py-3 text-sm font-semibold text-neutral-900"
-        >
-          <ShoppingCart size={16} />
-          Keranjang
+      <div className="fixed bottom-0 left-0 right-0 z-30 mx-auto flex h-[calc(3.5rem+env(safe-area-inset-bottom))] w-full max-w-3xl border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] text-xs">
+        <Link href="/bantuan" className="flex w-16 flex-col items-center justify-center gap-0.5 text-accent"><HelpCircle size={20} aria-hidden="true" />Bantuan</Link>
+        <button type="button" onClick={() => openSheet('cart')} className="flex w-24 flex-col items-center justify-center gap-0.5 border-l border-neutral-200 text-accent">
+          <ShoppingCart size={20} aria-hidden="true" />+ Keranjang
         </button>
-        <button
-          onClick={() => openSheet('buy')}
-          className="flex-1 rounded-md bg-neutral-900 py-3 text-sm font-semibold text-white"
-        >
-          Beli Sekarang
-        </button>
+        <button type="button" onClick={() => openSheet('buy')} className="flex-1 bg-accent text-sm font-semibold text-white">Beli Sekarang</button>
       </div>
       <VariantBottomSheet product={product} open={open} mode={mode} onOpenChange={setOpen} />
     </>

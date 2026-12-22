@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import { Suspense, use, useMemo } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
 import { useActiveProductsQuery } from '@/lib/data/useProducts';
 import { slugify } from '@/lib/slug';
 import { ProductGrid } from '@/components/customer/ProductGrid';
-import { CatalogFilterPanel } from '@/components/customer/CatalogFilterPanel';
+import { CatalogToolbar } from '@/components/customer/CatalogToolbar';
 import { Skeleton } from '@/components/ui/Skeleton';
 import {
-  SEARCH_PAGE_SIZE, SEARCH_SORTS, parseSearchPage, parseSearchSort, searchProducts, type SearchSort,
+  SEARCH_PAGE_SIZE, parseSearchPage, parseSearchSort, searchProducts, type SearchSort,
 } from '@/lib/product/search';
 import {
   NO_FILTERS, activeFilterCount, catalogHref, facetOptions, matchesFilters, parseFilters, type CatalogFilters,
@@ -23,8 +24,6 @@ export default function CategoryPage({ params }: { params: Promise<{ slug: strin
     </Suspense>
   );
 }
-
-const SORTS = SEARCH_SORTS.filter((option) => option.id !== 'relevance');
 
 function CategoryPageInner({ slug }: { slug: string }) {
   const router = useRouter();
@@ -47,8 +46,11 @@ function CategoryPageInner({ slug }: { slug: string }) {
   const go = (next: CatalogFilters, nextSort: SearchSort = sort) => router.replace(catalogHref(path, next, nextSort), { scroll: false });
 
   return (
-    <div>
-      <h1 className="px-4 pt-4 text-lg font-semibold text-neutral-900">{categoryName}</h1>
+    <div className="min-h-dvh bg-neutral-100 pb-4">
+      <div className="flex items-center gap-3 bg-white px-3 py-3">
+        <Link href="/kategori" aria-label="Kembali ke kategori" className="text-accent"><ArrowLeft size={22} aria-hidden="true" /></Link>
+        <h1 className="text-lg font-semibold text-neutral-900">{categoryName}</h1>
+      </div>
       {isLoading ? (
         <div role="status" aria-label="Memuat produk" className="grid grid-cols-2 gap-3 p-3 md:grid-cols-4">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -64,20 +66,9 @@ function CategoryPageInner({ slug }: { slug: string }) {
         </div>
       ) : (
         <>
-          <CatalogFilterPanel filters={filters} sizes={facets.sizes} colors={facets.colors}
-            priceRange={facets.priceRange} onChange={(next) => go(next)} />
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
-            <p className="text-xs text-neutral-500" aria-live="polite">
-              {results.length} dari {inCategory.length} produk
-            </p>
-            <label className="flex items-center gap-2 text-xs text-neutral-600">
-              Urutkan
-              <select value={sort} onChange={(e) => go(filters, e.target.value as SearchSort)}
-                className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm text-neutral-900">
-                {SORTS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-              </select>
-            </label>
-          </div>
+          <CatalogToolbar sort={sort} onSort={(next) => go(filters, next)} showRelevance={false} count={results.length}
+            filters={filters} sizes={facets.sizes} colors={facets.colors} priceRange={facets.priceRange} onChange={(next) => go(next)} />
+          <p className="px-3 pt-3 text-xs text-neutral-600" aria-live="polite">{results.length} dari {inCategory.length} produk</p>
           {results.length === 0 ? (
             <div className="grid gap-2 p-6 text-center text-sm text-neutral-600">
               <p>Tidak ada produk yang cocok dengan filter ini.</p>

@@ -38,7 +38,7 @@ export function BottomNav() {
             href={href}
             className={cn(
               'relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px]',
-              active ? 'text-neutral-900' : 'text-neutral-400'
+              active ? 'font-semibold text-accent' : 'text-neutral-600'
             )}
           >
             <span className="relative">
@@ -57,7 +57,7 @@ export function BottomNav() {
         href={profileHref}
         className={cn(
           'flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px]',
-          profileActive ? 'text-neutral-900' : 'text-neutral-400'
+          profileActive ? 'font-semibold text-accent' : 'text-neutral-600'
         )}
       >
         <User size={20} strokeWidth={profileActive ? 2.5 : 2} />

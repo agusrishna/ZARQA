@@ -51,3 +51,23 @@ Screenshot seller berasal dari aplikasi ponsel; target ZARQA adalah web responsi
 3. Staf membuka antrean order berbentuk kartu dari navigasi seller ponsel/tablet; pada desktop data yang sama tampil sebagai tabel. Owner membuka pemasaran, performa, dan rincian keuangan sesuai haknya.
 4. Performa hanya menghitung dokumen `daily_stats` untuk tujuh tanggal UTC dan lima produk terlaris dari katalog, maksimal tujuh pembacaan agregasi harian dan satu query lima produk per buka. Tampilan tidak menyebut kunjungan atau konversi sebagai angka sebelum pengukuran ada.
 5. Setiap fitur sisanya mengikuti matriks [features.csv](features.csv) dan dinilai `partial` sampai keadaan gagal, izin, dan alur mobile terbukti.
+
+## Pembaruan 22 Desember 2026
+
+Keputusan pemilik: kerjakan seller dulu dari 22 screenshot Shopee Seller baru, lalu sisi pembeli juga mengikuti **Shopee**. ZIP pembeli (beranda EIGER) tidak dipakai lagi; baris B-R01 sampai B-R10 di atas hanya catatan lama. Sisi pembeli disusun dari pola Shopee yang umum dan screenshot Shopee yang pernah diberikan pemilik, bukan dari ZIP itu.
+
+| Referensi seller | Layar ZARQA | Perbedaan yang disengaja |
+| --- | --- | --- |
+| Beranda, tugas, saran bisnis | `/seller/dashboard` | Iklan dan pengumuman Shopee diganti kabar toko dan panduan |
+| Saya / profil toko | `/seller/menu` | Tanpa skor kesehatan akun Shopee |
+| Asisten penjual | `/seller/assistant` | Panduan tertulis; AI menunggu API pemilik |
+| Pesanan, pembatalan, gagal kirim | `/seller/orders` | Desktop tetap memakai tabel |
+| Retur | `/seller/returns` | Refund dijalankan pemilik di Midtrans |
+| Chat | `/seller/messages` | Satu ruang per pesanan; kirim foto belum ada |
+| R01, R04, R13, R22 Performa | `/seller/performance` | Kunjungan per tanggal UTC, penjualan per WIB |
+| R02 Marketing Centre | `/seller/marketing` | Iklan Shopee diganti laporan hasil promosi |
+| R03 My Finance | `/seller/finance` | Tanpa saldo dan tombol tarik: pencairan ada di Midtrans |
+| R11 My Income | `/seller/finance/income` | "Sudah selesai" mencakup pesanan yang dibayar 30 hari terakhir |
+| R20 Riwayat transaksi | `/seller/finance/transactions` | Hanya pembayaran masuk; refund belum tercatat |
+| R19 Notifikasi | `/seller/notifications` | Kategori mengikuti lima jenis kabar ZARQA |
+| R15 Dekorasi toko | `/seller/storefront` | Top Picks belum dibuat |

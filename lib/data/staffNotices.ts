@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
-  collection, doc, getCountFromServer, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, where,
+  collection, doc, getCountFromServer, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, where,
   type Timestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
@@ -10,7 +11,8 @@ import { db } from '@/lib/firebase/client';
 export const STAFF_NOTICES_PAGE = 25;
 export const UNREAD_CAP = 99;
 
-export type StaffNoticeKind = 'order' | 'chat' | 'return' | 'shipping' | 'stock';
+export const STAFF_NOTICE_KINDS = ['order', 'chat', 'return', 'shipping', 'stock'] as const;
+export type StaffNoticeKind = (typeof STAFF_NOTICE_KINDS)[number];
 
 export interface StaffNotice {
   id: string;
@@ -44,16 +46,17 @@ export function markStaffNoticesSeen(uid: string) {
 }
 
 // Newest notices first, a page at a time.
-export function useStaffNotices(pageCount: number) {
-  const [state, setState] = useState<{ key?: number; notices?: StaffNotice[]; more?: boolean; error?: string }>({});
+export function useStaffNotices(pageCount: number, kind?: StaffNoticeKind) {
+  const key = `${kind ?? 'all'}:${pageCount}`;
+  const [state, setState] = useState<{ key?: string; notices?: StaffNotice[]; more?: boolean; error?: string }>({});
   useEffect(() => {
     const size = pageCount * STAFF_NOTICES_PAGE;
-    return onSnapshot(query(noticesRef, orderBy('createdAt', 'desc'), limit(size + 1)), (snapshot) => {
+    return onSnapshot(query(noticesRef, ...(kind ? [where('kind', '==', kind)] : []), orderBy('createdAt', 'desc'), limit(size + 1)), (snapshot) => {
       const docs = snapshot.docs.map((d) => ({ id: d.id, ...(d.data({ serverTimestamps: 'estimate' }) as Omit<StaffNotice, 'id'>) }));
-      setState({ key: pageCount, notices: docs.slice(0, size), more: docs.length > size });
-    }, () => setState({ key: pageCount, error: 'Notifikasi belum dapat dimuat.' }));
-  }, [pageCount]);
-  return state.key === pageCount ? state : {};
+      setState({ key, notices: docs.slice(0, size), more: docs.length > size });
+    }, () => setState({ key, error: 'Notifikasi belum dapat dimuat.' }));
+  }, [key, pageCount, kind]);
+  return state.key === key ? state : {};
 }
 
 // Notices newer than the staff member's last visit. Recounted when the newest notice changes.
@@ -80,4 +83,25 @@ export function useStaffUnreadCount(uid: string | undefined) {
   }, [uid, seenAt, latest, key]);
 
   return count.key === key ? count.value ?? 0 : 0;
+}
+
+export interface NoticeCategory { kind: StaffNoticeKind; latest?: string; unread: number }
+
+// Latest title and unread count per kind, for the category rows.
+export function useNoticeCategories(uid: string | undefined) {
+  const seenAt = useStaffSeenAt(uid);
+  const seen = seenAt === undefined ? undefined : seenAt?.toMillis() ?? 0;
+  return useQuery({
+    queryKey: ['staff-notice-categories', uid, seen],
+    enabled: Boolean(uid) && seen !== undefined,
+    refetchInterval: 60_000,
+    queryFn: () => Promise.all(STAFF_NOTICE_KINDS.map(async (kind): Promise<NoticeCategory> => {
+      const newest = query(noticesRef, where('kind', '==', kind), orderBy('createdAt', 'desc'));
+      const [latest, unread] = await Promise.all([
+        getDocs(query(newest, limit(1))),
+        getCountFromServer(query(newest, ...(seenAt ? [where('createdAt', '>', seenAt)] : []), limit(UNREAD_CAP + 1))),
+      ]);
+      return { kind, latest: latest.docs[0]?.data().title as string | undefined, unread: unread.data().count };
+    })),
+  });
 }

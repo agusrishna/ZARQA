@@ -70,9 +70,9 @@ export default function PaymentReconciliationQueue() {
   if (!isOwner) return <p className="text-neutral-700">Halaman ini khusus Owner.</p>;
 
   return (
-    <section className="mx-auto grid max-w-3xl gap-3">
+    <section className="mx-auto grid grid-cols-1 max-w-3xl gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold text-neutral-900">Rekonsiliasi pembayaran</h1>
+        <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Rekonsiliasi pembayaran</h1>
         <button
           type="button"
           onClick={() => {

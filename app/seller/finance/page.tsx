@@ -5,7 +5,11 @@ import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FinanceCsvButton } from '@/components/seller/FinanceCsvButton';
 import { useRole } from '@/lib/auth/useRole';
-import { useFinanceSummary, usePaidOrders, type FinanceTotals } from '@/lib/data/finance';
+import { usePaidOrders } from '@/lib/data/finance';
+import { usePaidOrdersInPeriod } from '@/lib/data/paidOrders';
+import { summarizePaidOrders, type FinanceTotals } from '@/lib/seller/financeSummary';
+import { Card, ErrorNote, RowLink } from '@/components/seller/SellerUi';
+import { Landmark, ReceiptText, ScrollText, Wallet } from 'lucide-react';
 import { formatRupiah } from '@/lib/format';
 import {
   MAX_DAILY_ROWS,
@@ -32,7 +36,7 @@ function TotalsTable({ title, totals, note }: { title: string; totals: FinanceTo
     ['Total dibayar pembeli', totals.total],
   ];
   return (
-    <section aria-label={title} className="grid gap-2 rounded-lg border border-neutral-200 bg-white p-4 text-sm">
+    <section aria-label={title} className="grid gap-2 rounded-xl bg-white p-4 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-semibold text-neutral-900">{title}</h2>
         <span className="text-neutral-600">{totals.orders.toLocaleString('id-ID')} pesanan</span>
@@ -54,14 +58,15 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
   const router = useRouter();
   const { hasRole, loading } = useRole();
   const isOwner = hasRole('finance');
-  const { summary, error } = useFinanceSummary(period, isOwner);
+  const report = usePaidOrdersInPeriod(period, isOwner);
+  const summary = report.orders && summarizePaidOrders(report.orders, period);
   const orders = usePaidOrders(period, isOwner);
   const [from, setFrom] = useState(period.from);
   const [to, setTo] = useState(period.to);
   const [rangeError, setRangeError] = useState('');
 
   if (loading) return <p className="text-neutral-500">Memuat...</p>;
-  if (!isOwner) return <p className="text-neutral-700">Halaman ini khusus Owner.</p>;
+  if (!isOwner) return <p className="text-neutral-700">Halaman ini khusus owner dan staf keuangan.</p>;
 
   function applyRange(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,9 +82,24 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
   const net = summary ? summary.paid.total - summary.cancelledAfterPayment.total : 0;
 
   return (
-    <section className="mx-auto grid max-w-4xl gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Ringkasan keuangan</h1>
+    <section className="mx-auto grid grid-cols-1 max-w-4xl gap-3">
+      <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Keuangan</h1>
+      <Card label="Penjualan bersih">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-neutral-700">Penjualan bersih</p>
+          <Link href="/seller/finance/transactions" className="flex items-center gap-1.5 text-sm text-accent"><ReceiptText size={16} aria-hidden="true" />Riwayat transaksi</Link>
+        </div>
+        <p className="mt-1 text-3xl font-semibold text-neutral-900">{summary ? formatRupiah(net) : '–'}</p>
+        <p className="mt-1 text-xs text-neutral-600">{formatPeriod(period)}, setelah pembatalan. Belum dikurangi biaya Midtrans, ongkir ke kurir, modal barang, refund retur, dan pajak.</p>
+        <p className="mt-3 rounded-md bg-neutral-100 px-3 py-2 text-xs text-neutral-700">Dana disimpan dan dicairkan oleh Midtrans ke rekening yang terdaftar di sana, bukan oleh ZARQA.</p>
+      </Card>
+      <Card label="Alat keuangan" className="py-1">
+        <RowLink href="/seller/finance/income" icon={<Wallet size={20} />} title="Penghasilan pesanan" detail="Yang masih berjalan dan yang sudah selesai" />
+        <RowLink href="/seller/payments" icon={<Landmark size={20} />} title="Rekonsiliasi pembayaran" detail="Catatan pembayaran yang perlu ditinjau" />
+        <RowLink href="/seller/orders?tab=cancelled&sub=refund" icon={<ScrollText size={20} />} title="Dana perlu dikembalikan" detail="Pesanan yang dibayar lalu dibatalkan" />
+      </Card>
+      <div className="px-1">
+        <h2 className="text-base font-semibold text-neutral-900">Rincian periode</h2>
         <p className="text-sm text-neutral-600">
           {formatPeriod(period)} · tanggal WIB. Pesanan dihitung pada hari pembayarannya dikonfirmasi.
         </p>
@@ -110,8 +130,8 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
       </div>
       {rangeError && <p role="alert" className="text-sm text-red-700">{rangeError}</p>}
 
-      {error ? (
-        <p role="alert" className="text-sm text-red-700">{error}</p>
+      {report.error ? (
+        <ErrorNote onRetry={() => { void report.refetch(); }}>{report.error}</ErrorNote>
       ) : !summary ? (
         <p role="status" className="text-neutral-500">Menghitung ringkasan…</p>
       ) : (
@@ -122,14 +142,8 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
             <TotalsTable title="Lunas lalu dibatalkan" totals={summary.cancelledAfterPayment}
               note="Uang yang perlu dikembalikan manual lewat dashboard Midtrans. Refund dari retur tercatat per pengajuan retur." />
           </div>
-          <p className="rounded-lg border border-neutral-200 bg-white p-4 text-sm">
-            <span className="font-semibold text-neutral-900">Bersih setelah pembatalan: {formatRupiah(net)}</span>
-            <span className="mt-1 block text-xs text-neutral-500">
-              Belum dikurangi biaya Midtrans, ongkir yang dibayar ke kurir, HPP, refund retur, atau pajak.
-            </span>
-          </p>
-          {summary.daily ? (
-            <table className="w-full rounded-lg border border-neutral-200 bg-white text-sm">
+          {periodDays(period) <= MAX_DAILY_ROWS ? (
+            <table className="w-full rounded-xl bg-white text-sm">
               <caption className="p-3 text-left font-semibold text-neutral-900">Per hari</caption>
               <thead><tr className="border-b border-neutral-200 text-left text-neutral-600">
                 <th className="p-2">Tanggal</th><th className="p-2 text-right">Pesanan</th><th className="p-2 text-right">Total dibayar</th>
@@ -163,7 +177,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
         {orders.orders.length === 0 && !orders.loading && !orders.error ? (
           <p className="text-sm text-neutral-600">Belum ada pesanan lunas pada periode ini.</p>
         ) : (
-          <table className="w-full rounded-lg border border-neutral-200 bg-white text-sm">
+          <div className="overflow-x-auto rounded-xl bg-white"><table className="w-full min-w-[40rem] text-sm">
             <thead><tr className="border-b border-neutral-200 text-left text-neutral-600">
               <th className="p-2">Pesanan</th><th className="p-2">Dibayar</th><th className="p-2 text-right">Barang</th>
               <th className="p-2 text-right">Potongan</th><th className="p-2 text-right">Ongkir</th><th className="p-2 text-right">Total</th>
@@ -188,7 +202,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         )}
         {!orders.done && orders.orders.length > 0 && (
           <button type="button" onClick={orders.loadMore} disabled={orders.loading}

@@ -76,9 +76,9 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
   const orderId = id;
   const total = order?.payment.status === 'paid' ? order.financials.total : 0;
 
-  return <section className="mx-auto grid max-w-2xl gap-4">
+  return <section className="mx-auto grid grid-cols-1 max-w-2xl gap-4">
     <Link href="/seller/returns" className="underline">Kembali ke antrean retur</Link>
-    <h1 className="text-xl font-semibold">Pengajuan retur</h1>
+    <h1 className="text-xl font-semibold max-lg:sr-only">Pengajuan retur</h1>
     {error && <p role="alert">{error}</p>}
     {request === undefined && !error && <p role="status">Memuat pengajuan…</p>}
     {request === null && <p>Pengajuan tidak ditemukan.</p>}

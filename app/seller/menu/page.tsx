@@ -1,26 +1,97 @@
 'use client';
 
 import Link from 'next/link';
+import {
+  Boxes, ClipboardCheck, ExternalLink, FileSearch, Landmark, LifeBuoy, Package, Palette, ReceiptText, Truck, UserRound, UsersRound, Wallet,
+} from 'lucide-react';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { useRole } from '@/lib/auth/useRole';
+import { useShopCounts } from '@/lib/data/shopCounts';
+import { useActiveProductsQuery } from '@/lib/data/useProducts';
+import { shopRating } from '@/lib/seller/performance';
+import { orderTabHref } from '@/lib/seller/orderTabs';
+import { Avatar, Card, CardTitle, RowLink, figure } from '@/components/seller/SellerUi';
+
+const ROLE_LABEL: Record<string, string> = {
+  owner: 'Owner', operations: 'Operasional', warehouse_manager: 'Kepala gudang', warehouse_staff: 'Staf gudang', customer_support: 'Layanan pelanggan',
+  catalog_manager: 'Pengelola katalog', marketing: 'Pemasaran', finance: 'Keuangan', returns_manager: 'Pengelola retur',
+};
 
 export default function SellerMenuPage() {
-  const { isOwner, hasRole } = useRole();
-  const links = [
-    ...(hasRole('catalog_manager', 'warehouse_manager') ? [['Produk dan stok', '/seller/products']] : []),
-    ...(hasRole('operations', 'warehouse_manager', 'warehouse_staff', 'catalog_manager') ? [['Stok menipis', '/seller/stock']] : []),
-    ...(hasRole('returns_manager', 'operations', 'warehouse_manager', 'warehouse_staff') ? [['Retur dan pembatalan', '/seller/returns']] : []),
-    ...(hasRole('operations', 'warehouse_manager', 'warehouse_staff') ? [['Riwayat stock opname', '/seller/stock-counts']] : []),
-    ...(hasRole('customer_support', 'operations') ? [['Pelanggan', '/seller/customers']] : []),
-    ...(hasRole('marketing') ? [['Voucher toko', '/seller/vouchers']] : []),
-    ...(isOwner ? [['Paket hemat', '/seller/bundles']] : []),
-    ...(isOwner ? [['Stok mati', '/seller/dead-stock']] : []),
-    ...(isOwner ? [['Artikel', '/seller/articles']] : []),
-    ...(isOwner ? [['Siaran ke pembeli', '/seller/broadcasts']] : []),
-    ...(isOwner ? [['Atribusi promosi', '/seller/attribution']] : []),
-    ...(hasRole('operations', 'marketing', 'finance') ? [['Performa penjualan', '/seller/performance']] : []),
-    ...(hasRole('catalog_manager', 'marketing') ? [['Tampilan beranda', '/seller/storefront']] : []),
-    ...(hasRole('finance') ? [['Keuangan', '/seller/finance'], ['Rekonsiliasi pembayaran', '/seller/payments']] : []),
-    ...(isOwner ? [['Akses staf', '/seller/users'], ['Log audit', '/seller/audit'], ['Gudang dan kurir', '/seller/settings/shipping']] : []),
-  ];
-  return <section className="mx-auto max-w-2xl space-y-4"><h1 className="font-serif text-3xl text-neutral-900">Menu seller</h1><p className="text-sm text-neutral-700">Buka pekerjaan dan pengaturan sesuai akses Anda.</p><nav aria-label="Alat seller" className="overflow-hidden rounded-xl border border-neutral-200 bg-white">{links.map(([label, href]) => <Link key={href} href={href} className="flex min-h-14 items-center justify-between border-b border-neutral-200 px-4 text-sm font-medium text-neutral-900 last:border-b-0 hover:bg-neutral-50"><span>{label}</span><span aria-hidden="true">›</span></Link>)}</nav></section>;
+  const { user } = useAuth();
+  const { isOwner, hasRole, roles } = useRole();
+  const { data: counts } = useShopCounts();
+  const { data: products } = useActiveProductsQuery();
+  const rating = products ? shopRating(products) : undefined;
+  const canOrders = hasRole('operations', 'warehouse_manager', 'warehouse_staff', 'customer_support', 'returns_manager', 'finance');
+  const canStock = hasRole('operations', 'warehouse_manager', 'warehouse_staff', 'catalog_manager');
+  const canCount = hasRole('operations', 'warehouse_manager', 'warehouse_staff');
+  const canDecorate = hasRole('catalog_manager', 'marketing');
+
+  return (
+    <div className="mx-auto grid grid-cols-1 max-w-5xl items-start gap-3 lg:grid-cols-2 lg:gap-4">
+      <Card className="lg:col-span-2" label="Toko dan akun">
+        <h1 className="sr-only">Menu seller</h1>
+        <div className="flex items-center gap-3">
+          <Avatar name="Z" size={52} />
+          <div className="min-w-0"><p className="text-lg font-semibold text-neutral-900">ZARQA</p>
+            <p className="truncate text-xs text-neutral-600">{user?.displayName || 'Staf'} · {roles.map((r) => ROLE_LABEL[r] ?? r).join(', ')}</p></div>
+        </div>
+        <div className="mt-4 flex divide-x divide-neutral-200 border-t border-neutral-100 pt-3 text-sm font-medium text-accent">
+          <Link href="/" target="_blank" className="flex flex-1 items-center justify-center gap-2 py-1"><ExternalLink size={16} aria-hidden="true" />Lihat toko</Link>
+          {canDecorate && <Link href="/seller/storefront" className="flex flex-1 items-center justify-center gap-2 py-1"><Palette size={16} aria-hidden="true" />Dekorasi toko</Link>}
+        </div>
+      </Card>
+
+      <Card label="Data performa">
+        <CardTitle href={hasRole('operations', 'marketing', 'finance') ? '/seller/performance' : undefined} more="Performa">Data performa</CardTitle>
+        <div className="mt-1">
+          <RowLink href="/seller/products" title="Penilaian toko" value={rating === undefined ? '–' : rating ? `${rating.average.toLocaleString('id-ID')}/5 (${rating.count})` : 'Belum ada ulasan'} />
+          {canOrders && <RowLink href={orderTabHref({ tab: 'to_ship', sub: 'to_process', sort: 'oldest' })} title="Terlambat diproses" detail="Lebih dari 24 jam sejak dibayar" value={figure(counts?.late)} />}
+          {canOrders && <RowLink href={orderTabHref({ tab: 'failed' })} title="Pengiriman bermasalah" value={figure(counts?.failed)} />}
+        </div>
+      </Card>
+
+      {hasRole('finance') && (
+        <Card label="Keuangan">
+          <CardTitle>Keuangan</CardTitle>
+          <div className="mt-1">
+            <RowLink href="/seller/finance/income" icon={<Wallet size={20} />} title="Penghasilan saya" />
+            <RowLink href="/seller/finance" icon={<ReceiptText size={20} />} title="Ringkasan keuangan" />
+            <RowLink href="/seller/payments" icon={<Landmark size={20} />} title="Rekonsiliasi pembayaran" />
+          </div>
+        </Card>
+      )}
+
+      {(canStock || hasRole('catalog_manager', 'warehouse_manager')) && (
+        <Card label="Produk dan gudang">
+          <CardTitle>Produk dan gudang</CardTitle>
+          <div className="mt-1">
+            {hasRole('catalog_manager', 'warehouse_manager') && <RowLink href="/seller/products" icon={<Package size={20} />} title="Produk saya" />}
+            {canStock && <RowLink href="/seller/stock" icon={<Boxes size={20} />} title="Stok menipis" />}
+            {canCount && <RowLink href="/seller/stock-counts" icon={<ClipboardCheck size={20} />} title="Riwayat stock opname" />}
+            {isOwner && <RowLink href="/seller/dead-stock" icon={<Boxes size={20} />} title="Stok mati" />}
+          </div>
+        </Card>
+      )}
+
+      <Card label="Kontak dan bantuan">
+        <CardTitle>Kontak dan bantuan</CardTitle>
+        <div className="mt-1">
+          <RowLink href="/seller/assistant" icon={<LifeBuoy size={20} />} title="Pusat panduan" />
+          {hasRole('customer_support', 'operations') && <RowLink href="/seller/customers" icon={<UsersRound size={20} />} title="Pelanggan" />}
+        </div>
+      </Card>
+
+      <Card label="Pengaturan">
+        <CardTitle>Pengaturan</CardTitle>
+        <div className="mt-1">
+          <RowLink href="/profile" icon={<UserRound size={20} />} title="Profil saya" />
+          {isOwner && <RowLink href="/seller/settings/shipping" icon={<Truck size={20} />} title="Pengaturan pengiriman" />}
+          {isOwner && <RowLink href="/seller/users" icon={<UsersRound size={20} />} title="Akses staf" />}
+          {isOwner && <RowLink href="/seller/audit" icon={<FileSearch size={20} />} title="Log audit" />}
+        </div>
+      </Card>
+    </div>
+  );
 }

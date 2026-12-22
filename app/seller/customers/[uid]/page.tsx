@@ -22,10 +22,10 @@ export default function SellerCustomerPage({ params }: { params: Promise<{ uid: 
   const segment = summary ? segmentOf(summary, nowMs) : null;
 
   return (
-    <section className="mx-auto grid max-w-3xl gap-3">
+    <section className="mx-auto grid grid-cols-1 max-w-3xl gap-3">
       <Link href="/seller/customers" className="text-sm underline">← Pelanggan</Link>
       <div>
-        <h1 className="text-xl font-semibold text-neutral-900">{summary?.name || 'Pelanggan'}</h1>
+        <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">{summary?.name || 'Pelanggan'}</h1>
         <p className="text-sm text-neutral-600">{summary ? [summary.city, summary.phone].filter(Boolean).join(' · ') : 'Belum ada pesanan dibayar.'}</p>
       </div>
       {summary && segment && (

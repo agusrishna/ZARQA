@@ -6,10 +6,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useActiveProductsQuery } from '@/lib/data/useProducts';
 import { ProductGrid } from '@/components/customer/ProductGrid';
 import { SearchBar } from '@/components/customer/SearchBar';
-import { CatalogFilterPanel } from '@/components/customer/CatalogFilterPanel';
+import { CatalogToolbar } from '@/components/customer/CatalogToolbar';
 import { Skeleton } from '@/components/ui/Skeleton';
 import {
-  SEARCH_PAGE_SIZE, SEARCH_SORTS, parseSearchPage, parseSearchSort, searchProducts, type SearchSort,
+  SEARCH_PAGE_SIZE, parseSearchPage, parseSearchSort, searchProducts, type SearchSort,
 } from '@/lib/product/search';
 import {
   NO_FILTERS, activeFilterCount, catalogHref, facetOptions, matchesFilters, parseFilters, type CatalogFilters,
@@ -39,13 +39,12 @@ function SearchPageInner() {
   const facets = useMemo(() => facetOptions(matches), [matches]);
   const results = useMemo(() => matches.filter((p) => matchesFilters(p, filters)), [matches, filters]);
   const visible = results.slice(0, page * SEARCH_PAGE_SIZE);
-  const sorts = SEARCH_SORTS.filter((option) => option.id !== 'relevance' || hasQuery);
   const filtered = activeFilterCount(filters) > 0;
   const go = (next: CatalogFilters, nextSort: SearchSort = sort) =>
     router.replace(catalogHref('/search', next, nextSort, 1, q), { scroll: false });
 
   return (
-    <div>
+    <div className="min-h-dvh bg-neutral-100 pb-4">
       <SearchBar key={q} initialQuery={q} sort={sort} />
       {isLoading ? (
         <div role="status" aria-label="Memuat produk" className="grid grid-cols-2 gap-3 p-3 md:grid-cols-4">
@@ -58,22 +57,13 @@ function SearchPageInner() {
       ) : (
         <>
           {matches.length > 0 && (
-            <CatalogFilterPanel filters={filters} sizes={facets.sizes} colors={facets.colors}
-              priceRange={facets.priceRange} onChange={(next) => go(next)} />
+            <CatalogToolbar sort={sort} onSort={(next) => go(filters, next)} showRelevance={hasQuery} count={results.length}
+              filters={filters} sizes={facets.sizes} colors={facets.colors} priceRange={facets.priceRange} onChange={(next) => go(next)} />
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
-            <p className="text-xs text-neutral-500" aria-live="polite">
-              {hasQuery ? `${results.length} hasil untuk "${q}"` : `${results.length} produk`}
-              {filtered && ` dari ${matches.length}`}
-            </p>
-            <label className="flex items-center gap-2 text-xs text-neutral-600">
-              Urutkan
-              <select value={sort} onChange={(e) => go(filters, e.target.value as SearchSort)}
-                className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm text-neutral-900">
-                {sorts.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-              </select>
-            </label>
-          </div>
+          <p className="px-3 pt-3 text-xs text-neutral-600" aria-live="polite">
+            {hasQuery ? `${results.length} hasil untuk "${q}"` : `${results.length} produk`}
+            {filtered && ` dari ${matches.length}`}
+          </p>
           {results.length === 0 && filtered ? (
             <div className="grid gap-2 p-6 text-center text-sm text-neutral-600">
               <p>Tidak ada produk yang cocok dengan filter ini.</p>

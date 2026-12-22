@@ -19,10 +19,10 @@ export default function DeadStockPage() {
   if (!isOwner) return <p className="text-sm text-neutral-700">Laporan stok mati hanya untuk owner.</p>;
 
   return (
-    <section className="mx-auto grid max-w-4xl gap-3">
+    <section className="mx-auto grid grid-cols-1 max-w-4xl gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-xl font-semibold text-neutral-900">Stok mati</h1>
+          <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Stok mati</h1>
           <p className="text-sm text-neutral-600">Produk aktif yang masih ada stoknya tetapi tidak terjual. Calon diskon, flash sale, atau paket hemat.</p>
         </div>
         <div role="group" aria-label="Lama tidak terjual" className="flex overflow-hidden rounded-md border border-neutral-300 text-sm">

@@ -16,10 +16,10 @@ function AuditFromUrl() {
   const { entries, more, error } = useAuditLog(target, pages, refresh);
 
   return (
-    <section className="mx-auto grid max-w-4xl gap-3">
+    <section className="mx-auto grid grid-cols-1 max-w-4xl gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-xl font-semibold text-neutral-900">Log audit</h1>
+          <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Log audit</h1>
           <p className="text-sm text-neutral-600">Siapa mengubah apa: produk, HPP, voucher, beranda, peran, retur, dan pembayaran. Disimpan 365 hari.</p>
         </div>
         <label className="text-sm">

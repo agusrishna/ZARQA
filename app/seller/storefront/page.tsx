@@ -2,10 +2,12 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { Timestamp, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import { useRole } from '@/lib/auth/useRole';
 import { DEFAULT_STOREFRONT_HOME, parseStorefrontHome, type StorefrontHome } from '@/lib/storefront/home';
+import { CalendarClock, LayoutTemplate, Shapes } from 'lucide-react';
+import { RowLink } from '@/components/seller/SellerUi';
 import { HomeCampaigns } from '@/components/seller/HomeCampaigns';
 
 const homeRef = doc(db, 'zarqa_storefront', 'home');
@@ -16,6 +18,7 @@ export default function SellerStorefrontPage() {
   const [form, setForm] = useState<StorefrontHome>(DEFAULT_STOREFRONT_HOME);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -25,6 +28,8 @@ export default function SellerStorefrontPage() {
     getDoc(homeRef).then((snapshot) => {
       if (!active) return;
       setForm(snapshot.exists() ? parseStorefrontHome(snapshot.data()) : DEFAULT_STOREFRONT_HOME);
+      const updatedAt = snapshot.data()?.updatedAt;
+      setSavedAt(updatedAt instanceof Timestamp ? updatedAt.toDate() : null);
       setLoading(false);
     }).catch(() => {
       if (!active) return;
@@ -50,6 +55,7 @@ export default function SellerStorefrontPage() {
     try {
       await setDoc(homeRef, { ...next, updatedAt: serverTimestamp() });
       setForm(next);
+      setSavedAt(new Date());
       setSuccess('Beranda tersimpan. Muat ulang beranda pembeli untuk melihatnya.');
     } catch {
       setError('Beranda belum tersimpan. Periksa akses owner dan coba lagi.');
@@ -64,11 +70,16 @@ export default function SellerStorefrontPage() {
   return (
     <section className="mx-auto max-w-3xl space-y-5 pb-24">
       <div>
-        <Link href="/seller/marketing" className="text-sm text-accent underline">← Pusat pemasaran</Link>
-        <h1 className="mt-2 text-2xl font-semibold text-neutral-900">Tampilan beranda</h1>
+        <h1 className="text-2xl font-semibold text-neutral-900 max-lg:sr-only">Dekorasi toko</h1>
         <p className="text-sm text-neutral-700">Atur pesan utama yang dilihat pembeli. Kategori dan pilihan produk mengikuti katalog aktif.</p>
       </div>
-      <form onSubmit={save} className="space-y-4 rounded-xl border border-neutral-200 bg-white p-4 sm:p-6">
+      <div className="rounded-xl bg-white px-4 py-1">
+        <RowLink href="#beranda" icon={<LayoutTemplate size={20} />} title="Beranda toko" detail={savedAt ? `Terakhir disimpan ${savedAt.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })}` : 'Masih memakai pesan bawaan'} />
+        <RowLink href="#kampanye" icon={<CalendarClock size={20} />} title="Kampanye terjadwal" detail="Menggantikan pesan utama pada waktu yang kamu pilih" />
+        <RowLink href="/seller/products" icon={<Shapes size={20} />} title="Kategori toko" detail="Mengikuti kategori pada produk aktif" />
+      </div>
+      <form id="beranda" onSubmit={save} className="scroll-mt-20 space-y-4 rounded-xl bg-white p-4 sm:p-6">
+        <h2 className="text-base font-semibold text-neutral-900">Beranda toko</h2>
         <label className="block text-sm font-medium text-neutral-900">Judul utama
           <input required maxLength={80} value={form.heroTitle} onChange={(e) => setForm({ ...form, heroTitle: e.target.value })}
             className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2" />
@@ -96,7 +107,7 @@ export default function SellerStorefrontPage() {
           {saving ? 'Menyimpan...' : 'Simpan beranda'}
         </button>
       </form>
-      <HomeCampaigns />
+      <div id="kampanye" className="scroll-mt-20"><HomeCampaigns /></div>
       <Link href="/" className="inline-block text-sm text-accent underline">Lihat beranda pembeli</Link>
     </section>
   );

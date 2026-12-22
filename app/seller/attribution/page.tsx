@@ -57,7 +57,7 @@ export default function AttributionPage() {
     <section className="mx-auto max-w-5xl space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-neutral-900">Atribusi promosi</h1>
+          <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Atribusi promosi</h1>
           <p className="text-sm text-neutral-600">Pesanan lunas menurut sumber terakhir yang membawa pembeli (30 hari), kampanye utm, dan voucher. Tanggal menurut UTC saat pesanan dibuat.</p>
         </div>
         <div className="flex gap-1" role="group" aria-label="Rentang">

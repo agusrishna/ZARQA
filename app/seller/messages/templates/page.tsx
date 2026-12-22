@@ -114,10 +114,10 @@ function Templates() {
   const full = (templates?.length ?? 0) >= TEMPLATES_MAX;
 
   return (
-    <section className="mx-auto grid max-w-3xl gap-4">
+    <section className="mx-auto grid grid-cols-1 max-w-3xl gap-4">
       <div>
         <Link href="/seller/messages" className="text-sm text-accent underline">← Pesan pembeli</Link>
-        <h1 className="mt-1 text-xl font-semibold text-neutral-900">Template balasan</h1>
+        <h1 className="mt-1 text-xl font-semibold text-neutral-900 max-lg:sr-only">Template balasan</h1>
         <p className="text-sm text-neutral-600">
           Saran di panel pesan belajar dari kebiasaan staf: template yang dikirim untuk pertanyaan dan status pesanan
           tertentu akan disarankan lagi untuk pertanyaan serupa. Isi otomatis: {PLACEHOLDERS.join(', ')}.

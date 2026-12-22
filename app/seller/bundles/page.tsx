@@ -89,9 +89,9 @@ export default function SellerBundlesPage() {
   }
 
   return (
-    <section className="mx-auto grid max-w-3xl gap-4">
+    <section className="mx-auto grid grid-cols-1 max-w-3xl gap-4">
       <div>
-        <h1 className="text-xl font-semibold text-neutral-900">Paket hemat</h1>
+        <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Paket hemat</h1>
         <p className="text-sm text-neutral-600">Pembeli yang membeli satu dari setiap produk dalam paket mendapat potongan per paket. Satu unit hanya dihitung untuk satu paket; paket dengan potongan terbesar dipakai lebih dulu.</p>
       </div>
       <form onSubmit={create} className="grid gap-3 rounded-lg border border-neutral-200 bg-white p-3">
