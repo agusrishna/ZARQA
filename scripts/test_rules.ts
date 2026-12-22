@@ -524,6 +524,26 @@ async function main() {
     assertFails(setDoc(doc(warehouse, 'zarqa_settings/cod'), cod)),
   ]).then(() => true, () => false));
 
+  const deletion = 'zarqa_account_deletions/customer-uid';
+  const signedIn = (uid: string, secondsAgo: number) => testEnv.authenticatedContext(uid, { auth_time: Math.floor(Date.now() / 1000) - secondsAgo }).firestore();
+  const fresh = signedIn('customer-uid', 5);
+  const asked = { status: 'pending', updatedAt: serverTimestamp() };
+  check('only the buyer, just signed in, CAN ask to delete their account', await Promise.all([
+    assertFails(setDoc(doc(signedIn('customer-uid', 3600), deletion), asked)),
+    assertFails(setDoc(doc(signedIn('other-uid', 5), deletion), asked)),
+    assertFails(setDoc(doc(anon, deletion), asked)),
+    assertFails(setDoc(doc(fresh, deletion), { ...asked, status: 'done' })),
+  ]).then(() => assertSucceeds(setDoc(doc(fresh, deletion), asked))).then(() => true, () => false));
+  check('a waiting request CAN be withdrawn, a running one CANNOT', await (async () => {
+    await assertFails(getDoc(doc(otherCustomer, deletion)));
+    await assertSucceeds(deleteDoc(doc(fresh, deletion)));
+    await testEnv.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(deletion).set({ status: 'processing' }));
+    await assertFails(deleteDoc(doc(fresh, deletion)));
+    await assertFails(setDoc(doc(fresh, deletion), asked));
+    await testEnv.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(deletion).set({ status: 'blocked', reason: 'order' }));
+    await assertSucceeds(setDoc(doc(fresh, deletion), asked));
+  })().then(() => true, () => false));
+
   await testEnv.cleanup();
 
   if (failures > 0) {

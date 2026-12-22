@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { NextConfig } from "next";
 import { sellerHostRedirects } from './lib/sellerHost';
+import { noIndexHeaders } from './lib/site';
 
 const APPROVED_STAGING_PROJECT = 'zarqa-erp-system';
 const APPROVED_STAGING_DATABASE = 'zarqa-staging';
@@ -55,6 +56,10 @@ function stagingEnvironment(): NextConfig['env'] {
 const nextConfig: NextConfig = {
   async redirects() {
     return sellerHostRedirects();
+  },
+
+  async headers() {
+    return noIndexHeaders();
   },
 
   ...(process.env.ZARQA_APP_ENVIRONMENT === 'staging' ? { env: stagingEnvironment() } : {}),

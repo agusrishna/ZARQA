@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
@@ -64,6 +65,9 @@ export default function RegisterPage() {
           <Button type="submit" disabled={loading} className="w-full">
             {loading ? 'Memproses...' : 'Daftar'}
           </Button>
+          <p className="text-center text-xs text-neutral-500">
+            Dengan mendaftar, kamu menyetujui <Link href="/syarat-ketentuan" className="underline">Syarat dan Ketentuan</Link> dan sudah membaca <Link href="/privasi" className="underline">Kebijakan Privasi</Link>.
+          </p>
         </form>
         <p className="mt-4 text-center text-sm text-neutral-500">
           Sudah punya akun? <a href="/login" className="font-semibold text-neutral-900 underline">Masuk</a>
