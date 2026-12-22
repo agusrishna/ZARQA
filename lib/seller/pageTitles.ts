@@ -9,6 +9,7 @@ const PAGES: Array<[pattern: RegExp, title: string, parent: string]> = [
   [/^\/seller\/orders$/, 'Pesanan', '/seller/dashboard'],
   [/^\/seller\/returns\/[^/]+$/, 'Rincian retur', '/seller/returns'],
   [/^\/seller\/returns$/, 'Pesanan', '/seller/dashboard'],
+  [/^\/seller\/messages\/settings$/, 'Pengaturan chat', '/seller/messages'],
   [/^\/seller\/messages\/templates$/, 'Template balasan', '/seller/messages'],
   [/^\/seller\/messages\/[^/]+$/, 'Chat pembeli', '/seller/messages'],
   [/^\/seller\/notifications$/, 'Notifikasi', '/seller/dashboard'],

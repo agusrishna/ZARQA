@@ -1,7 +1,7 @@
-// Buyers may send at most BUYER_MESSAGES_PER_HOUR messages per order in a
+// Buyers may send at most BUYER_MESSAGES_PER_HOUR messages to the shop in a
 // rolling window that starts with the first message after the last window ended.
 // Firestore rules enforce the same numbers; this mirrors them for the UI.
-export const BUYER_MESSAGES_PER_HOUR = 10;
+export const BUYER_MESSAGES_PER_HOUR = 30;
 export const LIMIT_WINDOW_MS = 60 * 60 * 1000;
 
 export interface LimitState {

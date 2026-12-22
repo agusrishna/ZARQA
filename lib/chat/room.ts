@@ -28,10 +28,10 @@ export function daySeparators(times: number[]): boolean[] {
   return times.map((ms, i) => i === 0 || jakartaDay(ms).key !== jakartaDay(times[i - 1]).key);
 }
 
-/** A buyer message counts as seen once ZARQA has replied after it. */
-export function seenByStaff(messages: Array<{ sender: string; at: number }>): boolean[] {
+/** A buyer message counts as seen once staff have replied after it. An automatic reply does not count. */
+export function seenByStaff(messages: Array<{ sender: string; at: number; auto?: string }>): boolean[] {
   let lastStaff = -Infinity;
-  for (const m of messages) if (m.sender === 'staff') lastStaff = Math.max(lastStaff, m.at);
+  for (const m of messages) if (m.sender === 'staff' && !m.auto) lastStaff = Math.max(lastStaff, m.at);
   return messages.map(m => m.sender === 'buyer' && m.at <= lastStaff);
 }
 
@@ -46,14 +46,44 @@ export function stripProductLinks(text: string) {
   return text.replace(/https?:\/\/\S+\/product\/[A-Za-z0-9_-]+/g, '').trim();
 }
 
-/** A buyer's one conversation with the shop that is not about an order. */
+/** A buyer has one conversation with the shop. */
 export const shopRoomId = (buyerId: string) => `shop-${buyerId}`;
-export const isShopRoom = (roomId: string) => roomId.startsWith('shop-');
-/** Where a room's messages live. */
-export const roomPath = (roomId: string) => (isShopRoom(roomId) ? `zarqa_shop_chats/${roomId.slice(5)}` : `orders/${roomId}`);
 
-export function productShareText(name: string, origin: string, productId: string): string {
-  return `Halo kak, mau tanya produk ini:\n${name}\n${origin}/product/${productId}`;
+/** A product, order or voucher shown inside a message. */
+export interface ChatCard { type: 'product' | 'order' | 'voucher'; id: string }
+
+// Previews and notices show these words in place of the card.
+const CARD_TEXT: Record<ChatCard['type'], string> = { product: '🛍️ Produk', order: '📦 Pesanan', voucher: '🎟️ Voucher' };
+export const cardText = (card: ChatCard, name = card.id) => `${CARD_TEXT[card.type]}: ${name}`.slice(0, 200);
+
+interface ThreadPart { orderId: string; userId: string; lastText: string; lastSender: string; lastAt: number; awaitingReply: boolean; waitingCount?: number; buyerName?: string; orderIds?: string[] }
+
+/**
+ * One inbox row per buyer, newest first. Conversations used to be per order;
+ * Functions fold the old rows in with the next message (order_chat.py).
+ */
+export function onePerBuyer<T extends ThreadPart>(threads: T[]): T[] {
+  const rows = new Map<string, T>();
+  for (const thread of [...threads].sort((a, b) => b.lastAt - a.lastAt)) {
+    const own = [...(thread.orderIds ?? []), ...(thread.orderId.startsWith('shop-') ? [] : [thread.orderId])];
+    const row = rows.get(thread.userId);
+    if (!row) rows.set(thread.userId, { ...thread, orderIds: own });
+    else {
+      row.orderIds = [...new Set([...row.orderIds!, ...own])];
+      row.awaitingReply ||= thread.awaitingReply;
+      row.buyerName ??= thread.buyerName;
+    }
+  }
+  return [...rows.values()];
+}
+
+/** Rows whose buyer name, order number or last message contains every word. */
+export function searchThreads<T extends ThreadPart>(threads: T[], text: string): T[] {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  return threads.filter((t) => {
+    const all = `${t.buyerName ?? ''} ${(t.orderIds ?? []).join(' ')} ${t.lastText}`.toLowerCase();
+    return words.every((word) => all.includes(word));
+  });
 }
 
 export const EMOJIS = ['😊', '🙏', '👍', '😍', '🥰', '😁', '😂', '🤗', '🙂', '😅', '😢', '❤️', '✨', '🎉', '📦', '🛍️', '👗', '🧕', '✅', '❓'];

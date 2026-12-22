@@ -515,8 +515,8 @@ service cloud.firestore {
       }
     }
 
-    // Questions to the shop that are not about an order. Same promises as
-    // order messages: append-only, server time, and an hourly buyer limit.
+    // A buyer's one conversation with the shop: append-only, server time, and at
+    // most 30 buyer messages an hour. orders/{id}/messages holds older ones.
     match /zarqa_shop_chats/{buyerId} {
       function isBuyer() {
         return isSignedIn() && request.auth.uid == buyerId;
@@ -524,10 +524,18 @@ service cloud.firestore {
       function isChatStaff() {
         return isOwner() || hasRole('customer_support') || hasRole('operations');
       }
+      // A product, order or voucher shown in the conversation. An order must be this buyer's.
+      function validCard() {
+        let card = request.resource.data.get('card', null);
+        return card == null || (card.keys().hasOnly(['type', 'id']) && card.type in ['product', 'order', 'voucher']
+          && card.id is string && card.id.matches('[^/]{1,80}')
+          && (card.type != 'order' || get(/databases/$(database)/documents/orders/$(card.id)).data.userId == buyerId));
+      }
       match /messages/{messageId} {
         allow read: if isBuyer() || isChatStaff();
         allow create: if isSignedIn()
-                      && request.resource.data.keys().hasOnly(['sender', 'authorId', 'text', 'photo', 'createdAt'])
+                      && request.resource.data.keys().hasOnly(['sender', 'authorId', 'text', 'photo', 'card', 'createdAt'])
+                      && validCard()
                       && (!('photo' in request.resource.data)
                           || request.resource.data.photo == 'chat_photos/' + buyerId + '/shop-' + buyerId + '/' + messageId + '.jpg')
                       && request.resource.data.authorId == request.auth.uid
@@ -557,7 +565,7 @@ service cloud.firestore {
           && ((resource.data.windowStart > request.time - duration.value(1, 'h')
                 && request.resource.data.windowStart == resource.data.windowStart
                 && request.resource.data.count == resource.data.count + 1
-                && request.resource.data.count <= 10)
+                && request.resource.data.count <= 30)
               || (resource.data.windowStart <= request.time - duration.value(1, 'h') && startsWindow()));
         allow delete: if false;
       }
@@ -577,6 +585,33 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    // Automatic replies, opening hours and shop questions. Buyers see all of it.
+    match /zarqa_settings/chat {
+      function text(key) {
+        return request.resource.data[key] is string && request.resource.data[key].size() <= 500;
+      }
+      function minutes(key) {
+        return request.resource.data[key] is int && request.resource.data[key] >= 0 && request.resource.data[key] <= 1440;
+      }
+      allow read: if true;
+      allow create, update: if (isOwner() || hasRole('customer_support'))
+        && request.resource.data.keys().hasOnly(['welcomeOn', 'welcomeText', 'awayOn', 'awayText', 'days', 'open', 'close', 'faqOn', 'faq', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['welcomeOn', 'welcomeText', 'awayOn', 'awayText', 'days', 'open', 'close', 'faqOn', 'faq', 'updatedAt'])
+        && request.resource.data.welcomeOn is bool && request.resource.data.awayOn is bool && request.resource.data.faqOn is bool
+        && text('welcomeText') && text('awayText') && minutes('open') && minutes('close')
+        && request.resource.data.open < request.resource.data.close
+        && request.resource.data.days is list && request.resource.data.days.hasOnly([0, 1, 2, 3, 4, 5, 6])
+        && request.resource.data.faq is list && request.resource.data.faq.size() <= 10
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // How fast staff answer, per day. Functions count it.
+    match /zarqa_chat_daily/{date} {
+      allow read: if isOwner() || hasRole('customer_support') || hasRole('operations');
+      allow write: if false;
     }
 
     match /zarqa_settings/broadcast_state {

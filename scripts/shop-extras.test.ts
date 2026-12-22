@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chatPhotoPath } from '../lib/chat/photo';
-import { isShopRoom, productShareText, roomPath, shopRoomId, stripProductLinks } from '../lib/chat/room';
+import { cardText, onePerBuyer, searchThreads, seenByStaff, stripProductLinks } from '../lib/chat/room';
 import { templatesWithoutOrder, type ReplyTemplate } from '../lib/chat/replyTemplates';
 import { draftFrom, parcelSize } from '../lib/seller/productDraft';
 import { entryTotals, parseEntry, type EntryForm, type StoredEntry } from '../lib/seller/financeEntries';
@@ -18,11 +18,21 @@ test('chat photos shrink to the longest edge and never grow', () => {
   assert.equal(chatPhotoPath('u1', 'o1', 'm1'), 'chat_photos/u1/o1/m1.jpg');
 });
 
-test('a chat room is an order or the buyer\'s shop conversation', () => {
-  assert.equal(roomPath('ORD-1'), 'orders/ORD-1');
-  assert.equal(roomPath(shopRoomId('u1')), 'zarqa_shop_chats/u1');
-  assert.equal(isShopRoom('ORD-1'), false);
-  assert.equal(stripProductLinks(productShareText('Gamis', 'https://a.test', 'p1')), 'Halo kak, mau tanya produk ini:\nGamis');
+test('old order conversations show as one row per buyer', () => {
+  const row = (orderId: string, userId: string, lastAt: number, extra: { awaitingReply?: boolean; buyerName?: string; orderIds?: string[] } = {}) => ({ orderId, userId, lastAt, lastText: `pesan ${orderId}`, lastSender: 'buyer', awaitingReply: false, ...extra }) as { awaitingReply: boolean; buyerName?: string; orderIds?: string[]; orderId: string; userId: string; lastAt: number; lastText: string; lastSender: string };
+  const rows = onePerBuyer([row('ORD-1', 'u1', 1, { awaitingReply: true }), row('shop-u1', 'u1', 5, { buyerName: 'Ani', orderIds: ['ORD-9'] }), row('ORD-2', 'u2', 3)]);
+  assert.deepEqual(rows.map((r) => [r.userId, r.lastText, r.awaitingReply, r.orderIds]), [['u1', 'pesan shop-u1', true, ['ORD-9', 'ORD-1']], ['u2', 'pesan ORD-2', false, ['ORD-2']]]);
+  assert.deepEqual(searchThreads(rows, 'ani').map((r) => r.userId), ['u1']);
+  assert.deepEqual(searchThreads(rows, 'ord-2').map((r) => r.userId), ['u2']);
+  assert.deepEqual(searchThreads(rows, 'ani ord-2'), []);
+});
+
+test('cards have words for previews and automatic replies do not mark messages as read', () => {
+  assert.equal(cardText({ type: 'voucher', id: 'HEMAT' }), '🎟️ Voucher: HEMAT');
+  assert.equal(cardText({ type: 'product', id: 'p1' }, 'Gamis'), '🛍️ Produk: Gamis');
+  assert.deepEqual(seenByStaff([{ sender: 'buyer', at: 1 }, { sender: 'staff', at: 2, auto: 'welcome' }]), [false, false]);
+  assert.deepEqual(seenByStaff([{ sender: 'buyer', at: 1 }, { sender: 'staff', at: 2 }]), [true, false]);
+  assert.equal(stripProductLinks('Halo\nhttps://a.test/product/p1'), 'Halo');
   const template = (text: string) => ({ id: text, title: 't', text, uses: 0, words: {}, statuses: {} }) as ReplyTemplate;
   assert.deepEqual(templatesWithoutOrder([template('Ready kak'), template('Resi {resi}')]).map((t) => t.text), ['Ready kak']);
 });

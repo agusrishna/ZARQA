@@ -58,6 +58,7 @@ def order(uid, status='completed', **extra):
     })
     ref.collection('messages').document('m').set({'text': 'halo'})
     db.collection('order_chats').document(ref.id).set({'userId': uid})
+    db.collection('order_chats').document(f'shop-{uid}').set({'userId': uid})
     return ref
 
 
@@ -77,6 +78,7 @@ def test_removes_personal_data_and_keeps_the_books(buyer):
     assert kept['shipping'] == {'customer_name': 'Akun dihapus', 'phone': '', 'address': {'city': 'Kota Contoh', 'detail': ''}}
     assert not ref.collection('messages').get()
     assert not db.collection('order_chats').document(ref.id).get().exists
+    assert not db.collection('order_chats').document(f'shop-{buyer.uid}').get().exists
     assert review.get().to_dict() == {'userId': kept['userId'], 'userName': 'Pembeli ZARQA', 'rating': 5, 'text': 'Bagus'}
     assert returned.get().to_dict() == {'reason': '', 'photos': [], 'status': 'refunded'}
     for name in ('users', 'carts', 'zarqa_shop_chats', 'zarqa_customers', 'zarqa_loyalty'):

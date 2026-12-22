@@ -543,6 +543,35 @@ async function main() {
     assertFails(getDoc(doc(otherCustomer, accountOf('refund-manual')))),
     assertFails(getDoc(doc(warehouse, accountOf('refund-manual')))),
   ]).then(() => true, () => false));
+  // o1 belongs to customer-uid, o3 to nobody they know.
+  const cardMessage = (type: string, id: string) => ({ ...words('staff', 'support-only'), card: { type, id } });
+  check('a chat message CAN carry a card for this buyer only', await Promise.all([
+    passes(setDoc(doc(supportOnly, `${shopChat}/messages/c1`), cardMessage('product', 'p1'))),
+    passes(setDoc(doc(supportOnly, `${shopChat}/messages/c2`), cardMessage('order', 'o1'))),
+    passes(setDoc(doc(supportOnly, `${shopChat}/messages/c3`), cardMessage('voucher', 'HEMAT10'))),
+    refused(setDoc(doc(supportOnly, 'zarqa_shop_chats/other-uid/messages/c4'), cardMessage('order', 'o1'))),
+    refused(setDoc(doc(supportOnly, `${shopChat}/messages/c5`), cardMessage('link', 'x'))),
+    refused(setDoc(doc(supportOnly, `${shopChat}/messages/c6`), cardMessage('product', 'a/b'))),
+    refused(setDoc(doc(supportOnly, `${shopChat}/messages/c7`), { ...words('staff', 'support-only'), auto: 'welcome' })),
+  ]).then((all) => all.every(Boolean)));
+  await testEnv.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(`${shopChat}/chat_limits/buyer`).set({ windowStart: Timestamp.fromMillis(Date.now() - 60_000), count: 30, lastMessageId: 's1' }));
+  const windowStart = (await getDoc(doc(customer, `${shopChat}/chat_limits/buyer`))).data()?.windowStart;
+  check('buyer CANNOT send a thirty-first message in the hour', await refused(ask('s31', { windowStart, count: 31 })));
+  const chatSettings = { welcomeOn: true, welcomeText: 'Halo', awayOn: false, awayText: '', days: [1, 2], open: 480, close: 1020, faqOn: true, faq: [{ q: 'Bisa COD?', a: 'Bisa' }], updatedAt: serverTimestamp() };
+  check('support CAN set up the chat, within limits', await Promise.all([
+    passes(setDoc(doc(supportOnly, 'zarqa_settings/chat'), chatSettings)),
+    passes(getDoc(doc(anon, 'zarqa_settings/chat'))),
+    refused(setDoc(doc(warehouseStaff, 'zarqa_settings/chat'), chatSettings)),
+    refused(setDoc(doc(customer, 'zarqa_settings/chat'), chatSettings)),
+    refused(setDoc(doc(owner, 'zarqa_settings/chat'), { ...chatSettings, close: 480 })),
+    refused(setDoc(doc(owner, 'zarqa_settings/chat'), { ...chatSettings, days: [7] })),
+    refused(setDoc(doc(owner, 'zarqa_settings/chat'), { ...chatSettings, welcomeText: 'x'.repeat(501) })),
+  ]).then((all) => all.every(Boolean)));
+  check('only chat staff CAN read reply times and nobody writes them', await Promise.all([
+    passes(getDoc(doc(supportOnly, 'zarqa_chat_daily/2026-12-22'))),
+    refused(getDoc(doc(customer, 'zarqa_chat_daily/2026-12-22'))),
+    refused(setDoc(doc(owner, 'zarqa_chat_daily/2026-12-22'), { asked: 1 })),
+  ]).then((all) => all.every(Boolean)));
   const returns = { days: 7, autoApproveDays: 2, autoRefund: true, updatedAt: serverTimestamp() };
   check('only the owner CAN set return rules, within limits', await Promise.all([
     assertSucceeds(setDoc(doc(owner, 'zarqa_settings/returns'), returns)),

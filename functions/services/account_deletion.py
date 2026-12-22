@@ -171,6 +171,7 @@ def delete_account(uid):
             _strip_order(order, alias)
         for collection in ('users', 'carts', 'zarqa_shop_chats', 'zarqa_customers', 'zarqa_loyalty'):
             db.recursive_delete(db.collection(collection).document(uid))
+        db.collection('order_chats').document(f'shop-{uid}').delete()
         if login and owns_auth_project():
             admin_auth.delete_user(uid)
     try:

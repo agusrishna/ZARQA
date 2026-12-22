@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import { getDownloadURL, ref } from 'firebase/storage';
 import { ImagePlus } from 'lucide-react';
@@ -30,8 +30,8 @@ export function ChatPhoto({ path }: { path: string }) {
 }
 
 /** Picks one photo, shows it, and sends it only after the sender confirms. */
-export function ChatPhotoButton({ disabled, onSend, className }: {
-  disabled?: boolean; /** Resolves to an error message, or '' once the photo is sent. */ onSend: (photo: Blob) => Promise<string>; className?: string;
+export function ChatPhotoButton({ disabled, onSend, className, children }: {
+  disabled?: boolean; /** Resolves to an error message, or '' once the photo is sent. */ onSend: (photo: Blob) => Promise<string>; className?: string; children?: ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
@@ -69,7 +69,7 @@ export function ChatPhotoButton({ disabled, onSend, className }: {
       <input ref={input} type="file" accept="image/*" hidden aria-label="Pilih foto"
         onChange={(event) => { void pick(event.target.files?.[0]); event.target.value = ''; }} />
       <button type="button" aria-label="Kirim foto" disabled={disabled || busy} onClick={() => input.current?.click()} className={className}>
-        <ImagePlus size={26} aria-hidden />
+        {children ?? <ImagePlus size={26} aria-hidden />}
       </button>
       <BottomSheet open={photo !== null || error !== ''} onOpenChange={(open) => { if (!open && !busy) { setPhoto(null); setError(''); } }} title="Kirim Foto">
         <div className="grid gap-3 pb-2">
