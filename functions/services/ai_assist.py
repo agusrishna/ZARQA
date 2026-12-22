@@ -15,7 +15,6 @@ from adapters import vertex
 from services.chat_auto import WIB
 from services.flash_sale import flash_price, promo_price, unit_price
 from services.product_alerts import available
-from shared.transactions import transact
 
 DAILY_LIMIT = 300
 MESSAGES = 12
@@ -104,6 +103,7 @@ def _claim(transaction, ref, limit):
 
 def count_usage(db, now, limit=DAILY_LIMIT):
     """False once the day's requests are used up."""
+    from shared.transactions import transact
     return transact(_claim, db.collection('zarqa_ai_usage').document(now.astimezone(WIB).date().isoformat()), limit)
 
 

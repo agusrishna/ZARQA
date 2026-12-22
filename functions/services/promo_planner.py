@@ -25,8 +25,6 @@ from services.ai_assist import AssistError, count_usage, rupiah
 from services.chat_auto import WIB
 from services.flash_sale import unit_price
 from services.product_alerts import available
-from services.staff_notifications import write_staff_notices
-from shared.transactions import transact
 
 PLANS = 'zarqa_promo_plans'
 KINDS = ('daily', 'weekly', 'monthly')
@@ -270,6 +268,7 @@ def apply_plan(db, plan_id, now, by, skip=()):
                                  'decidedAt': firestore.SERVER_TIMESTAMP})
         return len(kept)
 
+    from shared.transactions import transact
     return transact(run)
 
 
@@ -281,6 +280,7 @@ def dismiss_plan(db, plan_id, by):
             raise AssistError('Rancangan ini sudah diputuskan.')
         transaction.update(ref, {'status': 'dismissed', 'decidedBy': by, 'decidedAt': firestore.SERVER_TIMESTAMP})
 
+    from shared.transactions import transact
     transact(run)
 
 
@@ -297,6 +297,7 @@ def plan_now(db, kind, now=None, generate=vertex.generate):
             raise AssistError('Promo untuk putaran berikutnya sudah dijadwalkan.')
         transaction.set(ref, plan)
 
+    from shared.transactions import transact
     transact(run)
     return found[0]
 
@@ -350,6 +351,7 @@ def run_promo_rounds(db, now=None, generate=vertex.generate):
             continue
         results[kind] = 'live' if settings['auto'] else 'draft'
         title = 'Promo otomatis sudah dijadwalkan' if settings['auto'] else 'Rancangan promo menunggu persetujuan'
+        from services.staff_notifications import write_staff_notices
         write_staff_notices(db, [(f'promo-{plan_id}', {'kind': 'promo', 'title': title, 'link': '/seller/promo-ai',
             'body': f"{found[1]}: {plan['name']}, {len(plan['items'])} produk, mulai {found[2]:%d/%m %H.%M} WIB."})])
     return results
