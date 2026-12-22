@@ -152,3 +152,17 @@ Dari ringkasan hasil pencarian; halaman bantuannya menolak pembacaan otomatis, j
 - Penarikan minimal Rp50.000, tanpa biaya, maksimal 1x24 jam kerja, satu permintaan pada satu waktu.
 - Paket kembali: [biaya COD tidak ditagih](https://help.biteship.com/hc/en-us/articles/47699929054105-Will-COD-Fees-Still-Be-Charged-If-the-Package-Is-Returned), ongkir kirim tetap ditagih, ongkir balik tergantung kurir.
 - Batas nilai: Rp10.000.000 di pusat bantuan, Rp15.000.000 di dokumentasi API.
+
+### Cara lain supaya uang bisa ditarik dari web
+
+Riset 22 Desember 2026. Pemilik menilai uang di dua tempat merepotkan, jadi patokannya satu saldo atau satu rekening.
+
+| Jalur | Tarik dari web | Kendala |
+| --- | --- | --- |
+| Midtrans terjadwal ke satu rekening | Tidak perlu tombol, otomatis harian | Tidak ada API saldo di dokumentasi |
+| Xendit | Bisa: [saldo tersedia](https://docs.xendit.co/docs/balance-overview) dipakai untuk penarikan dan payout, ada API dan mode tes | [Perorangan dan Perseroan Perorangan tidak diterima](https://docs.xendit.co/docs/indonesia-business-documents); kode pembayaran harus diganti dan diuji ulang; refund VA tidak disebut |
+| DOKU Sub Account | API payout ada di [dokumentasi V1](https://developers.doku.com/wallet-as-a-service/sub-account/sub-account-v1) | [Hanya akun bisnis, lewat tim penjualan](https://docs.doku.com/wallet-as-a-service/sub-account); dokumentasi V2 tidak mencantumkan payout |
+| iPaymu | Cek saldo lewat [API v2](https://docs.ipaymu.com/en/docs); penarikan dari dashboard dengan PIN | API pencairan ditujukan untuk platform banyak merchant |
+| Duitku | Ada API disbursement | Halaman resminya tidak terbaca; menurut hasil pencarian hanya untuk badan hukum |
+
+COD selalu lewat perusahaan pengiriman, jadi gerbang pembayaran mana pun tidak menyatukannya. API publik untuk menarik saldo COD tidak ditemukan di Biteship, KiriminAja, Komerce, atau Mengantar. Titik temunya adalah rekening bank yang sama, atau COD tetap mati.
