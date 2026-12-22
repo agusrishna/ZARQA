@@ -1,4 +1,5 @@
 """Only run against a disposable local demo project. No external provider calls."""
+import datetime
 import os
 import uuid
 
@@ -7,6 +8,8 @@ import pytest
 if os.getenv('FIRESTORE_EMULATOR_HOST') != '127.0.0.1:8080' or os.getenv('GCLOUD_PROJECT') != 'demo-zarqa':
     pytest.skip('requires demo-zarqa Firestore emulator', allow_module_level=True)
 os.environ.update(MIDTRANS_SERVER_KEY='', BITESHIP_API_KEY='', FIREBASE_CONFIG='{"projectId":"demo-zarqa"}')
+from adapters import biteship
+from services.cod import cancellable
 from services.pickup_service import request_order_pickup
 from services.shipment_followup import FollowupError, never_collected, resolve_returned_shipment
 from services.shipment_sync import sync_shipping_notice
@@ -134,3 +137,37 @@ def test_unknown_order_and_action(returned):
     with pytest.raises(FollowupError) as error:
         resolve_returned_shipment('TIDAK-ADA', 'owner', 'hapus', 'Catatan.')
     assert error.value.code == 'invalid'
+
+
+def waiting_cod(returned, **shipping):
+    ref, _ = returned('confirmed')
+    ref.set({**ref.get().to_dict(), 'status': 'paid', 'payment': {'status': 'cod', 'method': 'cod'}, 'shipping': {
+        'status': 'pending', 'customer_name': 'Pembeli', 'phone': '081200000000', 'courier': 'jne', 'courier_service': 'reg',
+        'address': {'district_id': 'LOCAL-1', 'detail': 'Jl. Contoh'}, **shipping}})
+    return ref
+
+
+def test_refused_pickup_frees_the_order(returned, monkeypatch):
+    ref = waiting_cod(returned)
+
+    def refuse(_payload):
+        raise biteship.PickupRefused(40002028)
+    monkeypatch.setattr(biteship, 'create_pickup', refuse)
+    assert request_order_pickup(ref.id) == (None, 'refused_40002028')
+    order = ref.get().to_dict()
+    assert order['shipping']['pickup_error'] == 40002028 and 'pickup_state' not in order['shipping']
+    assert cancellable(order)
+
+    monkeypatch.undo()
+    assert request_order_pickup(ref.id)[0]['created']
+    assert 'pickup_error' not in ref.get().to_dict()['shipping']
+
+
+def test_unanswered_pickup_may_be_asked_again_after_a_minute(returned):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    ref = waiting_cod(returned, pickup_state='review', pickup_started_at=now)
+    assert request_order_pickup(ref.id) == (None, 'review')
+    ref.update({'shipping.pickup_started_at': now - datetime.timedelta(minutes=2)})
+    assert request_order_pickup(ref.id)[0]['created']
+    ref = waiting_cod(returned, pickup_state='review', pickup_started_at=now - datetime.timedelta(minutes=2), biteship_order_id='bs-1')
+    assert request_order_pickup(ref.id) == (None, 'review')

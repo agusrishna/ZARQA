@@ -1,3 +1,4 @@
+import { toEpochSeconds } from '@/lib/firestoreTime';
 import { canShip } from '@/lib/payment/cod';
 import type { Order } from '@/lib/types/order';
 
@@ -7,7 +8,9 @@ export function canRequestPickup(order: Order): boolean {
     && order.status === 'paid'
     && order.shipping.status === 'pending'
     && !order.shipping.biteship_order_id
-    && !['requesting', 'review', 'booked'].includes(order.shipping.pickup_state ?? '');
+    && !['requesting', 'booked'].includes(order.shipping.pickup_state ?? '')
+    // Asking again after an unclear answer is safe: Biteship takes each order number once.
+    && (order.shipping.pickup_state !== 'review' || toEpochSeconds(order.shipping.pickup_started_at) !== undefined);
 }
 
 export function canPrintLabel(order: Order): boolean {

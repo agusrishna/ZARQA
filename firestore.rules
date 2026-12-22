@@ -661,13 +661,15 @@ service cloud.firestore {
     }
 
     // A buyer asks to delete their account; Functions do the work. The sign-in
-    // must be recent, so an unlocked phone alone is not enough.
+    // must be recent, so an unlocked phone alone is not enough. Staff accounts
+    // are refused here because Functions on staging cannot read Auth claims.
     match /zarqa_account_deletions/{uid} {
       function mine() {
         return isSignedIn() && request.auth.uid == uid;
       }
       function asks() {
         return mine()
+          && !isStaff()
           && request.auth.token.auth_time > request.time.toMillis() / 1000 - 600
           && request.resource.data.keys().hasOnly(['status', 'updatedAt'])
           && request.resource.data.status == 'pending'

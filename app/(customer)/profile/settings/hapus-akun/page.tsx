@@ -16,7 +16,7 @@ const REMOVED = ['Profil dan semua alamat', 'Keranjang, favorit, dan notifikasi'
 
 export default function DeleteAccountPage() {
   const router = useRouter();
-  const { user, loading } = useAuth();
+  const { user, roles, loading } = useAuth();
   const request = useDeletionRequest(user?.uid);
   const [password, setPassword] = useState('');
   const [agreed, setAgreed] = useState(false);
@@ -51,6 +51,15 @@ export default function DeleteAccountPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (roles.length) {
+    return (
+      <div className="space-y-4 p-4 text-sm text-neutral-700">
+        <h1 className="text-lg font-semibold text-neutral-900">Hapus Akun</h1>
+        <p role="status">{BLOCK_REASONS.staff}</p>
+      </div>
+    );
   }
 
   if (status === 'pending' || status === 'processing') {

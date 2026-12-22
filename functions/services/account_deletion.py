@@ -87,6 +87,8 @@ def blocker(orders, now=None):
 
 
 def is_staff(uid, login):
+    """Without a login to read (shared project), firestore.rules has already
+    refused the request of anyone holding a staff claim."""
     if (db.collection('users').document(uid).get().to_dict() or {}).get('roles'):
         return True
     return bool(login and effective_roles(login.custom_claims or {}, 'staging' if is_staging else None))
@@ -157,7 +159,8 @@ def delete_account(uid):
     if status is None:
         return None
     if status != 'photos':
-        login = _login(uid)
+        # Reading logins needs project-wide access, so it stays out of the shared project.
+        login = _login(uid) if owns_auth_project() else None
         orders = db.collection('orders').where(filter=FieldFilter('userId', '==', uid)).get()
         reason = 'staff' if is_staff(uid, login) else blocker(orders)
         if reason:

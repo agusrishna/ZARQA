@@ -2,6 +2,7 @@
 is unset, so the rest of the app can be built and tested before real sandbox
 credentials exist. Real-call shapes match https://biteship.com/en/docs/api.
 """
+import logging
 import os
 import re
 import time
@@ -25,6 +26,22 @@ COD_PAYOUT = '7_days'
 
 class BiteshipError(Exception):
     """Raised when Biteship rejects a request or the order is not shippable."""
+
+
+# https://biteship.com/en/docs/api/orders/error: refusals that say what is wrong
+# with the request or the account, so no shipment exists. Codes that only say
+# the order failed are left out: those stay a question for staff.
+REFUSALS = {*range(40002001, 40002038), 40002061, 40002062, 40002070, 40002072, 42200000, 42200002}
+DUPLICATE_REFERENCE = 40002060
+
+
+class PickupRefused(BiteshipError):
+    """Biteship said no; nothing was booked."""
+
+    def __init__(self, code):
+        super().__init__(f'Biteship refused the shipment: {code}')
+        self.code = code
+
 
 MOCK_COURIERS = [
     {'courier_code': 'jne', 'courier_name': 'JNE', 'courier_service_code': 'reg', 'courier_service_name': 'REG', 'price': 15000, 'duration': '2-3 hari', 'available_for_cash_on_delivery': True},
@@ -253,6 +270,27 @@ def prepare_pickup(order_id: str, order: dict, settings: dict | None = None) -> 
     }
 
 
+def _refusal(response, reference_id):
+    """Raise for a clear refusal. Returns the shipment an earlier request already made, if any."""
+    try:
+        data = response.json()
+    except ValueError:
+        data = None
+    if not isinstance(data, dict) or data.get('success') is not False:
+        return None
+    code = data.get('code')
+    code = int(code) if isinstance(code, str) and code.isdecimal() else code
+    # The message may repeat buyer data, so only the code is logged.
+    logging.warning('Biteship refused %s: HTTP %s, code %s', reference_id, response.status_code,
+                    code if type(code) is int else 'none')
+    if type(code) is int and code in REFUSALS:
+        raise PickupRefused(code)
+    details = data.get('details')
+    if code == DUPLICATE_REFERENCE and isinstance(details, dict) and details.get('reference_id') == reference_id:
+        return details.get('order_id')
+    return None
+
+
 def create_pickup(payload: dict) -> dict:
     """Create the carrier order and request immediate pickup in one operation."""
     if IS_MOCK:
@@ -270,6 +308,11 @@ def create_pickup(payload: dict) -> dict:
         timeout=10,
         allow_redirects=False,
     )
+    if 400 <= response.status_code < 500:
+        earlier = _refusal(response, payload['reference_id'])
+        if earlier:
+            status, waybill = retrieve_tracking_state(earlier)
+            return {'biteship_order_id': earlier, 'status': status, 'waybill_number': waybill}
     response.raise_for_status()
     if not 200 <= response.status_code < 300:
         raise BiteshipError('Respons pickup dialihkan oleh penyedia.')

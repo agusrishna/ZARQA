@@ -1,4 +1,5 @@
 """Persist pickup ownership before making any external shipping request."""
+import datetime
 import logging
 import time
 
@@ -15,6 +16,18 @@ from shared.transactions import transact
 from services.shipping_settings import load_shipping_settings
 
 
+# A request may still be running at Biteship for a moment after our timeout.
+RETRY_AFTER_SECONDS = 60
+
+
+def _may_ask_again(shipping):
+    """An unanswered request may be repeated: Biteship takes each reference_id
+    once and answers a repeat with the shipment it already has."""
+    started = shipping.get('pickup_started_at')
+    return (not shipping.get('biteship_order_id') and isinstance(started, datetime.datetime)
+            and time.time() - started.timestamp() >= RETRY_AFTER_SECONDS)
+
+
 def _claim(transaction, ref):
     snapshot = ref.get(transaction=transaction)
     if not snapshot.exists:
@@ -25,7 +38,7 @@ def _claim(transaction, ref):
         return None, None
 
     state = shipping.get('pickup_state')
-    if state in {'requesting', 'review'}:
+    if state == 'requesting' or (state == 'review' and not _may_ask_again(shipping)):
         return None, state
     if shipping.get('biteship_order_id'):
         if state == 'booked' or shipping.get('status') in {
@@ -48,6 +61,7 @@ def _claim(transaction, ref):
     transaction.update(ref, {
         'shipping.pickup_state': 'requesting',
         'shipping.pickup_started_at': firestore.SERVER_TIMESTAMP,
+        'shipping.pickup_error': firestore.DELETE_FIELD,
         'updatedAt': firestore.SERVER_TIMESTAMP,
     })
     return payload, None
@@ -90,6 +104,18 @@ def _mark_for_review(transaction, ref, accepted):
         transaction.update(ref, fields)
 
 
+def _release(transaction, ref, code):
+    """Nothing was booked: the order waits for pickup again, with the reason."""
+    order = ref.get(transaction=transaction).to_dict() or {}
+    if (order.get('shipping') or {}).get('pickup_state') == 'requesting':
+        transaction.update(ref, {
+            'shipping.pickup_state': firestore.DELETE_FIELD,
+            'shipping.pickup_started_at': firestore.DELETE_FIELD,
+            'shipping.pickup_error': code,
+            'updatedAt': firestore.SERVER_TIMESTAMP,
+        })
+
+
 def request_order_pickup(order_id):
     ref = db.collection('orders').document(order_id)
     payload, issue = transact(_claim, ref)
@@ -105,6 +131,13 @@ def request_order_pickup(order_id):
         stored_waybill, booking = transact(_finish, ref, accepted)
         if booking == 'review':
             return None, 'review'
+    except biteship.PickupRefused as refusal:
+        try:
+            transact(_release, ref, refusal.code)
+        except Exception:
+            logging.error('Could not record the refused pickup for %s. Existing claim retained.', order_id)
+            return None, 'review'
+        return None, f'refused_{refusal.code}'
     except Exception as error:
         # A timeout can mean the courier accepted the request. Preserve the claim.
         logging.warning('Pickup requires review. Order %s, error %s', order_id, type(error).__name__)

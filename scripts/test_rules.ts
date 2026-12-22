@@ -539,6 +539,7 @@ async function main() {
     assertFails(setDoc(doc(signedIn('customer-uid', 3600), deletion), asked)),
     assertFails(setDoc(doc(signedIn('other-uid', 5), deletion), asked)),
     assertFails(setDoc(doc(anon, deletion), asked)),
+    assertFails(setDoc(doc(testEnv.authenticatedContext('staff-uid', { auth_time: Math.floor(Date.now() / 1000) - 5, zarqa_roles: ['owner'] }).firestore(), 'zarqa_account_deletions/staff-uid'), asked)),
     assertFails(setDoc(doc(fresh, deletion), { ...asked, status: 'done' })),
   ]).then(() => assertSucceeds(setDoc(doc(fresh, deletion), asked))).then(() => true, () => false));
   check('a waiting request CAN be withdrawn, a running one CANNOT', await (async () => {

@@ -86,5 +86,6 @@ Pembeli mengajukan dari Pengaturan Akun. Job 15 menit menghapus data pribadi dan
 
 - Keputusan pemilik: akun hanya dihapus bila tidak ada sangkutan apa pun. Yang menahan: pesanan berjalan, retur atau masa pengajuannya, refund, pesanan lunas yang batal tanpa refund, pembayaran yang diperiksa, jeda COD, dan akses staf.
 - Selama permintaan menunggu, checkout akun itu ditutup.
-- Login Firebase dihapus hanya di project yang khusus ZARQA. Di staging login dibiarkan, karena Auth dipakai bersama aplikasi lain.
+- Login Firebase dihapus hanya di project yang khusus ZARQA. Di staging login dibiarkan dan tidak dibaca, karena Auth dipakai bersama aplikasi lain. Di produksi, akun layanan Functions butuh izin membaca dan menghapus akun Auth; tanpa itu permintaan tertahan di status `processing`.
+- Rules menolak permintaan dari akun yang memegang klaim staf.
 - Akun layanan Functions butuh izin membaca daftar dan menghapus objek di bucket ZARQA. Tanpa izin itu, permintaan berhenti di status `photos` dan dicoba lagi. Runtime staging sudah punya izin itu lewat role kustom `zarqaStagingPhotoCleaner`; produksi butuh yang setara.
