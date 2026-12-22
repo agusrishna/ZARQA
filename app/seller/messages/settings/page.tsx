@@ -4,23 +4,38 @@ import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useRole } from '@/lib/auth/useRole';
 import { saveChatSettings, useChatSettings } from '@/lib/data/chatSettings';
+import { saveAiEnabled, useAiEnabled } from '@/lib/data/aiAssist';
 import { FieldRow, FormCard, SwitchRow, boxInput, inlineInput } from '@/components/seller/product/FormUi';
 import { ErrorNote, Loading } from '@/components/seller/SellerUi';
 import { CHAT_TEXT_MAX, DAY_NAMES, DEFAULT_CHAT, FAQ_MAX, FAQ_QUESTION_MAX, checkChatSettings, type ChatSettings } from '@/lib/chat/settings';
 
 export default function ChatSettingsPage() {
-  const { hasRole, loading } = useRole();
+  const { hasRole, isOwner, loading } = useRole();
   const { settings, error } = useChatSettings();
   if (loading || settings === undefined) return <Loading />;
   if (!hasRole('customer_support')) return <p className="text-neutral-700">Pengaturan chat hanya untuk owner dan staf layanan pelanggan.</p>;
   if (error) return <ErrorNote>{error}</ErrorNote>;
-  return <Form initial={settings ?? DEFAULT_CHAT} />;
+  return <Form initial={settings ?? DEFAULT_CHAT} isOwner={isOwner} />;
 }
 
 const toTime = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 const toMinutes = (time: string) => { const [h, m] = time.split(':').map(Number); return h * 60 + m; };
 
-function Form({ initial }: { initial: ChatSettings }) {
+/** Saved at once, apart from the form: only the owner may switch it. */
+function AiCard() {
+  const { enabled } = useAiEnabled();
+  const [error, setError] = useState('');
+  return (
+    <FormCard label="Bantuan AI">
+      <SwitchRow title="Bantuan AI untuk staf" detail="Menyusun konsep balasan chat dan menjawab pertanyaan di Asisten Penjual. Langsung tersimpan." checked={enabled === true}
+        onChange={(on) => { setError(''); saveAiEnabled(on).catch(() => setError('Belum tersimpan. Coba lagi.')); }} />
+      <p className="px-3 pb-3 text-xs text-neutral-600">Staf selalu memeriksa konsepnya sebelum mengirim. Isi chat, data pesanan, dan produk diproses Google; nama, nomor, dan alamat akun pembeli tidak ikut dikirim.</p>
+      {error && <p role="alert" className="px-3 pb-3 text-sm text-red-700">{error}</p>}
+    </FormCard>
+  );
+}
+
+function Form({ initial, isOwner }: { initial: ChatSettings; isOwner: boolean }) {
   const [form, setForm] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -76,6 +91,7 @@ function Form({ initial }: { initial: ChatSettings }) {
         ))}
         {form.faqOn && form.faq.length < FAQ_MAX && <button type="button" onClick={() => edit({ faq: [...form.faq, { q: '', a: '' }] })} className="flex min-h-12 w-full items-center justify-center gap-2 text-sm text-accent"><Plus size={16} aria-hidden="true" />Tambah pertanyaan ({form.faq.length}/{FAQ_MAX})</button>}
       </FormCard>
+      {isOwner && <AiCard />}
       <p className="px-1 text-xs text-neutral-600">Balasan otomatis tidak dihitung sebagai chat yang sudah dibalas. Pesan pembeli tetap menunggu jawaban staf.</p>
       {message && <p role={message.ok ? 'status' : 'alert'} className={`rounded-xl p-3 text-sm ${message.ok ? 'bg-accent-soft text-accent' : 'bg-red-50 text-red-800'}`}>{message.text}</p>}
       <button type="submit" disabled={busy} className="min-h-12 rounded-lg bg-accent text-base font-medium text-white disabled:opacity-40">{busy ? 'Menyimpan…' : 'Simpan'}</button>

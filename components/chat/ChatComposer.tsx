@@ -25,7 +25,7 @@ export function ChatComposer({ draft, onDraft, onSend, onPhoto, tools, disabled,
           className="flex size-11 shrink-0 items-center justify-center text-neutral-700">{panel === 'tools' ? <X size={26} aria-hidden /> : <CirclePlus size={26} aria-hidden />}</button>
         <div className="flex min-w-0 flex-1 items-end rounded-3xl border border-neutral-300 bg-white pl-4 pr-1">
           <label htmlFor="chat-draft" className="sr-only">Tulis pesan</label>
-          <textarea id="chat-draft" value={draft} rows={draft.includes('\n') || draft.length > 60 ? 4 : 1} maxLength={MESSAGE_MAX_CHARS} onChange={(e) => onDraft(e.target.value)} placeholder="Tulis pesan…"
+          <textarea id="chat-draft" value={draft} rows={draft.includes('\n') ? 4 : Math.min(4, Math.ceil(draft.length / 25) || 1)} maxLength={MESSAGE_MAX_CHARS} onChange={(e) => onDraft(e.target.value)} placeholder="Tulis pesan…"
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); onSend(); } }}
             className="min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base outline-none" />
           <button type="button" aria-label="Emoji" aria-expanded={panel === 'emoji'} onClick={() => setPanel(panel === 'emoji' ? null : 'emoji')} className="flex size-11 shrink-0 items-center justify-center text-neutral-600"><Smile size={24} aria-hidden /></button>

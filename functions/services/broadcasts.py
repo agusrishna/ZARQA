@@ -15,6 +15,7 @@ from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from services.buyer_notifications import NOTICE_SOURCE
+from services.push import push_to_buyers
 
 MIN_GAP = datetime.timedelta(hours=24)
 PAGE = 300
@@ -69,7 +70,7 @@ def send_broadcast(db, broadcast_id, now=None):
     if not data:
         return 0
     notice = notice_for(broadcast_id, data)
-    sent, cursor = 0, None
+    sent, cursor, reached = 0, None, []
     while sent < MAX_RECIPIENTS:
         query = (db.collection_group('preferences').where(filter=FieldFilter('zarqaPromotions', '==', True))
                  .order_by('__name__').limit(PAGE))
@@ -83,6 +84,7 @@ def send_broadcast(db, broadcast_id, now=None):
             try:
                 db.collection('users').document(uid).collection('notifications').document(f'broadcast-{broadcast_id}').create(notice)
                 sent += 1
+                reached.append(uid)
             except AlreadyExists:
                 pass
         if len(docs) < PAGE:
@@ -90,4 +92,5 @@ def send_broadcast(db, broadcast_id, now=None):
         cursor = docs[-1]
     db.collection('zarqa_broadcasts').document(broadcast_id).update(
         {'status': 'sent', 'recipients': sent, 'sentAt': firestore.SERVER_TIMESTAMP})
+    push_to_buyers(db, reached, [(f'broadcast-{broadcast_id}', notice)])
     return sent

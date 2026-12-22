@@ -4,6 +4,7 @@ import { TopSearchBar } from '@/components/customer/TopSearchBar';
 import { CartProvider } from '@/lib/data/cart';
 import { BottomNav } from '@/components/customer/BottomNav';
 import { AttributionCapture } from '@/components/customer/AttributionCapture';
+import { PushRefresh } from '@/components/PushRefresh';
 import { VisitTracker } from '@/components/customer/VisitTracker';
 
 const SNAP_JS_SRC =
@@ -23,6 +24,7 @@ export default function CustomerLayout({ children }: { children: ReactNode }) {
       )}
       <AttributionCapture />
       <VisitTracker />
+      <PushRefresh audience="buyer" />
       <CartProvider>
         <TopSearchBar />
         <main className="flex-1 pb-20 lg:pb-0">{children}</main>

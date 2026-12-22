@@ -12,6 +12,7 @@ from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
+from services.push import push_to_buyers
 from services.buyer_notifications import NOTICE_SOURCE, muted_kinds
 
 KIND = 'product'
@@ -64,6 +65,7 @@ def _notify(db, uid, notice_id, fields):
     try:
         db.collection('users').document(uid).collection('notifications').document(notice_id).create(
             {**fields, 'orderId': '', 'kind': KIND, 'source': NOTICE_SOURCE, 'read': False, 'createdAt': firestore.SERVER_TIMESTAMP})
+        push_to_buyers(db, [uid], [(notice_id, fields)])
         return True
     except AlreadyExists:
         return False

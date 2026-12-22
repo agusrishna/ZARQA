@@ -3,30 +3,30 @@ Browse home and campaigns,buyer discovery,must,yes,partial,Marketplace-style hom
 Browse categories,buyer discovery,must,yes,partial,Two-pane category browser and category pages with sort tabs and a filter sheet; no nested categories and the whole active catalog is read per visit
 Search and sort products,buyer discovery,must,yes,partial,Ranked multi-word search across name category variants and description with typo tolerance six sorts and URL pages; whole active catalog is read per visit and needs a search index before the catalog grows past a few hundred products
 Filter by size color price and stock,buyer discovery,should,yes,yes,Category and search pages filter size colour price and stock on the same variant with counts and shareable URLs
-Product media and variant selection,buyer product,must,yes,partial,Gallery with photos and video specifications and SKU selection; real media on staging pending
+Product media and variant selection,buyer product,must,yes,yes,Gallery with photos and video specifications and SKU selection; Proven on staging 23 December 2026: video and real product orders
 Size guide and care details,buyer product,should,yes,partial,Size guide display and seller editing merged; production validation pending
 Ratings and verified reviews,buyer product,should,yes,yes,Buyers rate and review after completing an order; Rules allow one review per product and order; proven end to end on a phone screen with emulators
 Wishlist,buyer retention,should,yes,yes,Wishlist route exists
 Cart selection and quantity,buyer checkout,must,yes,yes,Cart route and selected items exist; one in-app reminder (can be muted) for a cart idle for a day
 Buy now separate from cart,buyer checkout,must,yes,yes,Separate purchase intent tested locally
-Address book and area picker,buyer checkout,must,yes,partial,Local and optional provider area lookup exist
-Shipping quote and delivery estimate,buyer checkout,must,yes,partial,Mock flow works; provider validation pending
+Address book and area picker,buyer checkout,must,yes,yes,Address book with provider area lookup and an optional map point; Proven on staging 23 December 2026: orders to real Biteship areas
+Shipping quote and delivery estimate,buyer checkout,must,yes,yes,Live Biteship quotes per service with shipping vouchers; Proven on staging 23 December 2026: JNE J&T and an instant courier
 Voucher application and clear savings,buyer checkout,must,yes,yes,One goods voucher and one shipping voucher combine and the best shipping voucher is picked automatically; both used on a paid staging order
 Idempotent payment recovery,buyer checkout,must,yes,partial,Checkout and reconciliation exist; staging unverified
 Order list and status tabs,buyer orders,must,yes,yes,Bounded cursor pages separate preparing from shipped and keep URL tabs; reopening an unpaid order from the list is proven end to end with emulators
-Shipment tracking timeline,buyer orders,must,yes,partial,History and status display merged; live provider validation pending
+Shipment tracking timeline,buyer orders,must,yes,yes,History and status display moved by the Biteship webhook; Proven on staging 23 December 2026: a COD order followed to delivered
 Cancel and return request,buyer aftersales,must,yes,partial,Reason item and photo form with a deadline; refunds run through Midtrans or a recorded bank transfer; staging proof pending
 Verified postpurchase review,buyer aftersales,should,yes,yes,Buyer completes a delivered order then reviews it; proven end to end on a phone screen with emulators
 Buyer seller messaging,buyer support,should,yes,partial,Asynchronous order messages staff inbox and reply templates that learn from staff habits exist with a buyer limit of 10 messages per order per hour; buyers can also ask the shop about a product before ordering; push notifications remain open
-Buyer notifications,buyer support,should,yes,partial,In-app order notices with unread badge and preferences plus restock requests per size and favourite price drops; push and email remain open
+Buyer notifications,buyer support,should,yes,partial,In-app order notices with unread badge and preferences plus restock requests per size and favourite price drops; optional push per device built and tested locally with real delivery unproven; email remains open
 Seller task dashboard,seller dashboard,must,yes,partial,Phone-first seller home with to-do counts icon menu today versus yesterday advice cards shop news and guides; staging acceptance remains open
-Seller order queue and filters,seller orders,must,yes,partial,Order tabs by stage with sub-filters sort sheet deadline notes order cards on phones and a table on desktop plus ID and waybill search; needs seven new Firestore indexes on staging
-Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and labels exist; live provider unverified
+Seller order queue and filters,seller orders,must,yes,yes,Order tabs by stage with sub-filters sort sheet deadline notes order cards on phones and a table on desktop plus ID and waybill search; indexes ready and used by the owner on staging
+Seller order detail and fulfillment,seller orders,must,yes,yes,Pickup waybill and labels in several paper sizes; Proven on staging 23 December 2026: JNE pickup accepted with a waybill
 Bulk shipment and label print,seller logistics,must,yes,partial,Bulk pickup and label selection have separate eligibility counts and partial response feedback; live provider recovery remains open
-Shipment exception handling,seller logistics,must,yes,partial,Staff reship or cancel for refund a failed or returned parcel with buyer notices and record which returned units go back to stock; cancelling refunds the buyer in full and restocks goods the courier never took
+Shipment exception handling,seller logistics,must,yes,yes,Staff reship or cancel for refund a failed or returned parcel with buyer notices and record which returned units go back to stock; Proven on staging 23 December 2026: an order without a driver was reshipped until it arrived
 Return and refund review,seller aftersales,must,yes,partial,Review amount and inspection lead to an automatic refund; silence is decided automatically; seller and buyer negotiation and disputes remain open
 Product CRUD with SKU matrix,seller catalog,must,yes,partial,Phone-first product list and form with colour and size matrix batch edit category attributes size chart weight per size purchase limits and archive; package size and scheduled publishing exist; condition remains open
-Product media management,seller catalog,must,yes,partial,Up to nine photos uploaded from the phone with reordering plus one video under 10 MB; production verification pending
+Product media management,seller catalog,must,yes,yes,Up to nine photos uploaded from the phone with reordering plus one video under 10 MB; used on staging
 Bulk product import export,seller catalog,should,yes,yes,Owner exports products as CSV (one row per variant) and imports with a per-product preview and per-row results; stock is checked against reserved units and concurrent sales
 Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; per-SKU stock history with actor and a low-stock dashboard card exist; warehouse managers record stock counts that set stock with an audited history entry; multi-warehouse remains open
 Store vouchers,seller promotion,must,yes,partial,Bounded admin pages atomic payment-aware quota and an owner margin guard warn about products a voucher could sell below HPP; shipping vouchers cut the courier fee and combine with one goods voucher; a voucher can be limited to chosen products or variants
@@ -47,7 +47,7 @@ Seller marketing hub,seller promotion,should,yes,yes,Marketing centre with live 
 Seller notification inbox,seller dashboard,should,yes,yes,Categories with latest item and unread count per kind plus mark all read; push and email remain open
 Seven-day sales performance,seller analytics,should,yes,yes,Performance page with sales and product tabs five period choices comparison with the previous period an interactive chart traffic sources and product ranking
 Seller settlement and transaction history,seller finance,should,yes,partial,Order income (in progress and completed) and transaction history views exist; payouts are recorded by hand; automatic provider settlement absent
-Seller assistant,seller settings,could,yes,partial,Written guide assistant with topic tabs search and shortcuts to the right page; no generative AI until the owner adds an API
+Seller assistant,seller settings,could,yes,partial,Written guide assistant with topic tabs search and shortcuts; when the owner allows it Gemini on Vertex AI answers from the guides and drafts chat replies staff review; built and tested locally
 Newsletter opt in,buyer retention,could,yes,no,Requires consent record unsubscribe and delivery provider
 Staff roles and audit,seller settings,must,yes,partial,Owner assigns multiple roles and audit log records staff writes and actions; owners cannot be demoted from the staff page and a dry-run owner transfer tool exists; removing a role ends the staff member's sessions at once; live transfer verification remains a release gate
 Warehouse and courier settings,seller settings,should,yes,yes,Owner sets warehouse contact address origin area and enabled couriers; rates checkout and pickups use them with the server config as fallback; multiple warehouses remain open
@@ -57,4 +57,4 @@ Pre-order products,seller catalog,must,yes,yes,Days to ship from 3 to 30 set per
 Cash on delivery,checkout and orders,must,yes,yes,Owner switch with order limit buyer fee and pause after undelivered parcels; courier collects through Biteship; a staging JNE order was delivered and marked paid
 Per-service courier switches,seller settings,should,yes,yes,Switch per service in five groups with an instant pause COD per group and automatic driver calls; a staging Grab instant order was delivered while the automatic call is proven on the emulator only
 Account deletion,platform,must,yes,yes,Buyer asks with their password; personal data photos and login go and orders stay anonymous; completed on staging where the shared login is kept
-Privacy policy and terms,platform,must,yes,partial,Draft pages describe what the app stores; owner and legal approval pending
+Privacy policy and terms,platform,must,yes,yes,Pages describe what the app stores; approved by the owner 23 December 2026 (the push and AI lines added the same day still need the owner)

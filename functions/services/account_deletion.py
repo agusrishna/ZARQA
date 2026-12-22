@@ -20,6 +20,7 @@ from firebase_admin import storage
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
+from services.push import forget_devices
 from services.cod import clean_settings as cod_settings
 from services.return_settings import DAY, load_return_settings
 from services.returns_service import CLOSED_STATES, delivered_at
@@ -172,6 +173,7 @@ def delete_account(uid):
         for collection in ('users', 'carts', 'zarqa_shop_chats', 'zarqa_customers', 'zarqa_loyalty'):
             db.recursive_delete(db.collection(collection).document(uid))
         db.collection('order_chats').document(f'shop-{uid}').delete()
+        forget_devices(db, uid)
         if login and owns_auth_project():
             admin_auth.delete_user(uid)
     try:

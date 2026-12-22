@@ -8,6 +8,7 @@ import {
   assertFails,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import { createHash } from 'crypto';
 import { readFileSync } from 'fs';
 import { Timestamp, addDoc, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, increment, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 
@@ -608,6 +609,30 @@ async function main() {
     await testEnv.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(deletion).set({ status: 'blocked', reason: 'order' }));
     await assertSucceeds(setDoc(doc(fresh, deletion), asked));
   })().then(() => true, () => false));
+
+  const push = (uid: string, staff: boolean, token = 'token-token-token-token') => ({
+    id: `zarqa_push_devices/${createHash('sha256').update(token).digest('hex')}-${staff ? 'staff' : 'buyer'}`, data: { uid, token, staff, updatedAt: serverTimestamp() } });
+  const staffPhone = testEnv.authenticatedContext('support-push', { zarqa_roles: ['customer_support'] }).firestore();
+  const ownerDb = testEnv.authenticatedContext('owner-push', { zarqa_roles: ['owner'] }).firestore();
+  check('a device registers for its own user, and only staff for staff notices', await (async () => {
+    const mine = push('customer-uid', false);
+    await assertSucceeds(setDoc(doc(fresh, mine.id), mine.data));
+    await assertFails(getDoc(doc(otherCustomer, mine.id)));
+    await assertFails(deleteDoc(doc(otherCustomer, mine.id)));
+    await assertFails(setDoc(doc(fresh, 'zarqa_push_devices/guess-buyer'), mine.data));
+    await assertFails(setDoc(doc(fresh, push('other-uid', false).id), push('other-uid', false).data));
+    await assertFails(setDoc(doc(fresh, push('customer-uid', true).id), push('customer-uid', true).data));
+    await assertSucceeds(setDoc(doc(staffPhone, push('support-push', true).id), push('support-push', true).data));
+    await assertSucceeds(deleteDoc(doc(fresh, mine.id)));
+  })().then(() => true, (e) => { console.error(e); return false; }));
+  check('only the owner switches AI help, and only staff see it', await (async () => {
+    const on = { enabled: true, updatedAt: serverTimestamp() };
+    await assertFails(setDoc(doc(staffPhone, 'zarqa_settings/ai'), on));
+    await assertSucceeds(setDoc(doc(ownerDb, 'zarqa_settings/ai'), on));
+    await assertSucceeds(getDoc(doc(staffPhone, 'zarqa_settings/ai')));
+    await assertFails(getDoc(doc(fresh, 'zarqa_settings/ai')));
+    await assertFails(getDoc(doc(ownerDb, 'zarqa_ai_usage/2026-12-23')));
+  })().then(() => true, (e) => { console.error(e); return false; }));
 
   await testEnv.cleanup();
 

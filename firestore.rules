@@ -132,6 +132,21 @@ service cloud.firestore {
 
     // A single ZARQA-owned merchandising document. This does not overlap
     // with generic collections used by other apps in the shared project.
+    // Phones and browsers that asked for push notices. The id is the token's
+    // hash, so only a device that holds the token can register it.
+    match /zarqa_push_devices/{deviceId} {
+      allow get: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'token', 'staff', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.token is string && request.resource.data.token.size() >= 20 && request.resource.data.token.size() <= 4096
+        && request.resource.data.staff is bool
+        && (!request.resource.data.staff || isStaff())
+        && deviceId == hashing.sha256(request.resource.data.token).toHexString().lower() + (request.resource.data.staff ? '-staff' : '-buyer')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
     // Staff notices, written only by Cloud Functions (paid orders, buyer
     // questions, return requests, shipping problems).
     match /zarqa_staff_notices/{noticeId} {
@@ -612,6 +627,16 @@ service cloud.firestore {
     match /zarqa_chat_daily/{date} {
       allow read: if isOwner() || hasRole('customer_support') || hasRole('operations');
       allow write: if false;
+    }
+
+    // AI help for staff; Functions refuse requests while it is off.
+    match /zarqa_settings/ai {
+      allow read: if isStaff();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['enabled', 'updatedAt'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
     }
 
     match /zarqa_settings/broadcast_state {

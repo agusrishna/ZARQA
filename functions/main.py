@@ -12,7 +12,7 @@ from firebase_admin import auth as admin_auth
 from google.cloud import firestore
 
 from shared.auth_guard import require_role
-from shared.role_claim import assign_zarqa_roles, validate_roles, ROLES_CLAIM
+from shared.role_claim import STAFF_ROLES, assign_zarqa_roles, validate_roles, ROLES_CLAIM
 from shared.config import BITESHIP_WEBHOOK_SECRET, PRODUCTION_PROVIDER_SECRETS, STAGING_PROVIDER_SECRETS
 from shared.firestore_client import database_id, db, is_production, is_staging
 from services.broadcasts import send_broadcast
@@ -21,7 +21,7 @@ from services.loyalty import earn_for_order, expire_inactive, take_back_for_refu
 from services.cart_reminders import send_cart_reminders
 from services.attribution import record_order_attribution
 from services.visit_analytics import AnalyticsError, record_events
-from adapters import biteship, midtrans
+from adapters import biteship, midtrans, vertex
 from services.checkout_timing import CheckoutTiming
 from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items
 from services.stock_service import InsufficientStockError
@@ -50,6 +50,8 @@ from services.payment_attempts import (
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
 from services.order_chat import record_message, record_shop_message
 from services.product_schedule import publish_due_products
+from services.push import forget_devices
+from services.ai_assist import AssistError, answer_question, draft_reply
 from services.audit_log import purge_old_audit, record_action, record_write
 from services.stock_history import purge_old_stock_history, record_stock_changes, refresh_low_stock
 from services.stock_count import StockCountError, record_stock_count
@@ -1109,9 +1111,32 @@ if not is_staging:
                 code=https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
                 message=str(exc),
             ) from exc
+        if not roles:
+            forget_devices(db, target_uid)
         record_action(req.auth.uid, 'role_changed', 'user', target_uid,
                       'Akses staf diubah', {'roles': ', '.join(roles) if roles else 'none'})
         return {'ok': True}
+
+
+@https_fn.on_call()
+def ai_assist(req: https_fn.CallableRequest) -> dict:
+    """AI help for staff; the result is a draft they read before using it."""
+    data = req.data if isinstance(req.data, dict) else {}
+    kind, buyer_id, order_id = data.get('kind'), data.get('buyerId'), data.get('orderId')
+    try:
+        if kind == 'reply':
+            require_role(req, {'customer_support', 'operations'})
+            if not all(isinstance(value, str) and re.fullmatch(r'[\w-]{1,128}', value) for value in (buyer_id, order_id or 'none')):
+                raise AssistError('Percakapan tidak ditemukan.')
+            return draft_reply(db, buyer_id, order_id or None)
+        if kind == 'guide':
+            require_role(req, set(STAFF_ROLES))
+            return answer_question(db, data.get('question'), data.get('guides'))
+    except AssistError as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(exc)) from exc
+    except vertex.AiError as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAVAILABLE, 'AI sedang tidak bisa menjawab. Coba lagi sebentar lagi.') from exc
+    raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, 'Unknown request.')
 
 
 @scheduler_fn.on_schedule(schedule='every 5 minutes', timeout_sec=120)

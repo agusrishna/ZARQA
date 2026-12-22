@@ -5,10 +5,11 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ChevronRight, LifeBuoy, SendHorizontal } from 'lucide-react';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { askGuide, useAiEnabled } from '@/lib/data/aiAssist';
 import { HELP_GROUPS, HELP_TOPICS, helpForGroup, searchHelp, type HelpTopic } from '@/lib/seller/help';
 import { PillButton, PillRow, TabButton } from '@/components/seller/SellerUi';
 
-interface Entry { id: number; question: string; topic?: HelpTopic; matches?: HelpTopic[] }
+interface Entry { id: number; question: string; topic?: HelpTopic; matches?: HelpTopic[]; ai?: string }
 
 const QUICK = ['Cetak resi', 'Stok menipis', 'Flash sale', 'Pencairan dana', 'Retur'];
 
@@ -19,16 +20,31 @@ function Assistant() {
   const [group, setGroup] = useState<string>('recommended');
   const [entries, setEntries] = useState<Entry[]>(() => (linked ? [{ id: 0, question: linked.question, topic: linked }] : []));
   const [text, setText] = useState('');
+  const { enabled: aiOn } = useAiEnabled();
+  const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => { if (entries.length) end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [entries]);
 
   const add = (entry: Omit<Entry, 'id'>) => setEntries((all) => [...all, { ...entry, id: all.length }]);
 
-  function ask(question: string) {
+  async function ask(question: string) {
     const clean = question.trim();
     if (!clean) return;
     const matches = searchHelp(clean);
+    if (aiOn && !busy) {
+      setText('');
+      setBusy(true);
+      try {
+        const { text: ai, topic } = await askGuide(clean);
+        add({ question: clean, ai, topic: HELP_TOPICS.find((t) => t.id === topic) });
+        return;
+      } catch {
+        // The written guides still answer.
+      } finally {
+        setBusy(false);
+      }
+    }
     add(matches.length === 1 ? { question: clean, topic: matches[0] } : { question: clean, matches });
     setText('');
   }
@@ -62,7 +78,11 @@ function Assistant() {
           <div key={entry.id} className="grid gap-2">
             <p className="max-w-[85%] justify-self-end rounded-2xl rounded-br-sm bg-accent px-4 py-2 text-sm text-white">{entry.question}</p>
             <div className="max-w-[90%] rounded-2xl rounded-bl-sm bg-white px-4 py-3 text-sm text-neutral-800">
-              {entry.topic ? (
+              {entry.ai ? (
+                <><p className="whitespace-pre-line">{entry.ai}</p>
+                  {entry.topic && <Link href={entry.topic.href} className="mt-2 inline-block font-semibold text-accent">{entry.topic.action} ›</Link>}
+                  <p className="mt-2 text-xs text-neutral-600">Dijawab AI dari panduan ZARQA. Bisa keliru.</p></>
+              ) : entry.topic ? (
                 <><p>{entry.topic.answer}</p><Link href={entry.topic.href} className="mt-2 inline-block font-semibold text-accent">{entry.topic.action} ›</Link></>
               ) : entry.matches?.length ? (
                 <><p>Mungkin ini yang kamu cari:</p>
@@ -71,17 +91,18 @@ function Assistant() {
             </div>
           </div>
         ))}
+        {busy && <p role="status" className="px-1 text-sm text-neutral-600">Mencari jawaban…</p>}
         <div ref={end} className="scroll-mb-40" />
       </div>
 
       <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-neutral-200 bg-neutral-100 px-3 py-2 lg:bottom-0">
         <div className="mx-auto grid grid-cols-1 max-w-2xl gap-2">
-          <PillRow label="Pencarian cepat">{QUICK.map((q) => <PillButton key={q} active={false} onClick={() => ask(q)}>{q}</PillButton>)}</PillRow>
-          <form onSubmit={(event) => { event.preventDefault(); ask(text); }} className="flex items-center gap-2 rounded-full bg-white py-1 pl-4 pr-1">
+          <PillRow label="Pencarian cepat">{QUICK.map((q) => <PillButton key={q} active={false} onClick={() => void ask(q)}>{q}</PillButton>)}</PillRow>
+          <form onSubmit={(event) => { event.preventDefault(); void ask(text); }} className="flex items-center gap-2 rounded-full bg-white py-1 pl-4 pr-1">
             <label className="min-w-0 flex-1"><span className="sr-only">Cari panduan</span>
               <input value={text} onChange={(event) => setText(event.target.value)} maxLength={120} placeholder="Cari panduan, misalnya cetak resi" className="w-full bg-transparent py-2 text-base text-neutral-900 outline-none" />
             </label>
-            <button type="submit" disabled={!text.trim()} aria-label="Cari" className="flex size-10 items-center justify-center rounded-full bg-accent text-white disabled:opacity-40"><SendHorizontal size={18} aria-hidden="true" /></button>
+            <button type="submit" disabled={busy || !text.trim()} aria-label="Cari" className="flex size-10 items-center justify-center rounded-full bg-accent text-white disabled:opacity-40"><SendHorizontal size={18} aria-hidden="true" /></button>
           </form>
         </div>
       </div>
