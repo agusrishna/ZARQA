@@ -77,4 +77,4 @@ Pembeli mengajukan dari Pengaturan Akun. Job 15 menit menghapus data pribadi dan
 - Selama permintaan menunggu, checkout akun itu ditutup.
 
 - Login Firebase dihapus hanya di project yang khusus ZARQA. Di staging login dibiarkan, karena Auth dipakai bersama aplikasi lain.
-- Akun layanan Functions butuh izin membaca daftar dan menghapus objek di bucket ZARQA. Tanpa izin itu, permintaan berhenti di status `photos` dan dicoba lagi. Runtime staging belum punya izin ini.
+- Akun layanan Functions butuh izin membaca daftar dan menghapus objek di bucket ZARQA. Tanpa izin itu, permintaan berhenti di status `photos` dan dicoba lagi. Runtime staging sudah punya izin itu lewat role kustom `zarqaStagingPhotoCleaner`; produksi butuh yang setara.
