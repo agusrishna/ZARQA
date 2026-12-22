@@ -3,7 +3,7 @@ Browse home and campaigns,buyer discovery,must,yes,partial,Marketplace-style hom
 Browse categories,buyer discovery,must,yes,partial,Two-pane category browser and category pages with sort tabs and a filter sheet; no nested categories and the whole active catalog is read per visit
 Search and sort products,buyer discovery,must,yes,partial,Ranked multi-word search across name category variants and description with typo tolerance six sorts and URL pages; whole active catalog is read per visit and needs a search index before the catalog grows past a few hundred products
 Filter by size color price and stock,buyer discovery,should,yes,yes,Category and search pages filter size colour price and stock on the same variant with counts and shareable URLs
-Product media and variant selection,buyer product,must,yes,partial,Gallery and SKU selection exist; real media pending
+Product media and variant selection,buyer product,must,yes,partial,Gallery with photos and video specifications and SKU selection; real media on staging pending
 Size guide and care details,buyer product,should,yes,partial,Size guide display and seller editing merged; production validation pending
 Ratings and verified reviews,buyer product,should,yes,partial,Review flow exists but production validation pending
 Wishlist,buyer retention,should,yes,yes,Wishlist route exists
@@ -25,8 +25,8 @@ Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and la
 Bulk shipment and label print,seller logistics,must,yes,partial,Bulk pickup and label selection have separate eligibility counts and partial response feedback; live provider recovery remains open
 Shipment exception handling,seller logistics,must,yes,partial,Staff reship or cancel for refund a failed or returned parcel with buyer notices and record which returned units go back to stock; actual refund transfer stays manual
 Return and refund review,seller aftersales,must,yes,partial,Return review exists; money movement manual
-Product CRUD with SKU matrix,seller catalog,must,yes,partial,Product pages and core publish validation exist; media workflow gaps
-Product media management,seller catalog,must,yes,partial,Storage integration needs production verification
+Product CRUD with SKU matrix,seller catalog,must,yes,partial,Phone-first product list and form with colour and size matrix batch edit category attributes size chart weight per size purchase limits and archive; scheduled publishing condition and package dimensions remain open
+Product media management,seller catalog,must,yes,partial,Up to nine photos uploaded from the phone with reordering plus one video under 10 MB; production verification pending
 Bulk product import export,seller catalog,should,yes,yes,Owner exports products as CSV (one row per variant) and imports with a per-product preview and per-row results; stock is checked against reserved units and concurrent sales
 Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; per-SKU stock history with actor and a low-stock dashboard card exist; warehouse managers record stock counts that set stock with an audited history entry; multi-warehouse remains open
 Store vouchers,seller promotion,must,yes,partial,Bounded admin pages atomic payment-aware quota and an owner margin guard warn about products a voucher could sell below HPP; promotion stacking rules remain open
@@ -53,3 +53,4 @@ Staff roles and audit,seller settings,must,yes,partial,Owner assigns multiple ro
 Warehouse and courier settings,seller settings,should,yes,yes,Owner sets warehouse contact address origin area and enabled couriers; rates checkout and pickups use them with the server config as fallback; multiple warehouses remain open
 Shopee wallet and seller balance,seller finance,could,yes,skip,Shopee financial account cannot be reproduced
 Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision
+Pre-order products,seller catalog,must,yes,partial,Days to ship from 3 to 30 set per product shown to buyers before payment stored on the order and used for the late-order count; staging validation pending

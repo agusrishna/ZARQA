@@ -1,5 +1,6 @@
+import Image from 'next/image';
 import { notFound } from 'next/navigation';
-import { Zap } from 'lucide-react';
+import { CalendarClock, Zap } from 'lucide-react';
 import { getBundlesForProduct, getRelatedProducts, getProductById, getTopPicks } from '@/lib/data/products';
 import { BundleOffer } from '@/components/customer/BundleOffer';
 import { StickyBuyBar } from '@/components/customer/StickyBuyBar';
@@ -14,6 +15,8 @@ import { StarRating } from '@/components/ui/StarRating';
 import { formatRupiah, formatSoldCount } from '@/lib/format';
 import { formatWibTime, priceTag } from '@/lib/product/flashSale';
 import { priceRange } from '@/lib/product/variantPrice';
+import { attributeRows } from '@/lib/product/attributes';
+import { preorderDays } from '@/lib/product/preorder';
 import { sizeGuideText } from '@/lib/product/sizeGuide';
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -31,9 +34,12 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   const priceText = !tag.flash && range.max > range.min
     ? `${formatRupiah(range.min)} – ${formatRupiah(range.max)}` : formatRupiah(tag.price);
 
+  const preorder = preorderDays(product);
+  const specs = attributeRows(product.attributes);
+
   return (
     <div className="mx-auto max-w-3xl pb-24">
-      <ProductGallery images={product.images} name={product.name} />
+      <ProductGallery images={product.images} name={product.name} videoUrl={product.videoUrl} />
 
       {tag.flash && (
         <p className="flex items-center justify-between gap-3 bg-accent px-4 py-2.5 text-sm text-white">
@@ -59,17 +65,38 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           <span>·</span>
           <span>{product.category}</span>
         </div>
+        {preorder > 0 && (
+          <p className="flex items-center gap-2 rounded-md bg-accent-soft px-3 py-2 text-sm text-neutral-800">
+            <CalendarClock size={18} className="shrink-0 text-accent" aria-hidden="true" />
+            <span><strong className="font-semibold text-accent">Pre-Order</strong> · dikirim paling lambat {preorder} hari setelah pembayaran</span>
+          </p>
+        )}
       </div>
 
       <ShopInfoBlock />
 
       <div className="space-y-2 p-4">
+        {specs.length > 0 && (
+          <>
+            <h2 className="text-sm font-semibold text-neutral-900">Spesifikasi</h2>
+            <dl className="grid grid-cols-[8.5rem_1fr] gap-x-3 gap-y-2 pb-3 text-sm">
+              {specs.map((row) => (
+                <div key={row.label} className="contents"><dt className="text-neutral-500">{row.label}</dt><dd className="break-words text-neutral-900">{row.value}</dd></div>
+              ))}
+            </dl>
+          </>
+        )}
         <h2 className="text-sm font-semibold text-neutral-900">Deskripsi</h2>
         <p className="whitespace-pre-line text-sm text-neutral-700">{product.description}</p>
         <p className="text-xs text-neutral-400">Berat: {product.weight_grams}g</p>
         <details className="rounded-md border border-neutral-200 p-3">
           <summary className="cursor-pointer text-sm font-semibold text-neutral-900">Panduan ukuran</summary>
-          <p className="mt-2 whitespace-pre-line text-sm text-neutral-700">{sizeGuideText(product.sizeGuide, product.category)}</p>
+          {product.sizeChartUrl && (
+            <Image src={product.sizeChartUrl} alt={`Tabel ukuran ${product.name}`} width={1600} height={1600} unoptimized className="mt-2 h-auto w-full rounded" />
+          )}
+          {(product.sizeGuide || !product.sizeChartUrl) && (
+            <p className="mt-2 whitespace-pre-line text-sm text-neutral-700">{sizeGuideText(product.sizeGuide, product.category)}</p>
+          )}
         </details>
       </div>
 

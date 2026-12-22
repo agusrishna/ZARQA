@@ -13,6 +13,7 @@ from services.checkout_timing import CheckoutTiming
 from shared.config import RESERVATION_TTL_HOURS
 from shared.firestore_client import db
 from services.loyalty import LoyaltyError, points_below_cost, read_redeem, stage_redeem
+from services.preorder import order_preorder, preorder_days
 from services.purchase_limit import (BUYER_ORDERS_SCANNED, PurchaseLimitError, buyer_limit, check_buyer_limits,
                                      check_purchase_limits, units_bought)
 from services.shipping_settings import load_shipping_settings
@@ -311,6 +312,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
             'price_at_purchase': price,
             **({'flash_sale_id': flash_id, 'regular_price': unit_price(data, variant)} if flash_id else {}),
             'weight_grams': shipping_item['weight'],
+            **({'preorder_days': preorder_days(data)} if preorder_days(data) else {}),
             'image': (data.get('images') or [''])[0],
         })
         item_costs.append({'sku': variant['sku'], 'hpp_at_purchase': hpp})
@@ -382,6 +384,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         **({'voucherCode': voucher_code.upper()} if voucher_code else {}),
         **({'bundles': bundles_applied} if bundles_applied else {}),
         **({'loyalty': {'points': redeem_points, 'value': points_discount}} if redeem_points else {}),
+        **order_preorder(order_items),
         'financials': financials,
         'shipping': {
             'courier': courier['courier_code'],

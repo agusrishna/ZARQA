@@ -1,10 +1,10 @@
-## Parity: 64.4 / 100
+## Parity: 64.1 / 100
 
 Penilaian inventaris kode terhadap [matriks fitur](features.csv) dan [screenshot referensi](screenshot-map.md), bukan kesiapan produksi atau klaim kesetaraan dengan Shopee. `partial` tetap memerlukan pengujian alur, izin, keadaan gagal, dan perangkat nyata.
 
-features 64.4  (51 counted, must-haves 4 of 27 done)
+features 64.1  (52 counted, must-haves 4 of 28 done)
 
-Not shippable yet: 23 must-have features are not done.
+Not shippable yet: 24 must-have features are not done.
 
 ## By area, weakest first
 - buyer product                 50.0  (3 features)
@@ -14,7 +14,7 @@ Not shippable yet: 23 must-have features are not done.
 - seller orders                 50.0  (2 features)
 - seller logistics              50.0  (2 features)
 - seller aftersales             50.0  (1 features)
-- seller catalog                59.1  (4 features)
+- seller catalog                57.1  (5 features)
 - buyer checkout                66.7  (6 features)
 - seller settings               66.7  (3 features)
 - seller finance                68.8  (3 features)
@@ -36,11 +36,12 @@ Not shippable yet: 23 must-have features are not done.
 - [must] buyer discovery: Search and sort products, partial  (Ranked multi-word search across name category variants and description with typo tolerance six sorts and URL pages; whole active catalog is read per visit and needs a search index before the catalog grows past a few hundred products)
 - [must] buyer orders: Order list and status tabs, partial  (Bounded cursor pages now separate preparing from shipped and keep URL tabs; staging browser validation remains open)
 - [must] buyer orders: Shipment tracking timeline, partial  (History and status display merged; live provider validation pending)
-- [must] buyer product: Product media and variant selection, partial  (Gallery and SKU selection exist; real media pending)
+- [must] buyer product: Product media and variant selection, partial  (Gallery with photos and video specifications and SKU selection; real media on staging pending)
 - [must] seller aftersales: Return and refund review, partial  (Return review exists; money movement manual)
 - [must] seller catalog: Inventory availability and reservation, partial  (Checkout reservations and seller edits use transactions; per-SKU stock history with actor and a low-stock dashboard card exist; warehouse managers record stock counts that set stock with an audited history entry; multi-warehouse remains open)
-- [must] seller catalog: Product CRUD with SKU matrix, partial  (Product pages and core publish validation exist; media workflow gaps)
-- [must] seller catalog: Product media management, partial  (Storage integration needs production verification)
+- [must] seller catalog: Pre-order products, partial  (Days to ship from 3 to 30 set per product shown to buyers before payment stored on the order and used for the late-order count; staging validation pending)
+- [must] seller catalog: Product CRUD with SKU matrix, partial  (Phone-first product list and form with colour and size matrix batch edit category attributes size chart weight per size purchase limits and archive; scheduled publishing condition and package dimensions remain open)
+- [must] seller catalog: Product media management, partial  (Up to nine photos uploaded from the phone with reordering plus one video under 10 MB; production verification pending)
 - [must] seller dashboard: Seller task dashboard, partial  (Phone-first seller home with to-do counts icon menu today versus yesterday advice cards shop news and guides; staging acceptance remains open)
 - [must] seller finance: Revenue fees and refunds ledger, partial  (Owner period summary of paid orders with shipping discount and paid-then-cancelled totals traced to orders; Midtrans fees courier cost return refunds and settlement pending)
 - [must] seller logistics: Bulk shipment and label print, partial  (Bulk pickup and label selection have separate eligibility counts and partial response feedback; live provider recovery remains open)

@@ -66,7 +66,7 @@ export function OrdersTable({
                   <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">Perlu tindakan</span>
                 )}
                 {needsPreparationReview(order, nowSeconds) && (
-                  <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">Belum diproses 24 jam sejak lunas</span>
+                  <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">Lewat batas kirim</span>
                 )}
                 {order.shipping.waybill_number && (
                   <span className="ml-1 font-mono text-xs text-neutral-500">({order.shipping.waybill_number})</span>

@@ -1,10 +1,12 @@
+import { Suspense } from 'react';
 import { ProductForm } from '@/components/seller/ProductForm';
+import { Loading } from '@/components/seller/SellerUi';
 
 export default function NewProductPage() {
   return (
-    <div className="space-y-3">
-      <h1 className="text-lg font-semibold text-neutral-900 max-lg:sr-only">Tambah Produk</h1>
-      <ProductForm />
-    </div>
+    <>
+      <h1 className="sr-only">Tambah produk</h1>
+      <Suspense fallback={<Loading />}><ProductForm /></Suspense>
+    </>
   );
 }

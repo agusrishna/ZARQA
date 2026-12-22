@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { getDownloadURL, ref } from 'firebase/storage';
 import { ImagePlus } from 'lucide-react';
 import { storage } from '@/lib/firebase/client';
-import { ChatPhotoError, prepareChatPhoto } from '@/lib/chat/photo';
+import { PhotoError, preparePhoto } from '@/lib/photos/prepare';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 
 /** A photo in a message. Storage rules decide who may open it. */
@@ -46,10 +46,10 @@ export function ChatPhotoButton({ disabled, onSend, className }: {
     setBusy(true);
     setError('');
     try {
-      const blob = await prepareChatPhoto(file);
+      const blob = await preparePhoto(file);
       setPhoto({ blob, url: URL.createObjectURL(blob) });
     } catch (cause) {
-      setError(cause instanceof ChatPhotoError ? cause.message : 'Foto belum bisa diproses.');
+      setError(cause instanceof PhotoError ? cause.message : 'Foto belum bisa diproses.');
     } finally {
       setBusy(false);
     }

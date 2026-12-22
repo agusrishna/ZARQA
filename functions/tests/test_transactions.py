@@ -151,6 +151,15 @@ def test_invalid_voucher_quota_cannot_reserve_stock(shop, quota):
     assert stock(ref) == [(1, 0), (1, 0)]
 
 
+def test_preorder_days_are_kept_on_the_order(shop):
+    ref,buy,_=shop
+    ready=db.collection('orders').document(buy('S')['order_id']).get().to_dict()
+    assert 'preorder' not in ready and 'preorder_days' not in ready['items'][0]
+    ref.update({'preorderDays':14})
+    order=db.collection('orders').document(buy('M')['order_id']).get().to_dict()
+    assert (order['preorder'],order['preorder_days'],order['items'][0]['preorder_days'])==(True,14,14)
+
+
 def test_duplicate(shop):
     ref,buy,_=shop
     with pytest.raises(InsufficientStockError):

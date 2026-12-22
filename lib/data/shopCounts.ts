@@ -1,12 +1,17 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Timestamp, collection, getCountFromServer, query, where, type Query } from 'firebase/firestore';
+import { Timestamp, collection, getCountFromServer, getDocs, limit, query, where, type Query } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import { useRole } from '@/lib/auth/useRole';
 import { tabConstraints } from '@/lib/data/orders';
 import { PROCESS_WITHIN_SECONDS, orderTabClauses } from '@/lib/seller/orderTabs';
+import { needsPreparationReview } from '@/lib/seller/orderAttention';
+import type { Order } from '@/lib/types/order';
 import { activeReturnStatuses } from '@/lib/types/returns';
+
+// Pre-orders waiting to ship, read to see which are still within their own period.
+const PREORDERS_READ = 200;
 
 export interface ShopCounts { toShip: number; late: number; refund: number; failed: number; returns: number; chats: number }
 
@@ -26,9 +31,20 @@ export function useShopCounts() {
       const count = (allowed: boolean, q: () => Query) => (allowed
         ? getCountFromServer(q()).then((r) => r.data().count, () => null) : Promise.resolve(null));
       const lateBefore = Timestamp.fromMillis(Date.now() - PROCESS_WITHIN_SECONDS * 1000);
+      // Paid over a day ago, less the pre-orders whose longer period has not passed.
+      const lateOrders = async () => {
+        const all = await count(canOrders, () => query(orders, where('status', '==', 'paid'), where('payment.paid_at', '<', lateBefore)));
+        if (!all) return all;
+        const now = Date.now() / 1000;
+        return getDocs(query(orders, where('status', '==', 'paid'), where('preorder', '==', true), limit(PREORDERS_READ))).then((snap) => {
+          const waiting = snap.docs.map((d) => d.data() as Order)
+            .filter((order) => needsPreparationReview({ ...order, preorder_days: undefined }, now) && !needsPreparationReview(order, now));
+          return Math.max(0, all - waiting.length);
+        }, () => null);
+      };
       const [toShip, late, refund, failed, returns, chats] = await Promise.all([
         count(canOrders, () => tab('to_ship')),
-        count(canOrders, () => query(orders, where('status', '==', 'paid'), where('payment.paid_at', '<', lateBefore))),
+        lateOrders(),
         count(canOrders, () => tab('cancelled', 'refund')),
         count(canOrders, () => tab('failed')),
         count(canReturns, () => query(collection(db, 'return_requests'), where('status', 'in', [...activeReturnStatuses]))),

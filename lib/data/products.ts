@@ -1,6 +1,8 @@
 import 'server-only';
 
 import { adminDb } from '@/lib/firebase/admin';
+import { preorderDays } from '@/lib/product/preorder';
+import { cleanAttributes } from '@/lib/product/attributes';
 import { DEFAULT_TOP_PICKS, parseTopPicks } from '@/lib/storefront/topPicks';
 import type { FlashSale, Product } from '@/lib/types/product';
 
@@ -21,9 +23,15 @@ function toProduct(id: string, data: FirebaseFirestore.DocumentData): Product {
     slug: data.slug,
     description: data.description,
     sizeGuide: typeof data.sizeGuide === 'string' ? data.sizeGuide : undefined,
+    sizeChartUrl: typeof data.sizeChartUrl === 'string' ? data.sizeChartUrl : undefined,
+    attributes: cleanAttributes(data.attributes),
     category: data.category,
     price: data.price,
     compareAtPrice: data.compareAtPrice ?? undefined,
+    preorderDays: preorderDays(data) || undefined,
+    minPerOrder: data.minPerOrder ?? undefined,
+    maxPerOrder: data.maxPerOrder ?? undefined,
+    maxPerBuyer: data.maxPerBuyer ?? undefined,
     flashSale: toFlashSale(data.flashSale),
     weight_grams: data.weight_grams,
     variants: data.variants ?? [],

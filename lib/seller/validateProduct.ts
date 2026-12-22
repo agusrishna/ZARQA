@@ -1,3 +1,4 @@
+import { PREORDER_MAX_DAYS, PREORDER_MIN_DAYS, preorderDays } from '@/lib/product/preorder';
 import type { ProductVariant } from '@/lib/types/product';
 
 type ProductDraft = {
@@ -9,6 +10,8 @@ type ProductDraft = {
   baseHpp?: number;
   maxPerOrder?: number;
   maxPerBuyer?: number;
+  minPerOrder?: number;
+  preorderDays?: number;
   variants: ProductVariant[];
 };
 
@@ -30,8 +33,18 @@ export function validateProductForSale(draft: ProductDraft): string | null {
   if (draft.maxPerOrder !== undefined && (!Number.isSafeInteger(draft.maxPerOrder) || draft.maxPerOrder < 1 || draft.maxPerOrder > 99)) {
     return 'Batas beli per pesanan harus bilangan bulat 1 sampai 99, atau kosong.';
   }
+  if (draft.minPerOrder !== undefined && (!Number.isSafeInteger(draft.minPerOrder) || draft.minPerOrder < 1 || draft.minPerOrder > 99)) {
+    return 'Minimal pembelian harus bilangan bulat 1 sampai 99.';
+  }
+  if ((draft.minPerOrder ?? 1) > Math.min(draft.maxPerOrder ?? 99, draft.maxPerBuyer ?? 99)) {
+    return 'Minimal pembelian tidak boleh lebih besar dari batas maksimalnya.';
+  }
+  if (draft.preorderDays !== undefined && !preorderDays(draft)) {
+    return `Masa Pre-Order harus ${PREORDER_MIN_DAYS} sampai ${PREORDER_MAX_DAYS} hari.`;
+  }
   if (draft.variants.length === 0) return 'Tambahkan paling sedikit satu varian.';
   const skus = new Set<string>();
+  const pairs = new Set<string>();
   for (const variant of draft.variants) {
     if (!variant.sku.trim() || variant.sku !== variant.sku.trim() || skus.has(variant.sku)) {
       return 'Setiap varian harus punya SKU unik tanpa spasi di awal atau akhir.';
@@ -41,6 +54,12 @@ export function validateProductForSale(draft: ProductDraft): string | null {
     if (variant.price !== undefined && (!Number.isSafeInteger(variant.price) || variant.price < draft.price)) {
       return 'Harga varian harus rupiah bulat, tidak di bawah harga jual produk.';
     }
+    if (variant.weight_grams !== undefined && (!Number.isSafeInteger(variant.weight_grams) || variant.weight_grams <= 0)) {
+      return 'Berat tiap ukuran harus berupa gram bulat di atas nol.';
+    }
+    const pair = `${variant.color}\u0000${variant.size}`.toLowerCase();
+    if (pairs.has(pair)) return `Variasi ${variant.color}, ${variant.size} ada dua kali.`;
+    pairs.add(pair);
     skus.add(variant.sku);
   }
   return null;

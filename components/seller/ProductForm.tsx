@@ -1,205 +1,232 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { collection, deleteField, doc, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { BadgePercent, CalendarClock, ChevronRight, CircleAlert, ClipboardCheck, FolderTree, History, Layers, List, MessageSquareText, Ruler, ShoppingBag, Tag, Truck, Wallet, Zap } from 'lucide-react';
 import { db } from '@/lib/firebase/client';
 import type { Product, ProductVariant } from '@/lib/types/product';
 import { useRole } from '@/lib/auth/useRole';
-import { SIZE_GUIDE_MAX_LENGTH } from '@/lib/product/sizeGuide';
+import { formatRupiah } from '@/lib/format';
+import { ATTRIBUTES, cleanAttributes } from '@/lib/product/attributes';
+import { setProductActive } from '@/lib/data/sellerProducts';
 import { reconcileVariants } from '@/lib/seller/reconcileVariants';
 import { validateProductForSale } from '@/lib/seller/validateProduct';
+import { DESCRIPTION_MAX, NAME_MAX, draftFrom, listingGaps, splitPrices, stockOf, type ProductDraft } from '@/lib/seller/productDraft';
+import { FieldRow, FormCard, FormScreen, NumberInput, OpenRow, Required, inlineInput } from '@/components/seller/product/FormUi';
+import { MediaCard } from '@/components/seller/product/MediaCard';
+import { AttributesScreen, CategoryScreen, PreorderScreen, ShippingScreen, SizeChartScreen } from '@/components/seller/product/DetailScreens';
+import { VariationsScreen } from '@/components/seller/product/VariationsScreen';
+import { FlashSaleEditor } from '@/components/seller/FlashSaleEditor';
+import { StockCount } from '@/components/seller/StockCount';
+import { StockHistory } from '@/components/seller/StockHistory';
 
 function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 }
 
-export function ProductForm({ initial }: { initial?: Product & { base_hpp?: number } }) {
-  const router = useRouter();
-  const { isOwner } = useRole();
+/** The open step lives in the address, so the phone's back button closes it. */
+function useStep() {
+  const step = useSearchParams().get('bagian');
+  const open = useCallback((name: string) => { window.history.pushState({ productStep: true }, '', `?bagian=${name}`); }, []);
+  const close = useCallback(() => {
+    if (window.history.state?.productStep) window.history.back(); else window.history.replaceState(null, '', window.location.pathname);
+  }, []);
+  return { step, open, close };
+}
 
-  const [name, setName] = useState(initial?.name ?? '');
-  const [category, setCategory] = useState(initial?.category ?? '');
-  const [description, setDescription] = useState(initial?.description ?? '');
-  const [sizeGuide, setSizeGuide] = useState(initial?.sizeGuide ?? '');
-  const [price, setPrice] = useState(initial?.price ?? 0);
-  const [compareAtPrice, setCompareAtPrice] = useState(initial?.compareAtPrice ?? 0);
-  const [maxPerOrder, setMaxPerOrder] = useState(initial?.maxPerOrder ?? 0);
-  const [maxPerBuyer, setMaxPerBuyer] = useState(initial?.maxPerBuyer ?? 0);
-  const [baseHpp, setBaseHpp] = useState(initial?.base_hpp ?? 0);
-  const [weight, setWeight] = useState(initial?.weight_grams ?? 0);
-  const [imageUrl, setImageUrl] = useState(initial?.images?.[0] ?? '');
-  const [isActive, setIsActive] = useState(initial?.isActive ?? true);
-  const [variants, setVariants] = useState<ProductVariant[]>(
-    initial?.variants ?? [{ sku: '', size: '', color: '', stock: 0, reserved: 0 }]
-  );
+export function ProductForm({ initial, onDirty }: { initial?: Product & { base_hpp?: number }; onDirty?: (dirty: boolean) => void }) {
+  const router = useRouter();
+  const { isOwner, hasRole } = useRole();
+  const { step, open, close } = useStep();
+  const [productId] = useState(() => initial?.id ?? doc(collection(db, 'products')).id);
+  const [draft, setDraft] = useState<ProductDraft>(() => draftFrom(initial));
+  const [dirty, setDirty] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function updateVariant(index: number, patch: Partial<ProductVariant>) {
-    setVariants((prev) => prev.map((v, i) => (i === index ? { ...v, ...patch } : v)));
-  }
+  const change = useCallback((patch: Partial<ProductDraft>) => { setDraft((current) => ({ ...current, ...patch })); setDirty(true); setError(null); }, []);
+  const changeImages = useCallback((edit: (images: string[]) => string[]) => { setDraft((current) => ({ ...current, images: edit(current.images) })); setDirty(true); setError(null); }, []);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const validationError = validateProductForSale({
-      name, category, price, compareAtPrice, weight,
-      ...(maxPerOrder ? { maxPerOrder } : {}),
-      ...(maxPerBuyer ? { maxPerBuyer } : {}),
-      ...(isOwner ? { baseHpp } : {}), variants,
-    });
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
+  useEffect(() => {
+    onDirty?.(dirty);
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, onDirty]);
+
+  const { price, variants } = splitPrices(draft.variants);
+  const highest = Math.max(...draft.variants.map((variant) => variant.price));
+  const filled = Object.keys(cleanAttributes(draft.attributes)).length;
+  const gaps = listingGaps(draft);
+
+  async function save(isActive: boolean) {
+    if (saving || uploading) return;
+    const problem = (draft.images.length === 0 && 'Tambahkan paling sedikit satu foto produk.')
+      || (draft.variants.length === 0 && 'Isi warna dan ukuran di bagian Variasi.')
+      || validateProductForSale({
+        name: draft.name, category: draft.category, price, compareAtPrice: draft.compareAtPrice || 0, weight: draft.weight,
+        minPerOrder: draft.minPerOrder,
+        ...(draft.maxPerOrder ? { maxPerOrder: draft.maxPerOrder } : {}), ...(draft.maxPerBuyer ? { maxPerBuyer: draft.maxPerBuyer } : {}),
+        ...(draft.preorderDays !== 0 ? { preorderDays: draft.preorderDays } : {}),
+        ...(isOwner ? { baseHpp: draft.baseHpp } : {}), variants,
+      })
+      || null;
+    if (problem) { setError(problem); return; }
     setSaving(true);
     setError(null);
     try {
-      const guide = sizeGuide.trim();
+      // An emptied optional field is removed from a stored product.
+      const optional = <T,>(key: string, value: T | '' | 0 | null | undefined) => (value ? { [key]: value } : initial ? { [key]: deleteField() } : {});
+      const attributes = cleanAttributes(draft.attributes);
       const payload = {
-        name,
-        slug: slugify(name),
-        description,
-        // An emptied guide is removed so the store page explains how to measure.
-        ...(guide ? { sizeGuide: guide } : initial ? { sizeGuide: deleteField() } : {}),
-        category,
-        price: Number(price),
-        ...(compareAtPrice ? { compareAtPrice: Number(compareAtPrice) } : {}),
-        // An emptied cap is removed so the product has no limit.
-        ...(maxPerOrder ? { maxPerOrder: Number(maxPerOrder) } : initial?.maxPerOrder ? { maxPerOrder: deleteField() } : {}),
-        ...(maxPerBuyer ? { maxPerBuyer: Number(maxPerBuyer) } : initial?.maxPerBuyer ? { maxPerBuyer: deleteField() } : {}),
-        weight_grams: Number(weight),
-        variants: variants.map((v) => {
-          const { price: variantPrice, ...rest } = v;
-          return { ...rest, stock: Number(v.stock), reserved: Number(v.reserved),
-            ...(variantPrice !== undefined ? { price: Number(variantPrice) } : {}) };
-        }),
-        images: imageUrl ? [imageUrl] : [],
-        isActive,
-        soldCount: initial?.soldCount ?? 0,
+        name: draft.name.trim(), slug: slugify(draft.name), description: draft.description, category: draft.category.trim(),
+        price, weight_grams: draft.weight, images: draft.images, isActive, variants,
+        ...optional('videoUrl', draft.videoUrl),
+        ...optional('attributes', filled ? attributes : null),
+        ...optional('sizeGuide', draft.sizeGuide.trim()),
+        ...optional('sizeChartUrl', draft.sizeChartUrl),
+        ...optional('compareAtPrice', draft.compareAtPrice),
+        ...optional('minPerOrder', draft.minPerOrder > 1 ? draft.minPerOrder : null),
+        ...optional('maxPerOrder', draft.maxPerOrder),
+        ...optional('maxPerBuyer', draft.maxPerBuyer),
+        ...optional('preorderDays', draft.preorderDays),
         updatedAt: serverTimestamp(),
-        ...(initial ? {} : { createdAt: serverTimestamp() }),
       };
-
-      let productId = initial?.id;
+      const productRef = doc(db, 'products', productId);
+      const costRef = doc(db, 'products', productId, 'costs', 'current');
+      const cost = { base_hpp: draft.baseHpp, updatedAt: serverTimestamp() };
       if (initial) {
-        const productRef = doc(db, 'products', initial.id);
         await runTransaction(db, async (transaction) => {
           const latest = await transaction.get(productRef);
           if (!latest.exists()) throw new Error('Produk sudah dihapus. Muat ulang daftar produk.');
-          const currentVariants = latest.data().variants;
-          if (!Array.isArray(currentVariants)) throw new Error('Data varian produk tidak valid.');
-          transaction.update(productRef, {
-            ...payload,
-            variants: reconcileVariants(initial.variants, payload.variants, currentVariants as ProductVariant[]),
-          });
-          if (isOwner) {
-            transaction.set(doc(db, 'products', initial.id, 'costs', 'current'), {
-              base_hpp: Number(baseHpp), updatedAt: serverTimestamp(),
-            });
-          }
+          const current = latest.data().variants;
+          if (!Array.isArray(current)) throw new Error('Data varian produk tidak valid.');
+          // The rules refuse a price at or below any flash sale price on the product.
+          const flash = latest.data().flashSale?.price;
+          if (typeof flash === 'number' && price <= flash) throw new Error(`Harga harus di atas harga flash sale ${formatRupiah(flash)}. Ubah atau hapus flash sale dulu.`);
+          transaction.update(productRef, { ...payload, variants: reconcileVariants(initial.variants, variants, current as ProductVariant[]) });
+          if (isOwner && draft.baseHpp !== (initial.base_hpp ?? 0)) transaction.set(costRef, cost);
         });
       } else {
-        const ref = doc(collection(db, 'products'));
-        productId = ref.id;
         const batch = writeBatch(db);
-        batch.set(ref, { ...payload, id: ref.id, variants: reconcileVariants([], payload.variants, []) });
-        if (isOwner) {
-          batch.set(doc(db, 'products', productId, 'costs', 'current'), {
-            base_hpp: Number(baseHpp), updatedAt: serverTimestamp(),
-          });
-        }
+        batch.set(productRef, { ...payload, id: productId, soldCount: 0, createdAt: serverTimestamp(), variants: reconcileVariants([], variants, []) });
+        if (isOwner) batch.set(costRef, cost);
         await batch.commit();
       }
-
+      setDirty(false);
       router.push('/seller/products');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan produk.');
+      setError(err instanceof Error && !('code' in err) ? err.message : 'Produk belum tersimpan. Periksa koneksi lalu coba lagi.');
     } finally {
       setSaving(false);
     }
   }
 
-  return (
-    <form onSubmit={handleSubmit} className="max-w-xl space-y-3">
-      <input required placeholder="Nama Produk" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={name} onChange={(e) => setName(e.target.value)} />
-      <input required placeholder="Kategori" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={category} onChange={(e) => setCategory(e.target.value)} />
-      <textarea placeholder="Deskripsi" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={description} onChange={(e) => setDescription(e.target.value)} />
-      <label className="block space-y-1 text-sm">
-        <span className="font-semibold text-neutral-900">Panduan ukuran</span>
-        <textarea
-          aria-describedby="size-guide-help"
-          rows={5}
-          maxLength={SIZE_GUIDE_MAX_LENGTH}
-          placeholder={'Contoh:\nS: lebar dada 48 cm, panjang 68 cm\nM: lebar dada 50 cm, panjang 70 cm'}
-          className="w-full rounded-md border border-neutral-300 p-2 text-sm"
-          value={sizeGuide}
-          onChange={(e) => setSizeGuide(e.target.value)}
-        />
-        <span id="size-guide-help" className="block text-xs text-neutral-500">
-          Tampil di halaman produk. Kosongkan agar pembeli melihat cara mengukur. {sizeGuide.length}/{SIZE_GUIDE_MAX_LENGTH}
-        </span>
-      </label>
-      <input placeholder="URL Gambar" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
-      <div className="grid grid-cols-2 gap-2">
-        <input required type="number" min="1" step="1" placeholder="Harga Jual" className="rounded-md border border-neutral-300 p-2 text-sm" value={price} onChange={(e) => setPrice(Number(e.target.value))} />
-        <input required type="number" min="1" step="1" placeholder="Berat (gram)" className="rounded-md border border-neutral-300 p-2 text-sm" value={weight} onChange={(e) => setWeight(Number(e.target.value))} />
-      </div>
-      <label className="block text-xs text-neutral-600">
-        Batas beli per pesanan (opsional)
-        <input type="number" min="0" max="99" step="1" placeholder="Tanpa batas" className="mt-1 w-full rounded-md border border-neutral-300 p-2 text-sm text-neutral-900" value={maxPerOrder || ''} onChange={(e) => setMaxPerOrder(Number(e.target.value))} />
-        <span className="mt-1 block">Jumlah maksimal produk ini (semua varian) dalam satu pesanan. Cocok untuk flash sale atau stok terbatas.</span>
-      </label>
-      <label className="block text-xs text-neutral-600">
-        Batas beli per pembeli (opsional)
-        <input type="number" min="0" max="99" step="1" placeholder="Tanpa batas" className="mt-1 w-full rounded-md border border-neutral-300 p-2 text-sm text-neutral-900" value={maxPerBuyer || ''} onChange={(e) => setMaxPerBuyer(Number(e.target.value))} />
-        <span className="mt-1 block">Jumlah maksimal yang boleh dimiliki satu akun dari semua pesanannya, kecuali pesanan yang dibatalkan. Kosongkan bila tidak perlu.</span>
-      </label>
-      <input type="number" min="0" step="1" placeholder="Harga Coret (opsional)" className="w-full rounded-md border border-neutral-300 p-2 text-sm" value={compareAtPrice || ''} onChange={(e) => setCompareAtPrice(Number(e.target.value))} />
+  async function archive() {
+    if (!initial || saving) return;
+    if (!window.confirm(dirty ? 'Arsipkan produk? Perubahan yang belum diperbarui tidak ikut tersimpan.' : 'Arsipkan produk? Pembeli tidak bisa melihatnya sampai ditampilkan lagi.')) return;
+    setSaving(true);
+    try {
+      await setProductActive(initial.id, false);
+      setDirty(false);
+      router.push('/seller/products');
+    } catch {
+      setError('Produk belum diarsipkan. Coba lagi.');
+      setSaving(false);
+    }
+  }
 
-      {isOwner && (
-        <input
-          type="number"
-          min="0"
-          step="1"
-          placeholder="HPP (Harga Pokok Penjualan) — hanya Owner"
-          className="w-full rounded-md border border-amber-300 bg-amber-50 p-2 text-sm"
-          value={baseHpp}
-          onChange={(e) => setBaseHpp(Number(e.target.value))}
-        />
+  const icon = { size: 21, strokeWidth: 1.6 };
+  const screen = { draft, change, onClose: close };
+  const active = initial?.isActive ?? false;
+  const second = !initial ? { label: 'Simpan & Arsipkan', run: () => save(false) } : active ? { label: 'Arsipkan', run: archive } : { label: 'Perbarui saja', run: () => save(false) };
+  const first = initial && active ? 'Perbarui' : 'Tampilkan di toko';
+
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void save(true); }}
+      // Enter finishes a field; only the button publishes the product.
+      onKeyDown={(e) => { if (e.key === 'Enter' && !e.defaultPrevented && e.target instanceof HTMLInputElement) { e.preventDefault(); e.target.blur(); } }}
+      className="-m-3 grid grid-cols-1 gap-2.5 px-2.5 pb-32 lg:mx-auto lg:my-0 lg:max-w-3xl">
+      <button type="button" onClick={() => open('lengkapi')} className="-mx-2.5 flex min-h-12 items-center gap-2 border-b border-neutral-200 bg-white px-4 text-left text-[15px] text-neutral-900">
+        <CircleAlert size={21} className={gaps.length ? 'text-amber-600' : 'text-accent'} aria-hidden="true" /><span className="flex-1">Perlu dilengkapi <span className="text-neutral-500">{gaps.length}</span></span><ChevronRight size={18} className="text-neutral-500" aria-hidden="true" />
+      </button>
+
+      <MediaCard productId={productId} images={draft.images} videoUrl={draft.videoUrl} onImages={changeImages} onVideo={(videoUrl) => change({ videoUrl })} onBusy={setUploading} />
+
+      <label className="grid gap-1 rounded-xl bg-white p-3 text-[15px] text-neutral-900">
+        <span className="flex justify-between"><span>Nama Produk<Required /></span><span className="text-sm text-neutral-500">{draft.name.length}/{NAME_MAX}</span></span>
+        <input value={draft.name} maxLength={NAME_MAX} onChange={(e) => change({ name: e.target.value })} placeholder="Nama model, jenis, dan bahan" className="min-h-10 w-full bg-transparent text-base focus:outline-none" />
+      </label>
+      <label className="grid gap-1 rounded-xl bg-white p-3 text-[15px] text-neutral-900">
+        <span className="flex justify-between"><span>Deskripsi Produk</span><span className="text-sm text-neutral-500">{draft.description.length}/{DESCRIPTION_MAX}</span></span>
+        <textarea value={draft.description} rows={8} maxLength={Math.max(DESCRIPTION_MAX, initial?.description?.length ?? 0)} onChange={(e) => change({ description: e.target.value })} placeholder="Bahan, model, isi paket, dan cara perawatan" className="w-full resize-y bg-transparent text-base focus:outline-none" />
+      </label>
+
+      <FormCard><OpenRow icon={<List {...icon} />} title="Kategori" required value={draft.category || 'Pilih'} muted={!draft.category} onClick={() => open('kategori')} /></FormCard>
+      <FormCard><OpenRow icon={<MessageSquareText {...icon} />} title="Atribut" value={`Terisi ${filled}/${ATTRIBUTES.length}`} muted onClick={() => open('atribut')} /></FormCard>
+
+      <FormCard label="Penjualan">
+        <OpenRow icon={<FolderTree {...icon} />} title="Variasi" required value={draft.variants.length ? draft.variants.map((v) => `${v.color}, ${v.size}`).join(', ') : 'Isi warna dan ukuran'} muted={!draft.variants.length} onClick={() => open('variasi')} />
+        <OpenRow icon={<Tag {...icon} />} title="Harga" required value={Number.isFinite(price) ? (highest > price ? `${formatRupiah(price)} - ${formatRupiah(highest)}` : formatRupiah(price)) : 'Belum diisi'} muted={!Number.isFinite(price)} onClick={() => open('variasi')} />
+        <FieldRow icon={<BadgePercent {...icon} />} title="Harga coret"><NumberInput money value={draft.compareAtPrice || NaN} onChange={(value) => change({ compareAtPrice: value || 0 })} placeholder="Tidak ada" className={inlineInput} /></FieldRow>
+        <OpenRow icon={<Layers {...icon} />} title="Stok" required value={variants.every((v) => Number.isFinite(v.stock)) ? stockOf({ variants }).toLocaleString('id-ID') : 'Belum lengkap'} onClick={() => open('variasi')} />
+        <OpenRow icon={<Ruler {...icon} />} title="Tabel Ukuran" value={draft.sizeChartUrl || draft.sizeGuide.trim() ? 'Terisi' : 'Belum diisi'} muted onClick={() => open('ukuran')} />
+        <FieldRow icon={<ShoppingBag {...icon} />} title="Minimal pembelian" detail="Per pesanan, semua variasi"><NumberInput value={draft.minPerOrder} onChange={(minPerOrder) => change({ minPerOrder })} placeholder="1" className={inlineInput} /></FieldRow>
+        <FieldRow icon={<ShoppingBag {...icon} />} title="Maksimal per pesanan"><NumberInput value={draft.maxPerOrder || NaN} onChange={(value) => change({ maxPerOrder: value || 0 })} placeholder="Tanpa batas" className={inlineInput} /></FieldRow>
+        <FieldRow icon={<ShoppingBag {...icon} />} title="Maksimal per pembeli"><NumberInput value={draft.maxPerBuyer || NaN} onChange={(value) => change({ maxPerBuyer: value || 0 })} placeholder="Tanpa batas" className={inlineInput} /></FieldRow>
+        {isOwner && <FieldRow icon={<Wallet {...icon} />} title="HPP" detail="Hanya terlihat owner"><NumberInput money value={draft.baseHpp || NaN} onChange={(value) => change({ baseHpp: value || 0 })} placeholder="Belum diisi" className={inlineInput} /></FieldRow>}
+      </FormCard>
+
+      <FormCard label="Pengiriman">
+        <OpenRow icon={<Truck {...icon} />} title="Ongkos Kirim" required value={Number.isFinite(draft.weight) ? `${draft.weight.toLocaleString('id-ID')} g` : 'Isi berat'} muted={!Number.isFinite(draft.weight)} onClick={() => open('ongkir')} />
+        <OpenRow icon={<CalendarClock {...icon} />} title="Pre-Order" value={draft.preorderDays === 0 ? 'Tidak' : Number.isFinite(draft.preorderDays) ? `${draft.preorderDays} hari` : 'Isi jumlah hari'} onClick={() => open('preorder')} />
+      </FormCard>
+
+      {initial && (
+        <FormCard label="Promosi dan gudang">
+          {isOwner && <OpenRow icon={<Zap {...icon} />} title="Flash Sale" value={initial.flashSale ? 'Diatur' : 'Tidak ada'} muted onClick={() => open('flash')} />}
+          {hasRole('warehouse_manager') && <OpenRow icon={<ClipboardCheck {...icon} />} title="Stock Opname" onClick={() => open('opname')} />}
+          <OpenRow icon={<History {...icon} />} title="Riwayat Stok" onClick={() => open('riwayat')} />
+        </FormCard>
       )}
 
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
-        Aktif (tampil di katalog)
-      </label>
-
-      <div className="space-y-2">
-        <p className="text-sm font-semibold text-neutral-900">Varian</p>
-        <p className="text-xs text-neutral-500">Harga varian diisi hanya bila berbeda, misalnya ukuran besar. Tidak boleh di bawah harga jual, yang menjadi harga mulai dari.</p>
-        {variants.map((v, i) => (
-          <div key={i} className="grid grid-cols-5 gap-2">
-            <input required placeholder="SKU" readOnly={Boolean(initial && i < initial.variants.length)} className="rounded-md border border-neutral-300 p-2 text-xs read-only:bg-neutral-100" value={v.sku} onChange={(e) => updateVariant(i, { sku: e.target.value })} />
-            <input required placeholder="Ukuran" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.size} onChange={(e) => updateVariant(i, { size: e.target.value })} />
-            <input required placeholder="Warna" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.color} onChange={(e) => updateVariant(i, { color: e.target.value })} />
-            <input type="number" min="0" step="1" placeholder="Stok" className="rounded-md border border-neutral-300 p-2 text-xs" value={v.stock} onChange={(e) => updateVariant(i, { stock: Number(e.target.value) })} />
-            <input type="number" min="1" step="1" placeholder="Harga varian" aria-label={`Harga varian ${v.sku || i + 1}, kosongkan untuk harga produk`} className="rounded-md border border-neutral-300 p-2 text-xs" value={v.price ?? ''} onChange={(e) => updateVariant(i, { price: e.target.value === '' ? undefined : Number(e.target.value) })} />
+      <div className="fixed inset-x-0 bottom-0 z-20 bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-2px_8px_rgb(0_0_0/0.06)]">
+        <div className="mx-auto max-w-3xl">
+          {error && <p role="alert" className="mb-2 text-sm text-red-700">{error}</p>}
+          <div className="grid grid-cols-2 gap-3">
+            <button type="button" disabled={saving || uploading} onClick={() => void second.run()} className="min-h-12 rounded-lg border border-accent text-base text-accent disabled:opacity-40">{second.label}</button>
+            <button type="submit" disabled={saving || uploading} className="min-h-12 rounded-lg bg-accent text-base font-medium text-white disabled:opacity-40">{saving ? 'Menyimpan…' : uploading ? 'Mengunggah…' : first}</button>
           </div>
-        ))}
-        <button
-          type="button"
-          onClick={() => setVariants((prev) => [...prev, { sku: '', size: '', color: '', stock: 0, reserved: 0 }])}
-          className="text-xs underline"
-        >
-          + Tambah Varian
-        </button>
+        </div>
       </div>
 
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-
-      <button type="submit" disabled={saving} className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
-        {saving ? 'Menyimpan...' : 'Simpan Produk'}
-      </button>
+      {step === 'kategori' && <CategoryScreen {...screen} />}
+      {step === 'atribut' && <AttributesScreen {...screen} />}
+      {step === 'variasi' && <VariationsScreen {...screen} image={draft.images[0]} />}
+      {step === 'ukuran' && <SizeChartScreen {...screen} productId={productId} />}
+      {step === 'ongkir' && <ShippingScreen {...screen} />}
+      {step === 'preorder' && <PreorderScreen {...screen} />}
+      {step === 'lengkapi' && (
+        <FormScreen title="Perlu Dilengkapi" onClose={close}>
+          {gaps.length ? <ul className="divide-y divide-neutral-100 bg-white">{gaps.map((gap) => <li key={gap} className="px-4 py-4 text-[15px] text-neutral-900">{gap}</li>)}</ul>
+            : <p className="bg-white p-4 text-[15px] text-neutral-900">Produk ini sudah lengkap.</p>}
+          <p className="p-4 text-xs text-neutral-600">Produk tetap bisa disimpan. Bagian ini membantu pembeli lebih yakin.</p>
+        </FormScreen>
+      )}
     </form>
   );
+}
+
+/** Steps that save on their own, kept outside the product form because they have forms of their own. */
+export function ProductTools({ product, onChanged }: { product: Product & { base_hpp?: number }; onChanged: () => void }) {
+  const { isOwner, hasRole } = useRole();
+  const { step, close } = useStep();
+  const pad = (children: React.ReactNode) => <div className="p-3">{children}</div>;
+  if (step === 'flash' && isOwner) return <FormScreen title="Flash Sale" onClose={close} done={null}>{pad(<FlashSaleEditor product={product} hpp={product.base_hpp ?? 0} />)}</FormScreen>;
+  if (step === 'opname' && hasRole('warehouse_manager')) return <FormScreen title="Stock Opname" onClose={close} done={null}>{pad(<StockCount productId={product.id} onCounted={onChanged} />)}</FormScreen>;
+  if (step === 'riwayat') return <FormScreen title="Riwayat Stok" onClose={close} done={null}>{pad(<StockHistory productId={product.id} />)}</FormScreen>;
+  return null;
 }

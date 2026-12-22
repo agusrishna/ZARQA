@@ -47,7 +47,7 @@ export default function SellerMenuPage() {
         <CardTitle href={hasRole('operations', 'marketing', 'finance') ? '/seller/performance' : undefined} more="Performa">Data performa</CardTitle>
         <div className="mt-1">
           <RowLink href="/seller/products" title="Penilaian toko" value={rating === undefined ? '–' : rating ? `${rating.average.toLocaleString('id-ID')}/5 (${rating.count})` : 'Belum ada ulasan'} />
-          {canOrders && <RowLink href={orderTabHref({ tab: 'to_ship', sub: 'to_process', sort: 'oldest' })} title="Terlambat diproses" detail="Lebih dari 24 jam sejak dibayar" value={figure(counts?.late)} />}
+          {canOrders && <RowLink href={orderTabHref({ tab: 'to_ship', sub: 'to_process', sort: 'oldest' })} title="Terlambat diproses" detail="Lewat batas kirim" value={figure(counts?.late)} />}
           {canOrders && <RowLink href={orderTabHref({ tab: 'failed' })} title="Pengiriman bermasalah" value={figure(counts?.failed)} />}
         </div>
       </Card>

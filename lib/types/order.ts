@@ -26,6 +26,7 @@ export interface OrderItem {
   quantity: number;
   price_at_purchase: number;
   image: string;
+  preorder_days?: number;
 }
 
 export interface OrderAddress {
@@ -44,6 +45,9 @@ export interface Order {
   // Upper-case code of the voucher used at checkout, if any.
   voucherCode?: string;
   productIds: string[];
+  // Set when an item is pre-order; days is the longest period among the items.
+  preorder?: true;
+  preorder_days?: number;
   financials: {
     subtotal: number;
     shipping_fee: number;

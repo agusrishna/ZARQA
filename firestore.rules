@@ -38,12 +38,14 @@ service cloud.firestore {
     // Free-text size guide on a product; the store page shows how to measure when it is absent.
     // Scheduled flash price. Only the owner may change it; the same sale
     // (same id) keeps the quota Functions used, a new sale starts at zero.
-    // Optional caps on units of one product, per order and per buyer; checkout enforces them.
+    // Optional limits on units of one product, per order and per buyer; checkout enforces them.
     function validPurchaseLimit() {
       let cap = request.resource.data.get('maxPerOrder', null);
       let buyerCap = request.resource.data.get('maxPerBuyer', null);
+      let least = request.resource.data.get('minPerOrder', null);
       return (cap == null || (cap is int && cap >= 1 && cap <= 99))
-        && (buyerCap == null || (buyerCap is int && buyerCap >= 1 && buyerCap <= 99));
+        && (buyerCap == null || (buyerCap is int && buyerCap >= 1 && buyerCap <= 99))
+        && (least == null || (least is int && least >= 1 && least <= 99 && (cap == null || least <= cap) && (buyerCap == null || least <= buyerCap)));
     }
 
     function validFlashSale() {
@@ -67,6 +69,17 @@ service cloud.firestore {
     function validSizeGuide() {
       return !('sizeGuide' in request.resource.data)
         || (request.resource.data.sizeGuide is string && request.resource.data.sizeGuide.size() <= 2000);
+    }
+
+    // Optional details shown on the product page.
+    function validProductDetails() {
+      let attributes = request.resource.data.get('attributes', null);
+      let chart = request.resource.data.get('sizeChartUrl', null);
+      let preorder = request.resource.data.get('preorderDays', null);
+      return (attributes == null || (attributes is map && attributes.size() <= 30))
+        // Days to ship a pre-order product; checkout copies them to the order.
+        && (preorder == null || (preorder is int && preorder >= 3 && preorder <= 30))
+        && (chart == null || (chart is string && chart.size() <= 1000));
     }
 
     function isWarehouse() {
@@ -301,7 +314,7 @@ service cloud.firestore {
     match /products/{productId} {
       allow read: if true;
       allow update, create: if (isOwner() || hasRole('catalog_manager') || isWarehouse())
-        && validSizeGuide() && validFlashSale() && validPurchaseLimit()
+        && validSizeGuide() && validProductDetails() && validFlashSale() && validPurchaseLimit()
         // Only the stock count callable sets this; it labels the change in the stock history.
         && request.resource.data.get('lastStockCount', null) == (resource == null ? null : resource.data.get('lastStockCount', null));
       allow delete: if isOwner();

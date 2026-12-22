@@ -84,7 +84,8 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
           <Link href="/seller/menu">Semua menu</Link>
         </nav>
         <div className="flex shrink-0 items-center">
-          {canOrders && <Link href="/seller/orders/search" aria-label="Cari pesanan" className={iconButton}><Search size={21} aria-hidden="true" /></Link>}
+          {pathname === '/seller/products' ? <Link href="/seller/products?cari=1" aria-label="Cari produk" className={iconButton}><Search size={21} aria-hidden="true" /></Link>
+            : canOrders && <Link href="/seller/orders/search" aria-label="Cari pesanan" className={iconButton}><Search size={21} aria-hidden="true" /></Link>}
           {canChat && !isTab && (
             <Link href="/seller/messages" aria-label={chats ? `Chat, ${chats} belum dibalas` : 'Chat'} className={cn(iconButton, 'lg:hidden')}>
               <MessageCircle size={21} aria-hidden="true" /><CountBadge count={chats} className="right-0 top-0.5" />

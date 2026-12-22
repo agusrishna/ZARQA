@@ -1,4 +1,5 @@
 import { toEpochSeconds } from '@/lib/firestoreTime';
+import { preorderDays, shipWithinSeconds } from '@/lib/product/preorder';
 import type { Order } from '@/lib/types/order';
 
 // Status tabs of the seller order list. Each clause is one Firestore equality,
@@ -66,7 +67,7 @@ const when = (seconds: number) => new Date(seconds * 1000).toLocaleString('id-ID
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta',
 }) + ' WIB';
 
-type CardOrder = Pick<Order, 'status' | 'payment' | 'shipping' | 'reservation_expires_at' | 'cancellation'>;
+type CardOrder = Pick<Order, 'status' | 'payment' | 'shipping' | 'reservation_expires_at' | 'cancellation' | 'preorder_days'>;
 
 export const ORDER_STATUS_LABEL: Record<Order['status'], string> = {
   awaiting_payment: 'Belum bayar', paid: 'Perlu dikirim', processing: 'Sudah diproses', shipped: 'Dikirim',
@@ -89,10 +90,11 @@ export function orderNote(order: CardOrder, nowSeconds: number): { text: string;
     if (order.shipping.pickup_state === 'review') return { text: 'Hasil permintaan pickup belum pasti. Periksa rinciannya.', urgent: true };
     const paidAt = toEpochSeconds(order.payment.paid_at);
     if (!paidAt) return { text: 'Atur pengiriman pesanan ini.', urgent: false };
-    const due = paidAt + PROCESS_WITHIN_SECONDS;
+    const due = paidAt + shipWithinSeconds(order);
+    const kind = preorderDays({ preorderDays: order.preorder_days }) ? 'Pre-Order. ' : '';
     return due <= nowSeconds
-      ? { text: `Terlambat diproses, target ${when(due)}.`, urgent: true }
-      : { text: `Atur pengiriman sebelum ${when(due)}.`, urgent: false };
+      ? { text: `${kind}Terlambat diproses, target ${when(due)}.`, urgent: true }
+      : { text: `${kind}Atur pengiriman sebelum ${when(due)}.`, urgent: false };
   }
   if (order.status === 'processing') return { text: 'Menunggu kurir mengambil paket.', urgent: false };
   if (order.status === 'shipped') return { text: order.shipping.status === 'delivered' ? 'Paket tiba, menunggu pembeli menyelesaikan pesanan.' : 'Paket sedang dikirim ke pembeli.', urgent: false };

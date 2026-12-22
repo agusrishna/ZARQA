@@ -15,6 +15,8 @@ import { ShippingStatus } from '@/components/customer/ShippingStatus';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import type { Order, OrderItem } from '@/lib/types/order';
+import { preorderDays, shipWithinSeconds } from '@/lib/product/preorder';
+import { toEpochSeconds } from '@/lib/firestoreTime';
 import { formatRupiah } from '@/lib/format';
 import { OrderAmounts } from '@/components/OrderAmounts';
 import { paymentDeadline, useSecondsLeft } from '@/components/customer/PaymentInstructions';
@@ -45,6 +47,20 @@ function UnpaidSummary({ order }: { order: Order }) {
         <span className="text-sm font-medium text-accent">Ubah ›</span>
       </Link>
     </>
+  );
+}
+
+/** When a pre-order ships, until it is on its way. */
+function PreorderNote({ order }: { order: Order }) {
+  const days = preorderDays({ preorderDays: order.preorder_days });
+  if (!days || !['awaiting_payment', 'paid', 'processing'].includes(order.status)) return null;
+  const paidAt = toEpochSeconds(order.payment.paid_at);
+  const due = paidAt && new Date((paidAt + shipWithinSeconds(order)) * 1000)
+    .toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
+  return (
+    <p className="rounded-lg bg-accent-soft p-3 text-sm text-neutral-800">
+      <strong className="font-semibold">Pre-Order.</strong> {due ? `Dikirim paling lambat ${due}.` : `Dikirim paling lambat ${days} hari setelah pembayaran diterima.`}
+    </p>
   );
 }
 
@@ -157,6 +173,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
       )}
       {notice && <p role="status" className="rounded-lg bg-accent-soft p-3 text-sm text-neutral-800">{notice}</p>}
 
+      <PreorderNote order={order} />
       <OrderTimeline order={order} />
       <ShippingStatus order={order} />
       <OrderReturnPanel key={order.id} order={order} />

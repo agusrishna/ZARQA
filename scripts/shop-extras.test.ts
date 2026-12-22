@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chatPhotoPath, fitWithin } from '../lib/chat/photo';
+import { chatPhotoPath } from '../lib/chat/photo';
+import { fitWithin } from '../lib/photos/prepare';
 import { parsePayout, payoutTotals, type Payout, type PayoutForm } from '../lib/seller/payouts';
 import { MAX_TOP_PICKS, movePickUp, parseTopPicks, togglePick } from '../lib/storefront/topPicks';
 
