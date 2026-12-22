@@ -10,6 +10,7 @@ an account goes only when nothing at all is unsettled.
 `photos`: everything is gone except uploaded photos; retried.
 """
 import logging
+import os
 import secrets
 import time
 
@@ -132,8 +133,18 @@ def _strip_order(snapshot, alias):
     })
 
 
+def _photo_bucket():
+    if os.getenv('FUNCTIONS_EMULATOR') == 'true':
+        # firebase_admin asks for Google credentials even for the Storage emulator.
+        from google.auth.credentials import AnonymousCredentials
+        from google.cloud.storage import Client
+        name = firebase_admin.get_app().options.get('storageBucket') or f'{firebase_admin.get_app().project_id}.appspot.com'
+        return Client(project=firebase_admin.get_app().project_id, credentials=AnonymousCredentials()).bucket(name)
+    return storage.bucket(STAGING_BUCKET if is_staging else None)
+
+
 def _delete_photos(uid):
-    bucket = storage.bucket(STAGING_BUCKET if is_staging else None)
+    bucket = _photo_bucket()
     for folder in ('chat_photos', 'return_photos'):
         for blob in bucket.list_blobs(prefix=f'{folder}/{uid}/'):
             blob.delete()

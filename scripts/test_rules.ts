@@ -310,6 +310,13 @@ async function main() {
   check('owner CAN read order internal financials', await assertSucceeds(getDoc(doc(owner, 'orders/o1/internal/financials'))).then(() => true, () => false));
 
   check('order owner CAN read own order', await assertSucceeds(getDoc(doc(customer, 'orders/o1'))).then(() => true, () => false));
+  await testEnv.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), 'orders/reviewed'), { userId: 'customer-uid', status: 'completed', productIds: ['p1'] });
+  });
+  const review = { userId: 'customer-uid', userName: 'Pembeli', orderId: 'reviewed', rating: 5, text: 'Bagus' };
+  check('buyer CAN review a completed order', await assertSucceeds(setDoc(doc(customer, 'products/p1/reviews/reviewed_p1'), review)).then(() => true, () => false));
+  check('buyer CANNOT review the same product and order again', await assertFails(setDoc(doc(customer, 'products/p1/reviews/again'), review)).then(() => true, () => false));
+  check('buyer CANNOT review another buyer\'s order', await assertFails(setDoc(doc(otherCustomer, 'products/p1/reviews/reviewed_p1'), { ...review, userId: 'other-uid' })).then(() => true, () => false));
   check('other customer CANNOT read someone else\'s order', await assertFails(getDoc(doc(otherCustomer, 'orders/o1'))).then(() => true, () => false));
 
   check('customer CANNOT create an order directly', await assertFails(setDoc(doc(customer, 'orders/o2'), { userId: 'customer-uid' })).then(() => true, () => false));

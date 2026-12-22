@@ -147,14 +147,14 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
       <summary>Catat keputusan stok</summary>
       <Operation label="Simpan keputusan stok" submit={data=>recordReturnInventory({
         orderId,action:read(data,'disposition') as 'restock'|'no_restock',
-        items:order.items.map((_,index)=>({index,quantity:Number(read(data,`quantity_${index}`))})).filter(item=>item.quantity>0),
+        items:order.items.map((_,index)=>({index,quantity:Number(data.get(`quantity_${index}`) ?? 0)})).filter(item=>item.quantity>0),
         note:read(data,'note'),
       })}>
         <label>Keputusan stok<select name="disposition" required defaultValue="" className={inputClass}>
           <option value="">Pilih keputusan</option><option value="restock">Kembalikan barang layak ke stok</option><option value="no_restock">Jangan masukkan ke stok</option>
         </select></label>
-        {order.items.map((item,index)=><label key={index}>{item.name} · {item.sku}
-          <input type="number" name={`quantity_${index}`} min={0} max={item.quantity} step={1} defaultValue={0} required className={inputClass}/>
+        {order.items.map((item,index)=>({item,index,returned:request?.items?.length ? request.items.find(line=>line.index===index)?.quantity ?? 0 : item.quantity})).filter(line=>line.returned>0).map(({item,index,returned})=><label key={index}>{item.name} · {item.sku} · diretur {returned}
+          <input type="number" name={`quantity_${index}`} min={0} max={returned} step={1} defaultValue={0} required className={inputClass}/>
         </label>)}
         <Note label="Catatan keputusan stok"/>
       </Operation>
