@@ -4,6 +4,8 @@ const {readFileSync, writeFileSync} = require('node:fs');
 
 const PREFIX = 'zarqa-staging-';
 const CODEBASE = 'zarqa-staging';
+// Scheduler rewrites these each time a job runs; configuration edits also move userUpdateTime.
+const JOB_RUN_FIELDS = ['lastAttemptTime', 'scheduleTime', 'status'];
 
 function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
@@ -32,7 +34,9 @@ function inventory(functions, jobs) {
   for (const job of jobs) {
     const name = job?.name;
     if (typeof name !== 'string' || !name) throw new Error('Job Scheduler tanpa nama dalam inventaris.');
-    if (!name.split('/').pop().startsWith(`firebase-schedule-${PREFIX}`)) result.jobs[name] = digest(job);
+    if (!name.split('/').pop().startsWith(`firebase-schedule-${PREFIX}`)) {
+      result.jobs[name] = digest(Object.fromEntries(Object.entries(job).filter(([key]) => !JOB_RUN_FIELDS.includes(key))));
+    }
   }
   return result;
 }
