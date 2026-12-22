@@ -11,7 +11,7 @@ Cart selection and quantity,buyer checkout,must,yes,yes,Cart route and selected 
 Buy now separate from cart,buyer checkout,must,yes,yes,Separate purchase intent tested locally
 Address book and area picker,buyer checkout,must,yes,partial,Local and optional provider area lookup exist
 Shipping quote and delivery estimate,buyer checkout,must,yes,partial,Mock flow works; provider validation pending
-Voucher application and clear savings,buyer checkout,must,yes,partial,One goods voucher and one shipping voucher combine and the best shipping voucher is picked automatically; real payment check pending
+Voucher application and clear savings,buyer checkout,must,yes,yes,One goods voucher and one shipping voucher combine and the best shipping voucher is picked automatically; both used on a paid staging order
 Idempotent payment recovery,buyer checkout,must,yes,partial,Checkout and reconciliation exist; staging unverified
 Order list and status tabs,buyer orders,must,yes,yes,Bounded cursor pages separate preparing from shipped and keep URL tabs; reopening an unpaid order from the list is proven end to end with emulators
 Shipment tracking timeline,buyer orders,must,yes,partial,History and status display merged; live provider validation pending
@@ -54,7 +54,7 @@ Warehouse and courier settings,seller settings,should,yes,yes,Owner sets warehou
 Shopee wallet and seller balance,seller finance,could,yes,partial,One estimated balance over Midtrans and Biteship counted from an owner starting amount; withdrawal stays in the provider dashboards
 Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision
 Pre-order products,seller catalog,must,yes,partial,Days to ship from 3 to 30 set per product shown to buyers before payment stored on the order and used for the late-order count; staging validation pending
-Cash on delivery,checkout and orders,must,yes,partial,Owner switch with order limit buyer fee and pause after undelivered parcels; courier collects through Biteship; staging and Biteship COD activation pending
-Per-service courier switches,seller settings,should,yes,partial,Switch per service in five groups with an instant pause COD per group and automatic driver calls; real Biteship services and instant orders unproven
-Account deletion,platform,must,yes,partial,Buyer asks with their password; personal data photos and login go and orders stay anonymous; staging proof and storage permission pending
+Cash on delivery,checkout and orders,must,yes,yes,Owner switch with order limit buyer fee and pause after undelivered parcels; courier collects through Biteship; a staging JNE order was delivered and marked paid
+Per-service courier switches,seller settings,should,yes,yes,Switch per service in five groups with an instant pause COD per group and automatic driver calls; a staging Grab instant order was delivered while the automatic call is proven on the emulator only
+Account deletion,platform,must,yes,yes,Buyer asks with their password; personal data photos and login go and orders stay anonymous; completed on staging where the shared login is kept
 Privacy policy and terms,platform,must,yes,partial,Draft pages describe what the app stores; owner and legal approval pending
