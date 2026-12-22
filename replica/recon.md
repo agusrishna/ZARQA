@@ -166,3 +166,18 @@ Riset 22 Desember 2026. Pemilik menilai uang di dua tempat merepotkan, jadi pato
 | Duitku | Ada API disbursement | Halaman resminya tidak terbaca; menurut hasil pencarian hanya untuk badan hukum |
 
 COD selalu lewat perusahaan pengiriman, jadi gerbang pembayaran mana pun tidak menyatukannya. API publik untuk menarik saldo COD tidak ditemukan di Biteship, KiriminAja, Komerce, atau Mengantar. Titik temunya adalah rekening bank yang sama, atau COD tetap mati.
+
+### Yang dipakai brand lokal di web shop sendiri
+
+Dilihat 22 Desember 2026 dari halaman publik situsnya. Platform dikenali dari kode halaman depan, jadi yang di balik layar tidak terlihat. Sekitar 17 situs lain tidak bisa dibuka, jadi ini contoh, bukan survei.
+
+| Platform | Brand | Uang tokonya |
+| --- | --- | --- |
+| Shopify | Erigo, Compass, This Is April, Cotton Ink, Screamous, Lozy, Benang Jarum, Pijakbumi, Torch, Buttonscarves, Jiniso | Lewat gerbang pembayaran sendiri. Midtrans disebut di [Buttonscarves](https://www.buttonscarves.com/pages/payment-information) dan [Benang Jarum](https://benangjarum.com/pages/payment-information) |
+| Plugo | Brodo, Heylocal, Zoya | Satu saldo EPAY dengan [Tarik Dana](https://help.plugo.co/pusat-bantuan/mengecek-dan-menarik-dana-dari-saldo-epay/) |
+| WordPress | Velvet (WooCommerce, ada Midtrans dan DOKU di kodenya), Ventela | Tidak terlihat |
+| Buatan sendiri (Next.js) | Eiger, 3Second, Hijup, Exsport | Tidak terlihat |
+
+- COD jarang: [Torch](https://torch.id/pages/faq) menulis belum menyediakannya, dan daftar metode [Eiger](https://www.eigeradventure.com/faq/pembayaran) tidak memuatnya.
+- Plugo menyatukan [COD](https://help.plugo.co/pusat-bantuan/fitur-cod-di-plugo/) dan pembayaran online dalam satu saldo karena platformnya yang menerima uang. COD-nya lewat ID Express, masuk saldo H+3, biaya penjual 2,4% sampai 6%, biaya pembeli 3% minimal Rp2.500, bisa dimatikan per produk, dan dibatasi jumlah pesanan per pembeli per hari.
+- [Scalev](https://tutorial.scalev.com/a-z-withdrawal-scalev/) punya Pending dan Active Balance serta penarikan dengan OTP, tetapi saldonya tetap terpisah per gerbang pembayaran.
