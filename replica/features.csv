@@ -53,7 +53,7 @@ Staff roles and audit,seller settings,must,yes,partial,Owner assigns multiple ro
 Warehouse and courier settings,seller settings,should,yes,yes,Owner sets warehouse contact address origin area and enabled couriers; rates checkout and pickups use them with the server config as fallback; multiple warehouses remain open
 Shopee wallet and seller balance,seller finance,could,yes,partial,One estimated balance over Midtrans and Biteship counted from an owner starting amount; withdrawal stays in the provider dashboards
 Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision
-Pre-order products,seller catalog,must,yes,partial,Days to ship from 3 to 30 set per product shown to buyers before payment stored on the order and used for the late-order count; staging validation pending
+Pre-order products,seller catalog,must,yes,yes,Days to ship from 3 to 30 set per product shown to buyers before payment stored on the order and used for the late-order count; a paid staging order kept its 7 days
 Cash on delivery,checkout and orders,must,yes,yes,Owner switch with order limit buyer fee and pause after undelivered parcels; courier collects through Biteship; a staging JNE order was delivered and marked paid
 Per-service courier switches,seller settings,should,yes,yes,Switch per service in five groups with an instant pause COD per group and automatic driver calls; a staging Grab instant order was delivered while the automatic call is proven on the emulator only
 Account deletion,platform,must,yes,yes,Buyer asks with their password; personal data photos and login go and orders stay anonymous; completed on staging where the shared login is kept
