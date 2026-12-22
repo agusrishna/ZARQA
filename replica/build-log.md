@@ -9,3 +9,12 @@
 - Butuh tujuh indeks Firestore baru. Pasang indeks dan tunggu READY sebelum web dirilis.
 
 Diperiksa di emulator dengan data uji pada lebar 390 dan 1280 px sebagai owner, dan pada 390 px sebagai staf pemasaran. Emulator tidak memeriksa indeks, jadi kueri pesanan dan notifikasi baru perlu diuji lagi di staging. Perpindahan otomatis banner dipastikan terpanggil tiap 5 detik, tetapi animasinya belum dilihat langsung.
+
+## 22 Desember 2026: foto chat, Top Picks, catatan pencairan
+
+- Foto chat: satu JPEG per pesan, dikecilkan di perangkat (paling panjang 1.600 px, data lokasi hilang), disimpan di `chat_photos/{pembeli}/{pesanan}/{pesan}.jpg`. Aturan Storage membatasi akses ke pembeli itu dan staf chat; foto tidak bisa ditimpa atau dihapus dari klien.
+- Top Picks: sampai 8 produk pilihan di setiap halaman produk, diatur di Dekorasi toko.
+- Pencairan dana: catatan manual dari mutasi rekening. Catatan tidak bisa diubah atau dihapus, hanya dibatalkan sekali dan tetap terlihat.
+- Butuh Firestore Rules dan Storage Rules baru di staging sebelum web dirilis. Tidak ada indeks atau Functions baru.
+
+Diperiksa di emulator pada lebar 390 px sebagai owner dan pembeli. Belum diperiksa di staging atau dengan foto dari kamera HP.

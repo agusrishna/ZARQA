@@ -51,7 +51,7 @@ export default function SellerChatRoomPage({ params }: { params: Promise<{ order
         </span>
         <ChevronRight size={18} className="shrink-0 text-neutral-400" aria-hidden="true" />
       </Link>
-      <OrderChat orderId={order.id} viewer="staff" uid={user.uid}
+      <OrderChat orderId={order.id} buyerId={order.userId} viewer="staff" uid={user.uid}
         reply={{ status: order.status, waybill: order.shipping.waybill_number, courier: order.shipping.courier }} />
     </section>
   );

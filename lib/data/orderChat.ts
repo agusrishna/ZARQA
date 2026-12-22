@@ -2,9 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import {
-  addDoc, collection, doc, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, where, type Timestamp,
+  collection, doc, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, where,
+  type DocumentData, type DocumentReference, type Timestamp,
 } from 'firebase/firestore';
-import { db } from '@/lib/firebase/client';
+import { ref, uploadBytes } from 'firebase/storage';
+import { db, storage } from '@/lib/firebase/client';
+import { PHOTO_TEXT, chatPhotoPath } from '@/lib/chat/photo';
 import { decideBuyerMessage, type LimitState } from '@/lib/chat/messageLimit';
 
 export const MESSAGE_MAX_CHARS = 1000;
@@ -18,6 +21,8 @@ export interface OrderMessage {
   sender: MessageSender;
   authorId: string;
   text: string;
+  // Storage path of the photo this message carries.
+  photo?: string;
   createdAt?: Timestamp;
 }
 
@@ -75,21 +80,28 @@ export function useBuyerMessageLimit(orderId: string, enabled: boolean) {
 }
 
 export async function sendOrderMessage(orderId: string, sender: MessageSender, authorId: string, text: string) {
-  const messages = collection(db, 'orders', orderId, 'messages');
-  if (sender === 'staff') {
-    return addDoc(messages, { sender, authorId, text, createdAt: serverTimestamp() });
-  }
+  await writeMessage(doc(collection(db, 'orders', orderId, 'messages')), orderId, sender, { sender, authorId, text, createdAt: serverTimestamp() });
+}
+
+// The photo is stored first, so a message never points at a missing file.
+export async function sendOrderPhoto(orderId: string, sender: MessageSender, authorId: string, buyerId: string, photo: Blob) {
+  const message = doc(collection(db, 'orders', orderId, 'messages'));
+  const path = chatPhotoPath(buyerId, orderId, message.id);
+  await uploadBytes(ref(storage, path), photo, { contentType: 'image/jpeg', cacheControl: 'private, max-age=86400' });
+  await writeMessage(message, orderId, sender, { sender, authorId, text: PHOTO_TEXT, photo: path, createdAt: serverTimestamp() });
+}
+
+async function writeMessage(message: DocumentReference, orderId: string, sender: MessageSender, data: DocumentData) {
+  if (sender === 'staff') return setDoc(message, data);
   // Buyers write the message and their hourly counter together; rules check both.
-  const message = doc(messages);
   await runTransaction(db, async (transaction) => {
     const current = await transaction.get(limitRef(orderId));
     const decision = decideBuyerMessage(toLimitState(current.data()), Date.now());
     if (!decision.allowed) throw new MessageLimitError(decision.retryAtMs);
-    transaction.set(message, { sender, authorId, text, createdAt: serverTimestamp() });
+    transaction.set(message, data);
     const windowStart = decision.reset ? serverTimestamp() : current.data()?.windowStart;
     transaction.set(limitRef(orderId), { windowStart, count: decision.count, lastMessageId: message.id });
   });
-  return message;
 }
 
 // Staff inbox: conversations, newest first; optionally only those waiting on staff.

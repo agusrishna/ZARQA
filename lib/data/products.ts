@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { adminDb } from '@/lib/firebase/admin';
+import { DEFAULT_TOP_PICKS, parseTopPicks } from '@/lib/storefront/topPicks';
 import type { FlashSale, Product } from '@/lib/types/product';
 
 // Plain numbers so the product can be passed to client components.
@@ -62,6 +63,20 @@ export async function getRelatedProducts(product: Product): Promise<Product[]> {
     .filter((doc) => doc.id !== product.id)
     .slice(0, relatedCount)
     .map((doc) => toProduct(doc.id, doc.data()));
+}
+
+// The shop's chosen products, in the chosen order, without the open product.
+export async function getTopPicks(currentId: string): Promise<{ title: string; products: Product[] }> {
+  try {
+    const picks = parseTopPicks((await adminDb.collection('zarqa_storefront').doc('top_picks').get()).data());
+    const ids = picks.productIds.filter((id) => id !== currentId);
+    if (ids.length === 0) return { title: picks.title, products: [] };
+    const docs = await adminDb.getAll(...ids.map((id) => adminDb.collection('products').doc(id)));
+    return { title: picks.title, products: docs.filter((d) => d.exists && d.data()?.isActive === true).map((d) => toProduct(d.id, d.data()!)) };
+  } catch {
+    // An extra on the page; the product itself must still open.
+    return { title: DEFAULT_TOP_PICKS.title, products: [] };
+  }
 }
 
 export interface ProductBundle {

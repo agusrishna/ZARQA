@@ -14,6 +14,7 @@ const PAGES: Array<[pattern: RegExp, title: string, parent: string]> = [
   [/^\/seller\/performance$/, 'Performa', '/seller/dashboard'],
   [/^\/seller\/finance\/income$/, 'Penghasilan', '/seller/finance'],
   [/^\/seller\/finance\/transactions$/, 'Riwayat transaksi', '/seller/finance'],
+  [/^\/seller\/finance\/payouts$/, 'Pencairan dana', '/seller/finance'],
   [/^\/seller\/finance$/, 'Keuangan', '/seller/menu'],
   [/^\/seller\/payments$/, 'Rekonsiliasi pembayaran', '/seller/finance'],
   [/^\/seller\/products\/new$/, 'Tambah produk', '/seller/products'],

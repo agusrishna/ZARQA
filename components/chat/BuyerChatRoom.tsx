@@ -8,12 +8,13 @@ import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { ArrowLeft, Check, CheckCheck, Copy, ShoppingBag, Smile, Store, SendHorizontal } from 'lucide-react';
 import { db } from '@/lib/firebase/client';
 import {
-  MESSAGE_MAX_CHARS, MessageLimitError, sendOrderMessage, useBuyerMessageLimit, useOrderMessages,
+  MESSAGE_MAX_CHARS, MessageLimitError, sendOrderMessage, sendOrderPhoto, useBuyerMessageLimit, useOrderMessages,
 } from '@/lib/data/orderChat';
 import { markNotificationsRead, useUnreadChatNotices } from '@/lib/data/notifications';
 import { useCart } from '@/lib/data/cart';
 import { BUYER_MESSAGES_PER_HOUR, LIMIT_WINDOW_MS, formatRetry, remainingMessages } from '@/lib/chat/messageLimit';
 import { EMOJIS, clockLabel, dayLabel, daySeparators, productIds, productShareText, seenByStaff } from '@/lib/chat/room';
+import { ChatPhoto, ChatPhotoButton } from '@/components/chat/ChatPhotos';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { formatRupiah } from '@/lib/format';
 import type { Order } from '@/lib/types/order';
@@ -152,6 +153,19 @@ export function BuyerChatRoom({ orderId, uid }: { orderId: string; uid: string }
     }
   }
 
+  async function sendPhoto(photo: Blob) {
+    try {
+      await sendOrderPhoto(orderId, 'buyer', uid, uid, photo);
+      return '';
+    } catch (cause) {
+      return cause instanceof MessageLimitError
+        ? `Batas ${BUYER_MESSAGES_PER_HOUR} pesan per jam tercapai. Coba lagi setelah ${formatRetry(cause.retryAtMs)}.`
+        : 'Foto belum terkirim. Coba lagi.';
+    } finally {
+      setNow(currentTime());
+    }
+  }
+
   if (order === null) return <p role="alert" className="p-6 text-center text-sm text-neutral-600">Chat untuk pesanan ini tidak ditemukan.</p>;
 
   return (
@@ -182,7 +196,7 @@ export function BuyerChatRoom({ orderId, uid }: { orderId: string; uid: string }
               )}
               <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${mine ? 'rounded-tr-sm bg-accent-soft' : 'rounded-tl-sm bg-white'}`}>
-                  <p className="whitespace-pre-wrap break-words text-neutral-900">{text}</p>
+                  {m.photo ? <ChatPhoto path={m.photo} /> : <p className="whitespace-pre-wrap break-words text-neutral-900">{text}</p>}
                   {ids.map(id => <SharedProduct key={id} productId={id} />)}
                   <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-neutral-500">
                     {m.at > 0 && clockLabel(m.at)}
@@ -206,6 +220,7 @@ export function BuyerChatRoom({ orderId, uid }: { orderId: string; uid: string }
         )}
         <div className="flex items-center gap-2">
           <button type="button" aria-label="Kirim produk" onClick={() => setProductsOpen(true)} className="text-neutral-700"><ShoppingBag size={26} aria-hidden /></button>
+          <ChatPhotoButton disabled={sending || remaining === 0} onSend={sendPhoto} className="text-neutral-700 disabled:opacity-40" />
           <div className="flex flex-1 items-center rounded-full border border-neutral-300 bg-white pl-4 pr-2">
             <label htmlFor="chat-draft" className="sr-only">Tulis pesan</label>
             <input id="chat-draft" value={draft} maxLength={MESSAGE_MAX_CHARS} onChange={e => setDraft(e.target.value)}

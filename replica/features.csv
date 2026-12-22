@@ -34,7 +34,7 @@ Bundles and flash sales,seller promotion,should,yes,partial,Owner bundles of 2-4
 Internal promotion attribution,seller promotion,should,yes,yes,Orders keep the last non-direct touch (30 days) and paid orders roll up per channel utm campaign and voucher on an owner report; no multi-touch model
 Shopee advertising network,seller promotion,could,yes,skip,Shopee owned ad inventory is unavailable to ZARQA
 Customer detail and segments,seller customers,should,yes,yes,Staff customer list with new loyal and dormant segments and a customer page with totals and recent orders from a Functions summary; tags and messaging campaigns remain open
-Buyer chat inbox,seller customers,should,yes,partial,Chat list with unanswered marker filters reply templates and a room per order; photo upload is not built
+Buyer chat inbox,seller customers,should,yes,partial,Chat list with unanswered marker filters reply templates a room per order and private photos; photo rules not yet on staging
 Opt in broadcast,seller customers,could,yes,partial,Owner in-app broadcasts reach buyers who opted in (consent change timestamped and reversible) at most once per 24 hours with internal links only; email and WhatsApp delivery absent
 Revenue fees and refunds ledger,seller finance,must,yes,partial,Owner period summary of paid orders with shipping discount and paid-then-cancelled totals traced to orders; Midtrans fees courier cost return refunds and settlement pending
 Payment reconciliation queue,seller finance,must,yes,yes,Owner only read queue merged; resolution remains manual and belongs to ledger workflow
@@ -46,7 +46,7 @@ Seller mobile navigation,seller dashboard,must,yes,yes,Responsive five-tab navig
 Seller marketing hub,seller promotion,should,yes,yes,Marketing centre with live campaign banner role-aware tool grid promotion results and campaign list by status; live streaming and affiliate tools are not applicable
 Seller notification inbox,seller dashboard,should,yes,yes,Categories with latest item and unread count per kind plus mark all read; push and email remain open
 Seven-day sales performance,seller analytics,should,yes,yes,Performance page with sales and product tabs five period choices comparison with the previous period an interactive chart traffic sources and product ranking
-Seller settlement and transaction history,seller finance,should,yes,partial,Order income (in progress and completed) and transaction history views exist; provider settlement and payout ledger absent
+Seller settlement and transaction history,seller finance,should,yes,partial,Order income (in progress and completed) and transaction history views exist; payouts are recorded by hand; automatic provider settlement absent
 Seller assistant,seller settings,could,yes,partial,Written guide assistant with topic tabs search and shortcuts to the right page; no generative AI until the owner adds an API
 Newsletter opt in,buyer retention,could,yes,no,Requires consent record unsubscribe and delivery provider
 Staff roles and audit,seller settings,must,yes,partial,Owner assigns multiple roles and audit log records staff writes and actions; owners cannot be demoted from the staff page and a dry-run owner transfer tool exists; removing a role ends the staff member's sessions at once; live transfer verification remains a release gate

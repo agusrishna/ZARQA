@@ -24,6 +24,23 @@ service firebase.storage {
         || (roles().size() == 0 && (role() == 'owner' || role() == 'warehouse_manager')));
     }
 
+    function isChatStaff() {
+      return isSignedIn() && ('owner' in roles() || 'customer_support' in roles() || 'operations' in roles()
+        || (roles().size() == 0 && role() in ['owner', 'customer_support', 'operations']));
+    }
+
+    // Order chat photos: private to the buyer in the path and chat staff.
+    // A stored photo is never replaced or deleted by a client.
+    match /chat_photos/{buyerId}/{orderId}/{fileName} {
+      allow get: if isSignedIn() && (request.auth.uid == buyerId || isChatStaff());
+      allow create: if isSignedIn() && (request.auth.uid == buyerId || isChatStaff())
+                    // Storage also counts an overwrite as create.
+                    && resource == null
+                    && fileName.matches('[A-Za-z0-9]{20}[.]jpg')
+                    && request.resource.size < 2 * 1024 * 1024
+                    && request.resource.contentType == 'image/jpeg';
+    }
+
     // Product images/video — public read (storefront), staff-only upload.
     match /products/{productId}/{fileName} {
       allow read: if true;

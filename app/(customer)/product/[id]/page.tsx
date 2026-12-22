@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { Zap } from 'lucide-react';
-import { getBundlesForProduct, getRelatedProducts, getProductById } from '@/lib/data/products';
+import { getBundlesForProduct, getRelatedProducts, getProductById, getTopPicks } from '@/lib/data/products';
 import { BundleOffer } from '@/components/customer/BundleOffer';
 import { StickyBuyBar } from '@/components/customer/StickyBuyBar';
 import { ProductGallery } from '@/components/customer/ProductGallery';
@@ -22,7 +22,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
   if (!product || !product.isActive) notFound();
 
-  const [related, bundles] = await Promise.all([getRelatedProducts(product), getBundlesForProduct(product.id)]);
+  const [related, bundles, picks] = await Promise.all([getRelatedProducts(product), getBundlesForProduct(product.id), getTopPicks(product.id)]);
   // eslint-disable-next-line react-hooks/purity
   const tag = priceTag(product, Date.now());
   const discount = tag.discountPct;
@@ -79,7 +79,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       </div>
 
       {bundles.map((bundle) => <BundleOffer key={bundle.id} bundle={bundle} currentId={product.id} />)}
-      <RelatedProducts products={related} />
+      <RelatedProducts products={picks.products} title={picks.title} />
+      <RelatedProducts products={related.filter((other) => !picks.products.some((pick) => pick.id === other.id))} />
 
       <StickyBuyBar product={product} />
     </div>

@@ -379,6 +379,35 @@ async function main() {
   check('other customer CANNOT change notice preferences', await assertFails(setDoc(doc(otherCustomer, prefs), { muted: ['payment'], updatedAt: serverTimestamp() })).then(() => true, () => false));
   check('buyer CANNOT write other preference docs', await assertFails(setDoc(doc(customer, 'users/customer-uid/preferences/privacy'), { muted: [], updatedAt: serverTimestamp() })).then(() => true, () => false));
 
+  // Chat photos: the path is fixed by the order's buyer and the message id.
+  const support = 'support-marketing';
+  const photo = (buyerId: string, id: string) => ({ ...message('staff', support, 'Foto'), photo: `chat_photos/${buyerId}/o1/${id}.jpg` });
+  check('staff CAN send a photo message', await assertSucceeds(setDoc(doc(supportMarketing, 'orders/o1/messages/ph1'), photo('customer-uid', 'ph1'))).then(() => true, () => false));
+  check('photo CANNOT point at another message', await assertFails(setDoc(doc(supportMarketing, 'orders/o1/messages/ph2'), photo('customer-uid', 'ph1'))).then(() => true, () => false));
+  check('photo CANNOT point at another buyer', await assertFails(setDoc(doc(supportMarketing, 'orders/o1/messages/ph3'), photo('other-uid', 'ph3'))).then(() => true, () => false));
+
+  const picks = (productIds: unknown) => ({ title: 'Pilihan', productIds, updatedAt: serverTimestamp() });
+  check('marketing CAN set top picks', await assertSucceeds(setDoc(doc(marketingOnly, 'zarqa_storefront/top_picks'), picks(['p1']))).then(() => true, () => false));
+  check('support CANNOT set top picks', await assertFails(setDoc(doc(supportOnly, 'zarqa_storefront/top_picks'), picks(['p1']))).then(() => true, () => false));
+  check('top picks CANNOT exceed eight products', await assertFails(setDoc(doc(owner, 'zarqa_storefront/top_picks'), picks(Array.from({ length: 9 }, (_, i) => `p${i}`)))).then(() => true, () => false));
+
+  const finance = testEnv.authenticatedContext('finance-uid', { zarqa_roles: ['finance'] }).firestore();
+  const payout = (createdBy: string, extra = {}) => ({ date: '2026-12-20', amount: 1500000, fee: 0, reference: 'R1', note: '', createdBy, createdAt: serverTimestamp(), ...extra });
+  check('finance CAN record a payout', await assertSucceeds(setDoc(doc(finance, 'zarqa_payouts/x1'), payout('finance-uid'))).then(() => true, () => false));
+  check('support CANNOT record a payout', await assertFails(setDoc(doc(supportOnly, 'zarqa_payouts/x2'), payout('support-only'))).then(() => true, () => false));
+  check('support CANNOT read payouts', await assertFails(getDoc(doc(supportOnly, 'zarqa_payouts/x1'))).then(() => true, () => false));
+  check('payout CANNOT be zero or name another author', await Promise.all([
+    assertFails(setDoc(doc(finance, 'zarqa_payouts/x3'), payout('finance-uid', { amount: 0 }))),
+    assertFails(setDoc(doc(finance, 'zarqa_payouts/x3'), payout('owner-uid'))),
+  ]).then(() => true, () => false));
+  check('payout CANNOT be edited or deleted', await Promise.all([
+    assertFails(updateDoc(doc(finance, 'zarqa_payouts/x1'), { amount: 1 })),
+    assertFails(updateDoc(doc(finance, 'zarqa_payouts/x1'), { amount: 1, voidedAt: serverTimestamp(), voidedBy: 'finance-uid' })),
+    assertFails(deleteDoc(doc(owner, 'zarqa_payouts/x1'))),
+  ]).then(() => true, () => false));
+  check('payout CAN be cancelled once', await assertSucceeds(updateDoc(doc(owner, 'zarqa_payouts/x1'), { voidedAt: serverTimestamp(), voidedBy: 'owner-uid' })).then(() => true, () => false));
+  check('payout CANNOT be cancelled twice', await assertFails(updateDoc(doc(finance, 'zarqa_payouts/x1'), { voidedAt: serverTimestamp(), voidedBy: 'finance-uid' })).then(() => true, () => false));
+
   await testEnv.cleanup();
 
   if (failures > 0) {

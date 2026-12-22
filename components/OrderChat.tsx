@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import {
-  MESSAGE_MAX_CHARS, MESSAGES_SHOWN, MessageLimitError, sendOrderMessage, useBuyerMessageLimit, useOrderMessages,
+  MESSAGE_MAX_CHARS, MESSAGES_SHOWN, MessageLimitError, sendOrderMessage, sendOrderPhoto, useBuyerMessageLimit, useOrderMessages,
   type MessageSender,
 } from '@/lib/data/orderChat';
 import { BUYER_MESSAGES_PER_HOUR, LIMIT_WINDOW_MS, formatRetry, remainingMessages } from '@/lib/chat/messageLimit';
+import { ChatPhoto, ChatPhotoButton } from '@/components/chat/ChatPhotos';
 import { learnFromUse, useReplyTemplates } from '@/lib/data/replyTemplates';
 import {
   applyTemplate, insertIntoDraft, sortTemplates, suggestTemplates, type ReplyContext, type ReplyTemplate,
@@ -23,8 +24,8 @@ const LABELS: Record<MessageSender, Record<MessageSender, string>> = {
 // Order details that staff replies can fill in; buyers do not pass it.
 type ReplyOrder = Pick<ReplyContext, 'status' | 'waybill' | 'courier'>;
 
-export function OrderChat({ orderId, viewer, uid, reply }: {
-  orderId: string; viewer: MessageSender; uid: string; reply?: ReplyOrder;
+export function OrderChat({ orderId, buyerId, viewer, uid, reply }: {
+  orderId: string; buyerId: string; viewer: MessageSender; uid: string; reply?: ReplyOrder;
 }) {
   const { messages, error } = useOrderMessages(orderId, true);
   const buyerLimit = useBuyerMessageLimit(orderId, viewer === 'buyer');
@@ -80,6 +81,19 @@ export function OrderChat({ orderId, viewer, uid, reply }: {
     }
   }
 
+  async function sendPhoto(photo: Blob) {
+    try {
+      await sendOrderPhoto(orderId, viewer, uid, buyerId, photo);
+      return '';
+    } catch (cause) {
+      return cause instanceof MessageLimitError
+        ? `Batas ${BUYER_MESSAGES_PER_HOUR} pesan per jam untuk pesanan ini tercapai. Coba lagi setelah ${formatRetry(cause.retryAtMs)}.`
+        : 'Foto belum terkirim. Coba lagi.';
+    } finally {
+      setNow(currentTime());
+    }
+  }
+
   return (
     <section aria-label="Pesan pesanan" className="grid gap-3 rounded-lg border border-neutral-200 bg-white p-3">
       <div>
@@ -111,7 +125,8 @@ export function OrderChat({ orderId, viewer, uid, reply }: {
                     <> · {message.createdAt.toDate().toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })}</>
                   )}
                 </span>
-                <span className="whitespace-pre-wrap break-words text-neutral-900">{message.text}</span>
+                {message.photo ? <ChatPhoto path={message.photo} />
+                  : <span className="whitespace-pre-wrap break-words text-neutral-900">{message.text}</span>}
               </li>
             );
           })}
@@ -169,10 +184,13 @@ export function OrderChat({ orderId, viewer, uid, reply }: {
               ? ` · sisa ${remaining} pesan dalam satu jam`
               : ` · batas tercapai, kirim lagi setelah ${formatRetry(retryAt)}`)}
           </span>
-          <button type="submit" disabled={sending || !text || remaining === 0}
-            className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40">
-            {sending ? 'Mengirim…' : 'Kirim'}
-          </button>
+          <span className="flex items-center gap-3">
+            <ChatPhotoButton disabled={sending || remaining === 0} onSend={sendPhoto} className="p-1 text-neutral-700 disabled:opacity-40" />
+            <button type="submit" disabled={sending || !text || remaining === 0}
+              className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40">
+              {sending ? 'Mengirim…' : 'Kirim'}
+            </button>
+          </span>
         </div>
         {sendError && <p role="alert" className="text-sm text-red-700">{sendError}</p>}
       </form>
