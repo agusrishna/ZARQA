@@ -29,7 +29,7 @@ from services.stats_service import apply_paid_order_stats
 from services.review_service import apply_review_created
 from services.return_inventory import record_inventory
 from services.returns_service import ReturnError, advance_return, clean_claim, request_return, resolve_return, review_return
-from services.pickup_service import request_order_pickup
+from services.pickup_service import call_due_drivers, request_order_pickup
 from services.cod import CodError, cancel_cod, confirm_cod
 from services.shipment_followup import FollowupError, never_collected, resolve_returned_shipment
 from services.refunds import RefundError, confirm_manual, retry_refund, try_refund
@@ -54,7 +54,7 @@ from services.stock_history import purge_old_stock_history, record_stock_changes
 from services.stock_count import StockCountError, record_stock_count
 from services.customer_summary import apply_customer_events
 from services.staff_notifications import deliver_staff_order_notices, purge_old_staff_notices
-from services.shipping_settings import load_shipping_settings
+from services.shipping_settings import load_shipping_settings, needs_point
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
@@ -94,10 +94,10 @@ def calculate_shipping(req: https_fn.CallableRequest) -> dict:
 
     try:
         settings = load_shipping_settings(db=db)
-        couriers = biteship.get_rates(destination_district_id, packages, *([settings] if settings else []))
+        couriers = biteship.get_rates(destination_district_id, packages, *([settings, req.data.get('destination_point')] if settings else []))
     except biteship.BiteshipError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(exc)) from exc
-    return {'couriers': couriers}
+    return {'couriers': couriers, 'needsPoint': needs_point(settings, req.data.get('destination_point'))}
 
 
 @https_fn.on_call(timeout_sec=10)
@@ -1104,11 +1104,14 @@ if not is_staging:
 
 @scheduler_fn.on_schedule(schedule='every 5 minutes', timeout_sec=120)
 def recover_shipping_status(event: scheduler_fn.ScheduledEvent) -> None:
-    if os.getenv('BITESHIP_AUTO_RECONCILE') != 'true':
-        return
     demo = biteship.IS_MOCK and os.getenv('FUNCTIONS_EMULATOR') == 'true'
     if biteship.IS_MOCK and not demo:
         logging.warning('Scheduled shipping recovery has no provider configuration.')
+        return
+    called = call_due_drivers()
+    if called:
+        logging.info('Called %s drivers automatically', called)
+    if os.getenv('BITESHIP_AUTO_RECONCILE') != 'true':
         return
     logging.info('Scheduled shipping recovery %s', recover_due_shipments(demo=demo))
 

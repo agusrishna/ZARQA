@@ -37,6 +37,8 @@ export interface OrderAddress {
   district_id: string;
   postalCode: string;
   detail: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface OrderRefund {
@@ -83,6 +85,8 @@ export interface Order {
     biteship_order_id?: string;
     waybill_number?: string;
     pickup_state?: 'requesting' | 'review' | 'booked';
+    // Seconds. When the scheduler calls the driver of an instant order.
+    auto_pickup_at?: number;
     status: ShippingStatus;
     provider_status?: string;
     // Status changes ZARQA observed, oldest first; `at` is in seconds.

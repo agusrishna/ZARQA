@@ -10,7 +10,8 @@ export const ENTRY_KINDS = [
 export type EntryKind = (typeof ENTRY_KINDS)[number]['id'];
 
 export interface FinanceEntry { kind: EntryKind; date: string; amount: number; orderId: string; note: string }
-export interface StoredEntry extends FinanceEntry { id: string; voided: boolean }
+// method is set on refunds the server recorded: how the buyer got the money back.
+export interface StoredEntry extends FinanceEntry { id: string; voided: boolean; method?: 'midtrans' | 'transfer' }
 export interface EntryForm { kind: EntryKind; date: string; amount: string; orderId: string; note: string }
 
 export function parseEntry(form: EntryForm, today: string): { entry: FinanceEntry } | { error: string } {

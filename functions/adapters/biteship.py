@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import requests
 
 from shared.config import BITESHIP_API_KEY, BITESHIP_ORIGIN_DISTRICT_ID
+from services.shipping_settings import ON_DEMAND, apply_choices, clean_point, offered_couriers
 from shared.payment_state import can_ship
 
 BASE_URL = 'https://api.biteship.com/v1'
@@ -30,6 +31,12 @@ MOCK_COURIERS = [
     {'courier_code': 'jnt', 'courier_name': 'J&T Express', 'courier_service_code': 'ez', 'courier_service_name': 'EZ', 'price': 13000, 'duration': '2-4 hari'},
     {'courier_code': 'sicepat', 'courier_name': 'SiCepat', 'courier_service_code': 'reg', 'courier_service_name': 'REG', 'price': 14000, 'duration': '1-3 hari', 'available_for_cash_on_delivery': True},
 ]
+# Simulated only when the owner switched the service on.
+MOCK_EXTRA = [
+    {'courier_code': 'jne', 'courier_name': 'JNE', 'courier_service_code': 'yes', 'courier_service_name': 'YES', 'price': 24000, 'duration': '1 hari', 'available_for_cash_on_delivery': True},
+    {'courier_code': 'gojek', 'courier_name': 'Gojek', 'courier_service_code': 'instant', 'courier_service_name': 'Instant', 'price': 32000, 'duration': '1-3 jam'},
+    {'courier_code': 'grab', 'courier_name': 'Grab', 'courier_service_code': 'same_day', 'courier_service_name': 'Same Day', 'price': 22000, 'duration': '6-8 jam'},
+]
 
 
 def normalize_status(value) -> str:
@@ -45,18 +52,27 @@ def _headers() -> dict:
     return {'Authorization': BITESHIP_API_KEY, 'Content-Type': 'application/json'}
 
 
-def get_rates(destination_district_id: str, items: list[dict], settings: dict | None = None) -> list[dict]:
-    """settings: the owner's shipping settings (origin area, couriers), if any."""
-    couriers = (settings or {}).get('couriers')
+def get_rates(destination_district_id: str, items: list[dict], settings: dict | None = None,
+              point: dict | None = None) -> list[dict]:
+    """settings: the owner's shipping settings, if any. point: the buyer's
+    coordinates, which on-demand couriers need together with the warehouse's."""
+    settings = settings or {}
+    point = clean_point(point)
+    origin_point = settings.get('originPoint')
+    with_points = bool(point and origin_point)
+    couriers = offered_couriers(settings, with_points)
     if IS_MOCK:
-        return [c for c in MOCK_COURIERS if c['courier_code'] in couriers] if couriers else MOCK_COURIERS
+        rates = MOCK_COURIERS + (MOCK_EXTRA if settings.get('services') else [])
+        return apply_choices([rate for rate in rates if rate['courier_code'] in couriers], settings)
     if str(destination_district_id).startswith('LOCAL-'):
         raise BiteshipError('Alamat simulasi hanya dapat digunakan dengan ongkir simulasi.')
-    origin_area = (settings or {}).get('originAreaId') or BITESHIP_ORIGIN_DISTRICT_ID
+    origin_area = settings.get('originAreaId') or BITESHIP_ORIGIN_DISTRICT_ID
     if not origin_area:
         raise BiteshipError('Area gudang belum dikonfigurasi untuk ongkir.')
     if origin_area.startswith('LOCAL-'):
         raise BiteshipError('Area gudang masih memakai area simulasi.')
+    if not couriers:
+        return []
 
     resp = requests.post(
         f'{BASE_URL}/rates/couriers',
@@ -64,13 +80,16 @@ def get_rates(destination_district_id: str, items: list[dict], settings: dict | 
         json={
             'origin_area_id': origin_area,
             'destination_area_id': destination_district_id,
-            'couriers': ','.join(couriers) if couriers else 'jne,jnt,sicepat',
+            'couriers': ','.join(couriers),
             'items': items,
+            **({'origin_latitude': origin_point['latitude'], 'origin_longitude': origin_point['longitude'],
+                'destination_latitude': point['latitude'], 'destination_longitude': point['longitude']}
+               if any(code in ON_DEMAND for code in couriers) else {}),
         },
         timeout=10,
     )
     resp.raise_for_status()
-    return resp.json().get('pricing', [])
+    return apply_choices(resp.json().get('pricing', []), settings)
 
 
 # Fictional areas for emulator and demo runs. Their LOCAL- IDs only work with
@@ -203,6 +222,12 @@ def prepare_pickup(order_id: str, order: dict, settings: dict | None = None) -> 
         _required_text(address.get('detail'), 'Alamat tujuan'),
         address.get('district'), address.get('city'), address.get('province'), address.get('postalCode'),
     ]
+    points = {}
+    if shipping.get('courier') in ON_DEMAND:
+        origin_point, point = (settings or {}).get('originPoint'), clean_point(address)
+        if not origin_point or not point:
+            raise BiteshipError('Kurir instan butuh titik lokasi gudang dan pembeli.')
+        points = {'origin_coordinate': origin_point, 'destination_coordinate': point}
     cod = {}
     if order['payment']['status'] == 'cod':
         total = (order.get('financials') or {}).get('total')
@@ -211,6 +236,7 @@ def prepare_pickup(order_id: str, order: dict, settings: dict | None = None) -> 
         cod = {'destination_cash_on_delivery': total, 'destination_cash_on_delivery_type': COD_PAYOUT}
     return {
         **origin,
+        **points,
         **cod,
         'origin_collection_method': 'pickup',
         'destination_contact_name': _required_text(shipping.get('customer_name'), 'Nama penerima'),

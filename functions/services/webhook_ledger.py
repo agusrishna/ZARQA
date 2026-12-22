@@ -118,6 +118,9 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
         patch['payment.transaction_id'] = transaction_id
     if paid:
         patch['payment.paid_at'] = now
+        minutes = (order.get('shipping') or {}).get('auto_call_minutes')
+        if type(minutes) is int and minutes > 0 and not order.get('preorder'):
+            patch['shipping.auto_pickup_at'] = time.time() + minutes * 60
     if extra:
         patch.update(extra)
     transaction.update(order_ref, patch)

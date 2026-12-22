@@ -10,6 +10,11 @@ export const COURIERS: { code: string; name: string }[] = [
   { code: 'lion', name: 'Lion Parcel' },
   { code: 'idexpress', name: 'ID Express' },
   { code: 'sap', name: 'SAP Express' },
+  { code: 'jntcargo', name: 'J&T Cargo' },
+  { code: 'gojek', name: 'GoSend' },
+  { code: 'grab', name: 'GrabExpress' },
+  { code: 'lalamove', name: 'Lalamove' },
+  { code: 'borzo', name: 'Borzo' },
 ];
 export const DEFAULT_COURIERS = ['jne', 'jnt', 'sicepat'];
 

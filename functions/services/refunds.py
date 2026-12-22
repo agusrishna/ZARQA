@@ -101,7 +101,7 @@ def _mark_sent(transaction, order_id, method, reference, actor, only_manual, now
         transaction.set(db.collection('zarqa_finance_entries').document(f'refund-{order_id}'), {
             'kind': 'refund', 'date': datetime.datetime.fromtimestamp(now, JAKARTA).strftime('%Y-%m-%d'),
             'amount': refund['amount'], 'orderId': order_id, 'note': 'Tercatat otomatis dari refund retur.',
-            'createdBy': actor, 'createdAt': stamp,
+            'method': method, 'createdBy': actor, 'createdAt': stamp,
         })
     return True
 

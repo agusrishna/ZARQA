@@ -34,6 +34,9 @@ export interface UserProfile {
     district_id: string;
     postalCode: string;
     detail: string;
+    // Set by the buyer for on-demand couriers.
+    latitude?: number;
+    longitude?: number;
     isDefault: boolean;
   }>;
   createdAt: number;

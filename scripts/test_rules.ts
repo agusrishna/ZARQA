@@ -153,6 +153,23 @@ async function main() {
   check('owner CANNOT enable an unknown courier', await assertFails(setDoc(doc(owner, 'zarqa_settings/shipping'), { ...shippingSettings, couriers: ['ups'] })).then(() => true, () => false));
   check('owner CANNOT disable every courier', await assertFails(setDoc(doc(owner, 'zarqa_settings/shipping'), { ...shippingSettings, couriers: [] })).then(() => true, () => false));
   check('owner CANNOT add extra settings fields', await assertFails(setDoc(doc(owner, 'zarqa_settings/shipping'), { ...shippingSettings, apiKey: 'x' })).then(() => true, () => false));
+  const channels = { ...shippingSettings, services: ['gojek:instant', 'jne:reg'], couriers: ['jne', 'gojek'], codGroups: [], fastPaused: true, originLatitude: -6.24, originLongitude: 106.78, autoCallInstant: 30, autoCallSameday: 0 };
+  const canSaveChannels = (data: object) => assertSucceeds(setDoc(doc(owner, 'zarqa_settings/shipping'), data)).then(() => true, () => false);
+  const cannotSaveChannels = (data: object) => assertFails(setDoc(doc(owner, 'zarqa_settings/shipping'), data)).then(() => true, () => false);
+  check('owner CAN choose services, COD groups, a pause, a point and automatic calls', await canSaveChannels(channels));
+  check('owner CAN switch one service', await assertSucceeds(updateDoc(doc(owner, 'zarqa_settings/shipping'), { services: ['jne:reg'], couriers: ['jne'], updatedAt: serverTimestamp() })).then(() => true, () => false));
+  check('owner CANNOT offer an unknown service', await cannotSaveChannels({ ...channels, services: ['jne:fast'] }));
+  check('owner CANNOT offer no service at all', await cannotSaveChannels({ ...channels, services: [] }));
+  check('owner CANNOT allow COD for instant couriers', await cannotSaveChannels({ ...channels, codGroups: ['instant'] }));
+  check('owner CANNOT put the warehouse outside Indonesia', await cannotSaveChannels({ ...channels, originLatitude: 51.5 }));
+  check('owner CANNOT wait more than two hours for a driver', await cannotSaveChannels({ ...channels, autoCallInstant: 121 }));
+
+  const balance = { date: '2026-12-21', amount: 1500000, updatedBy: 'owner1', updatedAt: serverTimestamp() };
+  check('customer CANNOT read the shop balance', await assertFails(getDoc(doc(customer, 'zarqa_settings/balance'))).then(() => true, () => false));
+  check('warehouse_manager CANNOT set the shop balance', await assertFails(setDoc(doc(warehouse, 'zarqa_settings/balance'), balance)).then(() => true, () => false));
+  check('owner CAN set the shop balance', await assertSucceeds(setDoc(doc(owner, 'zarqa_settings/balance'), { ...balance, updatedBy: 'owner-uid' })).then(() => true, () => false));
+  check('owner CANNOT sign the shop balance as someone else', await assertFails(setDoc(doc(owner, 'zarqa_settings/balance'), { ...balance, updatedBy: 'other' })).then(() => true, () => false));
+  check('owner CANNOT set a negative shop balance', await assertFails(setDoc(doc(owner, 'zarqa_settings/balance'), { ...balance, updatedBy: 'owner-uid', amount: -1 })).then(() => true, () => false));
   check('owner CANNOT delete shipping settings', await assertFails(deleteDoc(doc(owner, 'zarqa_settings/shipping'))).then(() => true, () => false));
   await testEnv.withSecurityRulesDisabled(async (admin) => {
     await setDoc(doc(admin.firestore(), 'products/p1/stock_history/e1-S'), { sku: 'S', stockBefore: 5, stockAfter: 3, source: 'zarqa_stock' });

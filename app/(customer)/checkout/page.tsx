@@ -30,6 +30,7 @@ import { COD_CHANNEL, lastPaymentChannel, rememberPaymentChannel } from '@/lib/p
 import { codBlocked, codFee } from '@/lib/payment/cod';
 import { useCodSettings } from '@/lib/data/cod';
 import { cheapestCourier } from '@/lib/shipping/cheapest';
+import { cleanPoint } from '@/lib/shipping/point';
 
 const MAX_CHECKOUT_LINES = 100;
 
@@ -42,7 +43,7 @@ function validProductId(id: string) {
 type ShippingQuote =
   | { key: string; status: 'idle' | 'error'; message?: string }
   | { key: string; status: 'loading' }
-  | { key: string; status: 'ready'; options: CourierOption[]; selected: CourierOption | null };
+  | { key: string; status: 'ready'; options: CourierOption[]; needsPoint?: boolean; selected: CourierOption | null };
 
 function isShippingQuoteChanged(error: unknown) {
   if (!error || typeof error !== 'object' || !('details' in error)) return false;
@@ -148,6 +149,7 @@ function CheckoutPageInner() {
   const checkoutItems: CheckoutItemInput[] = lineItems.map(({ productId, sku, quantity }) => ({ productId, sku, quantity }));
   const shippingKey = JSON.stringify([
     user?.uid ?? null, mode, selectedAddress?.id ?? null, selectedAddress?.district_id ?? null,
+    selectedAddress?.latitude ?? null, selectedAddress?.longitude ?? null,
     lineItems.map(item => JSON.stringify([
       item.productId, item.sku, item.quantity, item.price, item.weight, item.name, item.issue,
     ])).sort(),
@@ -197,9 +199,9 @@ function CheckoutPageInner() {
     const pending: ShippingQuote = { key: shippingKey, status: 'loading' };
     setShipping(pending);
     try {
-      const options = await calculateShipping(checkoutItems, selectedAddress.district_id);
+      const { couriers: options, needsPoint } = await calculateShipping(checkoutItems, selectedAddress.district_id, cleanPoint(selectedAddress));
       const result: ShippingQuote = options.length > 0
-        ? { key: shippingKey, status: 'ready', options, selected: cheapestCourier(options) }
+        ? { key: shippingKey, status: 'ready', options, needsPoint, selected: cheapestCourier(options) }
         : { key: shippingKey, status: 'error', message: 'Belum ada ekspedisi untuk alamat ini.' };
       setShipping(current => current === pending ? result : current);
     } catch (err) {
@@ -276,6 +278,7 @@ function CheckoutPageInner() {
             district_id: selectedAddress.district_id,
             postalCode: selectedAddress.postalCode,
             detail: selectedAddress.detail,
+            ...cleanPoint(selectedAddress),
           },
         },
         selectedCourier,
@@ -424,6 +427,9 @@ function CheckoutPageInner() {
           disabled={submitting}
           showCod={codSettings?.enabled}
         />
+        {quote.status === 'ready' && quote.needsPoint && (
+          <p className="text-xs text-neutral-600">Mau pengiriman instan? <Link href="/profile/addresses" className="text-accent underline">Tambahkan titik lokasi</Link> di alamat ini.</p>
+        )}
         {(quote.status === 'idle' || quote.status === 'error') && quote.message && (
           <p role={quote.status === 'error' ? 'alert' : 'status'} className="text-sm text-neutral-600">{quote.message}</p>
         )}

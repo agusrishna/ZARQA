@@ -3,6 +3,7 @@ import logging
 import time
 
 from google.cloud import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from adapters import biteship
 from services.shipment_sync import (
@@ -114,3 +115,26 @@ def request_order_pickup(order_id):
         return None, 'review'
 
     return {'orderId': order_id, 'waybill_number': stored_waybill, 'created': True}, None
+
+
+AUTO_CALL_BATCH = 20
+
+
+def call_due_drivers(now=None):
+    """Call the driver for instant orders whose waiting time is over.
+
+    One try per order: whatever the answer, staff see the pickup state and
+    decide the rest, so a courier problem never books twice.
+    """
+    now = time.time() if now is None else now
+    due = (db.collection('orders').where(filter=FieldFilter('shipping.auto_pickup_at', '<=', now))
+           .order_by('shipping.auto_pickup_at').limit(AUTO_CALL_BATCH))
+    called = 0
+    for snapshot in due.get():
+        snapshot.reference.update({'shipping.auto_pickup_at': firestore.DELETE_FIELD})
+        result, issue = request_order_pickup(snapshot.id)
+        if result and result.get('created', True):
+            called += 1
+        elif issue:
+            logging.warning('Automatic driver call skipped for %s: %s', snapshot.id, issue)
+    return called

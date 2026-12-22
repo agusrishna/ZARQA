@@ -585,15 +585,24 @@ service cloud.firestore {
     match /zarqa_settings/shipping {
       allow read: if isStaff();
       allow create, update: if isOwner()
-        && request.resource.data.keys().hasOnly(['originName', 'originPhone', 'originAddress', 'originAreaId', 'originAreaLabel', 'couriers', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['originName', 'originPhone', 'originAddress', 'originAreaId', 'originAreaLabel', 'couriers', 'updatedAt',
+             'services', 'codGroups', 'fastPaused', 'originLatitude', 'originLongitude', 'autoCallInstant', 'autoCallSameday'])
         && request.resource.data.keys().hasAll(['originName', 'originPhone', 'originAddress', 'originAreaId', 'couriers', 'updatedAt'])
         && request.resource.data.originName is string && request.resource.data.originName.size() > 0 && request.resource.data.originName.size() <= 80
         && request.resource.data.originPhone is string && request.resource.data.originPhone.size() >= 7 && request.resource.data.originPhone.size() <= 20
         && request.resource.data.originAddress is string && request.resource.data.originAddress.size() > 0 && request.resource.data.originAddress.size() <= 300
         && request.resource.data.originAreaId is string && request.resource.data.originAreaId.size() > 0 && request.resource.data.originAreaId.size() <= 80
         && (!('originAreaLabel' in request.resource.data) || (request.resource.data.originAreaLabel is string && request.resource.data.originAreaLabel.size() <= 160))
-        && request.resource.data.couriers is list && request.resource.data.couriers.size() >= 1 && request.resource.data.couriers.size() <= 10
-        && request.resource.data.couriers.hasOnly(['jne', 'jnt', 'sicepat', 'anteraja', 'pos', 'tiki', 'ninja', 'lion', 'idexpress', 'sap'])
+        && request.resource.data.couriers is list && request.resource.data.couriers.size() >= 1 && request.resource.data.couriers.size() <= 15
+        && request.resource.data.couriers.hasOnly(['jne', 'jnt', 'sicepat', 'anteraja', 'pos', 'tiki', 'ninja', 'lion', 'idexpress', 'sap', 'jntcargo', 'gojek', 'grab', 'lalamove', 'borzo'])
+        && (!('services' in request.resource.data) || (request.resource.data.services is list && request.resource.data.services.size() >= 1
+            && request.resource.data.services.hasOnly(['gojek:instant', 'grab:instant', 'lalamove:motorcycle', 'borzo:instant_bike', 'gojek:same_day', 'grab:same_day', 'anteraja:same_day', 'jne:yes', 'sicepat:best', 'pos:next_day', 'tiki:ons', 'sap:ods', 'anteraja:reg', 'idexpress:reg', 'jne:reg', 'jnt:ez', 'lion:reg_pack', 'ninja:standard', 'pos:kilat_khusus', 'sap:reg', 'sicepat:reg', 'tiki:reg', 'idexpress:idtruck', 'jne:jtr', 'jntcargo:ft', 'lion:big_pack', 'pos:jumbo_ekonomi', 'sap:cargo', 'sicepat:gokil', 'sicepat:halu', 'tiki:eko'])))
+        && (!('codGroups' in request.resource.data) || (request.resource.data.codGroups is list && request.resource.data.codGroups.hasOnly(['nextday', 'regular', 'cargo'])))
+        && request.resource.data.get('fastPaused', false) is bool
+        && (!('originLatitude' in request.resource.data) || (request.resource.data.originLatitude is number && request.resource.data.originLatitude >= -11.5 && request.resource.data.originLatitude <= 6.5
+            && request.resource.data.originLongitude is number && request.resource.data.originLongitude >= 94.5 && request.resource.data.originLongitude <= 141.5))
+        && request.resource.data.get('autoCallInstant', 0) is int && request.resource.data.get('autoCallInstant', 0) >= 0 && request.resource.data.get('autoCallInstant', 0) <= 120
+        && request.resource.data.get('autoCallSameday', 0) is int && request.resource.data.get('autoCallSameday', 0) >= 0 && request.resource.data.get('autoCallSameday', 0) <= 120
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
@@ -682,6 +691,19 @@ service cloud.firestore {
         && request.resource.data.feePermille is int && request.resource.data.feePermille >= 0 && request.resource.data.feePermille <= 100
         && request.resource.data.blockAfter is int && request.resource.data.blockAfter >= 0 && request.resource.data.blockAfter <= 10
         && request.resource.data.blockDays is int && request.resource.data.blockDays >= 1 && request.resource.data.blockDays <= 365
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Where the shop balance starts counting: what Midtrans and Biteship still
+    // held at the end of a day. Finance staff re-enter it to match reality.
+    match /zarqa_settings/balance {
+      allow read: if isOwner() || hasRole('finance');
+      allow create, update: if (isOwner() || hasRole('finance'))
+        && request.resource.data.keys().hasOnly(['date', 'amount', 'updatedAt', 'updatedBy'])
+        && request.resource.data.date is string && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.amount is int && request.resource.data.amount >= 0 && request.resource.data.amount <= 10000000000
+        && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }

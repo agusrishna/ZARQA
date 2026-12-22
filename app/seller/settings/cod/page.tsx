@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import { useRole } from '@/lib/auth/useRole';
+import { SwitchRow } from '@/components/seller/product/FormUi';
 import { useCodSettings } from '@/lib/data/cod';
 import { COD_LIMITS, validCodSettings, type CodSettings } from '@/lib/payment/cod';
 
@@ -46,11 +47,8 @@ export default function CodSettingsPage() {
   return (
     <form onSubmit={save} className="mx-auto grid max-w-xl grid-cols-1 gap-4 rounded-xl bg-white p-4 text-sm">
       <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Bayar di Tempat (COD)</h1>
-      <label className="flex items-start gap-2">
-        <input type="checkbox" checked={draft.enabled} onChange={(event) => change({ enabled: event.target.checked })} className="mt-0.5 size-5 accent-[var(--accent)]" />
-        <span><span className="font-medium text-neutral-900">Terima pesanan COD</span>
-          <span className="block text-xs text-neutral-600">Muncul hanya untuk ekspedisi yang ditandai melayani COD oleh Biteship. Pastikan COD sudah aktif di akun Biteship kamu sebelum menyalakan ini.</span></span>
-      </label>
+      <div className="-mx-3"><SwitchRow title="Terima pesanan COD" checked={draft.enabled} onChange={(enabled) => change({ enabled })}
+        detail="Muncul hanya untuk ekspedisi yang ditandai melayani COD oleh Biteship. Pastikan COD sudah aktif di akun Biteship kamu sebelum menyalakan ini." /></div>
       {FIELDS.map(({ key, scale, label, hint }) => (
         <label key={key} className="grid gap-1"><span className="font-medium text-neutral-900">{label}</span>
           <input type="number" inputMode="decimal" required step={1 / scale} min={COD_LIMITS[key][0] / scale} max={COD_LIMITS[key][1] / scale} value={draft[key] / scale}

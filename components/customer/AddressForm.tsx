@@ -5,6 +5,8 @@ import type { Address } from '@/lib/data/useAddresses';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { Button } from '@/components/ui/Button';
+import { PointPicker } from '@/components/ui/PointPicker';
+import { cleanPoint } from '@/lib/shipping/point';
 import { AreaPicker, type SelectedArea } from '@/components/customer/AreaPicker';
 
 const empty: Omit<Address, 'id'> = {
@@ -19,6 +21,14 @@ const empty: Omit<Address, 'id'> = {
   detail: '',
   isDefault: false,
 };
+
+// Firestore refuses undefined values, so a removed point is left out entirely.
+function withoutPoint(address: Omit<Address, 'id'>) {
+  const rest = { ...address };
+  delete rest.latitude;
+  delete rest.longitude;
+  return rest;
+}
 
 export function AddressForm({
   initial,
@@ -49,7 +59,8 @@ export function AddressForm({
   }
 
   function selectArea(area: SelectedArea) {
-    setForm((prev) => ({ ...prev, ...area }));
+    // A saved point belongs to the old area.
+    setForm((prev) => ({ ...withoutPoint(prev), ...area }));
     setAreaMissing(false);
   }
 
@@ -73,6 +84,8 @@ export function AddressForm({
         <p role="alert" className="text-xs text-red-600">Pilih kecamatan dari daftar agar ongkir bisa dihitung.</p>
       )}
       <Textarea placeholder="Detail alamat (jalan, no. rumah, patokan)" value={form.detail} onChange={(e) => set('detail', e.target.value)} required />
+      <PointPicker value={cleanPoint(form)} hint="Untuk pengiriman instan. Tekan saat kamu berada di alamat ini."
+        onChange={(point) => setForm((prev) => ({ ...withoutPoint(prev), ...point }))} />
       <label className="flex items-center gap-2 text-sm text-neutral-700">
         <input type="checkbox" checked={form.isDefault} onChange={(e) => set('isDefault', e.target.checked)} />
         Jadikan alamat utama

@@ -2,6 +2,7 @@
 
 import type { CourierOption } from '@/lib/functions/callable';
 import { formatRupiah } from '@/lib/format';
+import { SERVICE_GROUPS, groupOf } from '@/lib/shipping/services';
 
 export function CourierSelector({
   couriers,
@@ -35,9 +36,16 @@ export function CourierSelector({
     );
   }
 
+  // Fastest group first, like the owner's list; unknown services come last.
+  const sections = [...SERVICE_GROUPS.map((group) => group.title), 'Lainnya']
+    .map((title) => ({ title, options: couriers.filter((c) => (groupOf(c.courier_code, c.courier_service_code)?.title ?? 'Lainnya') === title) }))
+    .filter((section) => section.options.length > 0);
+
   return (
     <div className="space-y-2">
-      {couriers.map((c) => (
+      {sections.map(({ title, options }) => <div key={title} className="space-y-2">
+      {sections.length > 1 && <h3 className="pt-1 text-xs font-medium text-neutral-600">{title}</h3>}
+      {options.map((c) => (
         <label
           key={`${c.courier_code}-${c.courier_service_code}`}
           className={`flex cursor-pointer items-center justify-between rounded-md border p-2.5 text-sm ${
@@ -61,6 +69,7 @@ export function CourierSelector({
           <span className="font-medium">{formatRupiah(c.price)}</span>
         </label>
       ))}
+      </div>)}
     </div>
   );
 }

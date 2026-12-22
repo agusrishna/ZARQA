@@ -16,7 +16,7 @@ from services.loyalty import LoyaltyError, points_below_cost, read_redeem, stage
 from services.preorder import order_preorder, preorder_days
 from services.purchase_limit import (BUYER_ORDERS_SCANNED, PurchaseLimitError, buyer_limit, check_buyer_limits,
                                      check_purchase_limits, units_bought)
-from services.shipping_settings import load_shipping_settings
+from services.shipping_settings import auto_call_minutes, clean_point, load_shipping_settings
 from services.cod import CodError, check_buyer, check_total, cod_fee
 from services.bundles import active_bundles, below_cost_with_voucher, bundle_quantities, bundle_savings
 from shared.transactions import transact
@@ -93,7 +93,8 @@ def _resolve_voucher(transaction, voucher_code: str | None, subtotal: int,
     return voucher, discount
 
 
-def validate_courier(courier: dict, destination_district_id: str, packages: list[dict]) -> dict:
+def validate_courier(courier: dict, destination_district_id: str, packages: list[dict],
+                     point: dict | None = None) -> dict:
     """Validates the client-selected courier against live Biteship rates.
 
     The client picks a courier from the list returned by calculate_shipping,
@@ -111,7 +112,7 @@ def validate_courier(courier: dict, destination_district_id: str, packages: list
 
     settings = load_shipping_settings(db=db)
     # Passed only when the owner saved settings, so the call stays the same otherwise.
-    rates = biteship.get_rates(destination_district_id, packages, *([settings] if settings else []))
+    rates = biteship.get_rates(destination_district_id, packages, *([settings, point] if settings else []))
     matching = next(
         (
             rate
@@ -133,7 +134,8 @@ def validate_courier(courier: dict, destination_district_id: str, packages: list
             f'Ongkir tidak sesuai: server {expected_price}, client {actual_price}'
         )
 
-    return matching
+    minutes = auto_call_minutes(settings, courier_code, service_code)
+    return {**matching, 'auto_call_minutes': minutes} if minutes else matching
 
 
 def normalize(items):
@@ -430,6 +432,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
             'courier_service': courier.get('courier_service_code', ''),
             **({'available_collection_method': courier['available_collection_method']}
                if isinstance(courier.get('available_collection_method'), list) else {}),
+            **({'auto_call_minutes': courier['auto_call_minutes']} if courier.get('auto_call_minutes') else {}),
             'status': 'pending',
             'customer_name': shipping['customer_name'],
             'phone': shipping['phone'],
@@ -513,7 +516,7 @@ def run_checkout(
     with timing.measure('catalog_and_package'):
         packages = shipment_items(items)
     with timing.measure('courier_quote'):
-        validated = validate_courier(courier, destination_district_id, packages)
+        validated = validate_courier(courier, destination_district_id, packages, clean_point(shipping['address']))
     try:
         cod_rules = check_buyer(uid, validated) if cod else None
     except CodError as exc:

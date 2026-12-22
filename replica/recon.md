@@ -181,3 +181,22 @@ Dilihat 22 Desember 2026 dari halaman publik situsnya. Platform dikenali dari ko
 - COD jarang: [Torch](https://torch.id/pages/faq) menulis belum menyediakannya, dan daftar metode [Eiger](https://www.eigeradventure.com/faq/pembayaran) tidak memuatnya.
 - Plugo menyatukan [COD](https://help.plugo.co/pusat-bantuan/fitur-cod-di-plugo/) dan pembayaran online dalam satu saldo karena platformnya yang menerima uang. COD-nya lewat ID Express, masuk saldo H+3, biaya penjual 2,4% sampai 6%, biaya pembeli 3% minimal Rp2.500, bisa dimatikan per produk, dan dibatasi jumlah pesanan per pembeli per hari.
 - [Scalev](https://tutorial.scalev.com/a-z-withdrawal-scalev/) punya Pending dan Active Balance serta penarikan dengan OTP, tetapi saldonya tetap terpisah per gerbang pembayaran.
+
+### Jasa Kirim dan Saldo Toko (dibangun)
+
+Acuan: dua screenshot halaman Shipping Channel dari pemilik toko, 22 Desember 2026.
+
+| Di Shopee | Di ZARQA |
+| --- | --- |
+| Sakelar per layanan, dikelompokkan | Sama. Kelompok Instan, Same Day, Next Day, Reguler, Hemat dan Kargo dari [daftar layanan Biteship](https://biteship.com/en/docs/api/couriers/overview) |
+| Jeda pesanan instan | Sama, menyembunyikan Instan dan Same Day dari checkout |
+| Auto Call Driver dengan menit | Sama, bawaan mati, dicek setiap 5 menit, satu kali percobaan per pesanan |
+| COD per kelompok | Sakelar utama COD ditambah sakelar Next Day, Reguler, dan Kargo. Instan tidak punya COD |
+| Persentase rute COD, lencana gratis ongkir | Tidak ada. Biteship tidak memberi angkanya dan ZARQA tidak punya program itu |
+| SPX | Tidak ada, layanan khusus Shopee |
+
+- Kurir instan dihitung dan dipesan memakai [koordinat](https://biteship.com/en/docs/api/rates/retrieve), jadi gudang dan alamat pembeli punya titik lokasi. Tanpa titik, layanan itu tidak ditawarkan.
+- Jumlah kurir dibatasi paket Biteship: Starter 3, Grow 10, Scale 20.
+- Pengaturan lama yang hanya menyimpan nama kurir tetap berjalan sampai sakelar pertama diubah.
+- Saldo Toko menghitung dari titik awal yang diisi pemilik: ditambah pesanan dibayar, dikurangi pembatalan, refund lewat Midtrans, biaya, dan pencairan yang dicatat. Angkanya perkiraan dan bisa dicocokkan lagi kapan saja, paling lama 92 hari sekali.
+- Belum diuji dengan Biteship asli: kode layanan, pesanan instan, dan panggilan driver otomatis.

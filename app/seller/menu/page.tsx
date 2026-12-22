@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {
-  Boxes, ClipboardCheck, ExternalLink, FileSearch, Landmark, LifeBuoy, Package, Palette, Printer, ReceiptText, Truck, HandCoins, Undo2, UserRound, UsersRound, Wallet,
+  Banknote, Boxes, ClipboardCheck, ExternalLink, FileSearch, Landmark, LifeBuoy, Package, Palette, Printer, ReceiptText, Truck, HandCoins, Undo2, UserRound, UsersRound, Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useRole } from '@/lib/auth/useRole';
@@ -56,6 +56,7 @@ export default function SellerMenuPage() {
         <Card label="Keuangan">
           <CardTitle>Keuangan</CardTitle>
           <div className="mt-1">
+            <RowLink href="/seller/finance/balance" icon={<Banknote size={20} />} title="Saldo toko" />
             <RowLink href="/seller/finance/income" icon={<Wallet size={20} />} title="Penghasilan saya" />
             <RowLink href="/seller/finance" icon={<ReceiptText size={20} />} title="Ringkasan keuangan" />
             <RowLink href="/seller/payments" icon={<Landmark size={20} />} title="Rekonsiliasi pembayaran" />
@@ -87,7 +88,7 @@ export default function SellerMenuPage() {
         <CardTitle>Pengaturan</CardTitle>
         <div className="mt-1">
           <RowLink href="/profile" icon={<UserRound size={20} />} title="Profil saya" />
-          {isOwner && <RowLink href="/seller/settings/shipping" icon={<Truck size={20} />} title="Pengaturan pengiriman" />}
+          {isOwner && <RowLink href="/seller/settings/shipping" icon={<Truck size={20} />} title="Jasa kirim" detail="Kurir, pengiriman instan, dan alamat gudang" />}
           {isOwner && <RowLink href="/seller/settings/cod" icon={<HandCoins size={20} />} title="Bayar di Tempat (COD)" detail="Nyalakan COD, batas nilai, dan biaya" />}
           {isOwner && <RowLink href="/seller/settings/returns" icon={<Undo2 size={20} />} title="Retur dan refund" detail="Batas waktu dan refund otomatis" />}
           {canOrders && <RowLink href="/seller/settings/label" icon={<Printer size={20} />} title="Pengaturan cetak label" detail="Format kertas dan desain resi" />}
