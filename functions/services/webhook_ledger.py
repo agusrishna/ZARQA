@@ -126,6 +126,12 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
                              'processedAt': now, 'rawStatus': status})
 
 
+def _settle(*args):
+    # Orders for one product queue here when they are paid together. Keep trying
+    # as long as checkout does, so a payment does not wait for the provider to resend it.
+    return transact(_apply, *args, attempts=8)
+
+
 def _record_instructions(transaction, order_id, transaction_id, details, provider_id=None):
     ref = db.collection('orders').document(order_id)
     order = ref.get(transaction=transaction).to_dict()
@@ -150,23 +156,23 @@ def record_instructions(order_id, transaction_id, details, provider_id=None):
 
 
 def apply_webhook(order_id, transaction_id, transaction_status, gross_amount, provider_id=None):
-    transact(_apply, order_id, transaction_id,
-             transaction_status, gross_amount, False, False, provider_id)
+    _settle(order_id, transaction_id,
+            transaction_status, gross_amount, False, False, provider_id)
 
 
 def confirm_cod_order(order_id):
     """Sell a COD order's goods now; the money comes with the delivery."""
-    transact(_apply, order_id, 'cod-' + order_id, 'settlement', None, True, True, None, 'cod', {
+    _settle(order_id, 'cod-' + order_id, 'settlement', None, True, True, None, 'cod', {
         'payment.status': 'cod', 'payment.confirmed_at': firestore.SERVER_TIMESTAMP,
         'payment.paid_at': firestore.DELETE_FIELD, 'reservation_expires_at': firestore.DELETE_FIELD})
 
 
 def cancel_by_buyer(order_id, reason):
     """Release an unpaid order the buyer cancelled. A paid or closed order is left as it is."""
-    transact(_apply, order_id, 'buyer-cancel-' + order_id, 'cancel', None, True, True,
-             None, 'buyer', {'cancellation': {'by': 'buyer', 'reason': reason, 'at': firestore.SERVER_TIMESTAMP}})
+    _settle(order_id, 'buyer-cancel-' + order_id, 'cancel', None, True, True,
+            None, 'buyer', {'cancellation': {'by': 'buyer', 'reason': reason, 'at': firestore.SERVER_TIMESTAMP}})
 
 
 def expire_order(order_id):
-    transact(_apply, order_id, 'expiry-' + order_id,
-             'expire', None, True)
+    _settle(order_id, 'expiry-' + order_id,
+            'expire', None, True)
