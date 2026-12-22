@@ -30,6 +30,7 @@ def test_every_charge_asks_for_json(channel):
     (403, {'status_code': '403', 'status_message': 'Forbidden'}, ['Forbidden']),
     (400, {'status_message': 'Invalid', 'validation_messages': ['too long']}, ['too long', 'Invalid']),
     (400, {'error_messages': ['snap says no']}, ['snap says no']),
+    (403, {'error': 'Forbidden'}, ['Forbidden']),
     (400, ['unexpected'], []),
 ])
 def test_refusals_keep_the_reason(status, body, messages):
