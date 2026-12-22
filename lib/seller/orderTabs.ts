@@ -1,5 +1,6 @@
 import { toEpochSeconds } from '@/lib/firestoreTime';
 import { preorderDays, shipWithinSeconds } from '@/lib/product/preorder';
+import { waybillReplaced } from '@/lib/shipping/status';
 import type { Order } from '@/lib/types/order';
 
 // Status tabs of the seller order list. Each clause is one Firestore equality,
@@ -12,7 +13,7 @@ const status = (...values: string[]): OrderClause => ({ field: 'status', values 
 const provider = (...values: string[]): OrderClause => ({ field: 'shipping.provider_status', values });
 
 // The same provider states that shippingNeedsAttention reports.
-const FAILED = ['on_hold', 'courier_not_found', 'return_in_transit', 'returned', 'rejected', 'disposed'];
+const FAILED = ['on_hold', 'courier_not_found', 'return_in_transit', 'returned', 'rejected', 'disposed', 'cancelled'];
 
 export const ORDER_TABS: OrderTab[] = [
   { id: 'unpaid', label: 'Belum Bayar', clauses: [status('awaiting_payment')] },
@@ -34,7 +35,7 @@ export const ORDER_TABS: OrderTab[] = [
     subs: [
       { id: 'returning', label: 'Menuju penjual', clauses: [provider('return_in_transit')] },
       { id: 'returned', label: 'Sampai di penjual', clauses: [provider('returned')] },
-      { id: 'stuck', label: 'Tertunda atau ditolak', clauses: [provider('on_hold', 'courier_not_found', 'rejected', 'disposed')] },
+      { id: 'stuck', label: 'Tertunda atau batal', clauses: [provider('on_hold', 'courier_not_found', 'rejected', 'disposed', 'cancelled')] },
     ],
   },
   { id: 'all', label: 'Semua', clauses: [] },
@@ -96,6 +97,7 @@ export function orderNote(order: CardOrder, nowSeconds: number): { text: string;
       ? { text: `${kind}Terlambat diproses, target ${when(due)}.`, urgent: true }
       : { text: `${kind}Atur pengiriman sebelum ${when(due)}.`, urgent: false };
   }
+  if (order.status === 'processing' && waybillReplaced(order.shipping)) return { text: 'Nomor resi diganti kurir. Pastikan paket memakai label terbaru.', urgent: true };
   if (order.status === 'processing') return { text: 'Menunggu kurir mengambil paket.', urgent: false };
   if (order.status === 'shipped') return { text: order.shipping.status === 'delivered' ? 'Paket tiba, menunggu pembeli menyelesaikan pesanan.' : 'Paket sedang dikirim ke pembeli.', urgent: false };
   return { text: 'Pesanan sudah selesai.', urgent: false };

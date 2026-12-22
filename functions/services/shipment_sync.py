@@ -75,12 +75,17 @@ def shipment_patch(order, provider_status, waybill, now=None):
         updates['shipping.provider_status'] = provider_status
     if waybill and waybill != previous_waybill:
         updates['shipping.waybill_number'] = waybill
+    at = time.time() if now is None else now
+    entries = []
+    # A replaced number makes a label that is already printed wrong.
+    if previous_waybill and 'shipping.waybill_number' in updates:
+        entries.append({'status': incoming, 'provider_status': 'waybill_changed', 'at': at})
     if 'shipping.status' in updates or 'shipping.provider_status' in updates:
+        entries.append({'status': incoming, 'provider_status': provider_status, 'at': at})
+    if entries:
         history = (order.get('shipping') or {}).get('history')
         history = history if isinstance(history, list) else []
-        entry = {'status': incoming, 'provider_status': provider_status,
-                 'at': time.time() if now is None else now}
-        updates['shipping.history'] = [*history[-(HISTORY_LIMIT - 1):], entry]
+        updates['shipping.history'] = [*history, *entries][-HISTORY_LIMIT:]
     if order.get('status') in {'paid', 'processing'}:
         if incoming in {'picked_up', 'in_transit', 'delivered'}:
             updates['status'] = 'shipped'

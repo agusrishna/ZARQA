@@ -10,6 +10,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   disposed: 'Pengiriman tidak dapat dilanjutkan',
   dropping_off: 'Kurir sedang mengantar paket',
   reship: 'Pengiriman ulang disiapkan',
+  waybill_changed: 'Nomor resi diganti kurir',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -22,7 +23,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 // Provider states where the package will not arrive as planned without help.
-const PROBLEM_STATES = new Set(['on_hold', 'courier_not_found', 'return_in_transit', 'returned', 'rejected', 'disposed']);
+const PROBLEM_STATES = new Set(['on_hold', 'courier_not_found', 'return_in_transit', 'returned', 'rejected', 'disposed', 'cancelled']);
 
 type ShippingState = { status?: string; provider_status?: string; followup?: { action: string } };
 
@@ -37,6 +38,13 @@ export function shippingLabel(shipping: ShippingState) {
 export function shippingNeedsAttention(shipping: ShippingState) {
   if (shipping.followup?.action === 'refund') return false;
   return PROBLEM_STATES.has(shipping.provider_status ?? '');
+}
+
+// The courier replaced the number of a parcel it has not collected, so an older label is wrong.
+export function waybillReplaced(shipping: Pick<Order['shipping'], 'status' | 'history'>) {
+  if (shipping.status !== 'ready_to_ship' || !Array.isArray(shipping.history)) return false;
+  const states = shipping.history.map((entry) => entry?.provider_status);
+  return states.lastIndexOf('waybill_changed') > states.lastIndexOf('reship');
 }
 
 // Kept in step with RESHIPPABLE and REFUNDABLE in functions/services/shipment_followup.py.

@@ -26,6 +26,7 @@ SHIPPING_PROBLEMS = {
     'returned': 'Paket kembali ke pengirim',
     'rejected': 'Pengiriman ditolak kurir',
     'disposed': 'Paket tidak dapat dikirim',
+    'cancelled': 'Kurir membatalkan pengiriman',
 }
 PREVIEW_CHARS = 140
 

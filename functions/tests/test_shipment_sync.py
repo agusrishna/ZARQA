@@ -78,9 +78,17 @@ def test_exception_keeps_stage_but_is_recorded(sync):
         {'status': 'in_transit', 'provider_status': 'return_in_transit', 'at': 300}]
 
 
-def test_waybill_only_change_adds_no_history(sync):
+def test_first_waybill_adds_no_history(sync):
     updates = sync.shipment_patch(paid_order(), 'confirmed', 'RESI-2', now=400)
     assert updates == {'shipping.waybill_number': 'RESI-2'}
+
+
+def test_replaced_waybill_is_recorded(sync):
+    changed = {'status': 'ready_to_ship', 'provider_status': 'waybill_changed', 'at': 400}
+    updates = sync.shipment_patch(paid_order(waybill_number='RESI-1'), 'confirmed', 'RESI-2', now=400)
+    assert updates == {'shipping.waybill_number': 'RESI-2', 'shipping.history': [changed]}
+    updates = sync.shipment_patch(paid_order(waybill_number='RESI-1'), 'allocated', 'RESI-2', now=400)
+    assert updates['shipping.history'] == [changed, {**changed, 'provider_status': 'allocated'}]
 
 
 def test_history_keeps_the_latest_entries(sync):

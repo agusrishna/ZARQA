@@ -7,6 +7,7 @@ const HELP: Record<string, string> = {
   return_in_transit: 'Paket sedang dikembalikan ke toko. Toko akan menghubungi Anda untuk tindak lanjut.',
   returned: 'Paket sudah kembali ke toko. Toko akan menghubungi Anda untuk pengiriman ulang atau pengembalian dana.',
   rejected: 'Pengiriman tidak dapat dilanjutkan. Toko akan menghubungi Anda untuk tindak lanjut.',
+  cancelled: 'Kurir membatalkan pengiriman ini. Toko akan menghubungi Anda untuk pengiriman ulang atau pengembalian dana.',
   disposed: 'Pengiriman tidak dapat dilanjutkan. Toko akan menghubungi Anda untuk tindak lanjut.',
 };
 

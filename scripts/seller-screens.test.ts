@@ -51,6 +51,12 @@ test('order notes name the deadline and flag late, failed and refundable orders'
   assert.equal(orderNote(paid, start + 86_400).urgent, true);
   assert.equal(needsPreparationReview(paid, start + 86_400), true);
   assert.equal(orderNote(order({ provider: 'returned', status: 'shipped' }), 0).urgent, true);
+  assert.equal(orderNote(order({ provider: 'cancelled', status: 'processing' }), 0).urgent, true);
+  const replaced = order({ provider: 'confirmed', status: 'processing' });
+  replaced.shipping = { ...replaced.shipping, status: 'ready_to_ship', history: [{ status: 'ready_to_ship', provider_status: 'waybill_changed', at: 1 }] };
+  assert.match(orderNote(replaced, 0).text, /label terbaru/);
+  replaced.shipping.history!.push({ status: 'pending', provider_status: 'reship', at: 2 });
+  assert.equal(orderNote(replaced, 0).urgent, false);
   assert.match(orderNote(order({ status: 'cancelled' }), 0).text, /Midtrans/);
   assert.equal(orderNote(order({ status: 'cancelled', pay: 'expired' }), 0).urgent, false);
 });
