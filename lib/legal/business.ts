@@ -6,8 +6,8 @@ export const BUSINESS = {
   email: 'zarqafashionid@gmail.com',
 };
 
-/** True until the owner has approved the text; the pages then show a draft notice. */
-export const LEGAL_DRAFT = true;
+/** True while the text waits for the owner, which shows a draft notice. Approved on 23 December 2026. */
+export const LEGAL_DRAFT = false;
 export const LEGAL_UPDATED = '23 Desember 2026';
 
 export function whatsappLink(phone = BUSINESS.whatsapp) {

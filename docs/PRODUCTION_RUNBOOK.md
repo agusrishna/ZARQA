@@ -38,7 +38,7 @@ Semua lewat `deploy-production.yml`, satu target setiap kali:
 1. **`indexes`**, lalu tunggu semua indeks `READY`. Target lain menolak jalan sebelum itu.
 2. **`rules`**.
 3. **`functions`**. Workflow memeriksa akun layanan dan secret, menulis data gudang sementara, merilis, lalu memeriksa setiap function yang terpasang.
-4. **`web`**. Isi dulu tiga nilai publik di `apphosting.production.yaml`, dan ubah `LEGAL_DRAFT` menjadi `false` setelah pemilik menyetujui halaman legal. Workflow membangun commit itu, merilis, lalu memeriksa halaman, Midtrans live, dan sitemap.
+4. **`web`**. Isi dulu tiga nilai publik di `apphosting.production.yaml`. Halaman legal sudah disetujui pemilik pada 23 Desember 2026; bila isinya berubah, kembalikan `LEGAL_DRAFT` ke `true` sampai disetujui lagi. Workflow membangun commit itu, merilis, lalu memeriksa halaman, Midtrans live, dan sitemap.
 5. Pasang alamat webhook `midtrans_webhook` dan `biteship_webhook` dari `zarqa-webshop` di dashboard Midtrans dan Biteship.
 6. Uji satu pesanan kecil oleh pemilik sebelum toko dibuka.
 
