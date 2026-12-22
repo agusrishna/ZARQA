@@ -56,7 +56,7 @@ jobs:
           gcloud run services list --region=us-central1 --project="$FIREBASE_STAGING_PROJECT" --format=json > "$RUNNER_TEMP/services.json"
           node scripts/staging-invoker-plan.cjs "$RUNNER_TEMP/functions.json" "$RUNNER_TEMP/jobs.json" "$RUNNER_TEMP/services.json" "$RUNNER_TEMP/plan.json"
 
-      - name: Bind only ZARQA HTTPS and scheduler invokers
+      - name: Bind only ZARQA HTTPS, scheduler and event invokers
         run: |
           while read -r service; do
             gcloud run services add-iam-policy-binding "$service" --region=us-central1 \
@@ -66,7 +66,7 @@ jobs:
             gcloud run services add-iam-policy-binding "$service" --region=us-central1 \
               --project="$FIREBASE_STAGING_PROJECT" --member="serviceAccount:$RUNTIME_SERVICE_ACCOUNT" \
               --role=roles/run.invoker --quiet --format=none
-          done < <(jq -r '.scheduled[]' "$RUNNER_TEMP/plan.json")
+          done < <(jq -r '(.scheduled + .event)[]' "$RUNNER_TEMP/plan.json")
 
       - name: Verify public and private invoker policies
         run: |
@@ -78,11 +78,7 @@ jobs:
             gcloud run services get-iam-policy "$service" --region=us-central1 --project="$FIREBASE_STAGING_PROJECT" --format=json \
               | jq -e --arg member "serviceAccount:$RUNTIME_SERVICE_ACCOUNT" \
                 '(any(.bindings[]?; .role == "roles/run.invoker" and ((.members // []) | index($member)))) and (all(.bindings[]?; ((.members // []) | index("allUsers")) | not))' > /dev/null
-          done < <(jq -r '.scheduled[]' "$RUNNER_TEMP/plan.json")
-          while read -r service; do
-            gcloud run services get-iam-policy "$service" --region=us-central1 --project="$FIREBASE_STAGING_PROJECT" --format=json \
-              | jq -e 'all(.bindings[]?; ((.members // []) | index("allUsers")) | not)' > /dev/null
-          done < <(jq -r '.event[]' "$RUNNER_TEMP/plan.json")
+          done < <(jq -r '(.scheduled + .event)[]' "$RUNNER_TEMP/plan.json")
 
       - name: Smoke test public staging endpoints
         run: |
