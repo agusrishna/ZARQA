@@ -128,7 +128,17 @@ async function checkout(who, item, {quantity = 1, courier = 'jne', service = 're
     shipping: {customer_name: 'Pembeli Contoh', phone: '081200000000', address: {...ADDRESS, ...point}},
     courier: rate, requestId: randomUUID(), paymentChannel: 'bca_va', ...extra,
   };
-  const {orderId} = await call('checkout_payment', who, request);
+  // On a slow computer a crowd on one product can outlast the server's own
+  // retries. The buyer is then asked to press again, which repeats the request.
+  let orderId;
+  for (let press = 1; !orderId; press++) {
+    try {
+      ({orderId} = await call('checkout_payment', who, request));
+    } catch (error) {
+      if (press === 4 || !/^Stok sedang diperbarui/.test(error.text ?? '')) throw error;
+      console.log('note  checkout_payment: stock was busy, the buyer presses again');
+    }
+  }
   return {id: orderId, ref: db.doc('orders/' + orderId), request};
 }
 const read = async order => (await order.ref.get()).data();
