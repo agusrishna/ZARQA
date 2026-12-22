@@ -58,4 +58,4 @@ Pre-order products,seller catalog,must,yes,yes,Days to ship from 3 to 30 set per
 Cash on delivery,checkout and orders,must,yes,yes,Owner switch with order limit buyer fee and pause after undelivered parcels; courier collects through Biteship; a staging JNE order was delivered and marked paid
 Per-service courier switches,seller settings,should,yes,yes,Switch per service in five groups with an instant pause COD per group and automatic driver calls; a staging Grab instant order was delivered while the automatic call is proven on the emulator only
 Account deletion,platform,must,yes,yes,Buyer asks with their password; personal data photos and login go and orders stay anonymous; completed on staging where the shared login is kept
-Privacy policy and terms,platform,must,yes,yes,Pages describe what the app stores; approved by the owner 23 December 2026 (the push and AI lines added the same day still need the owner)
+Privacy policy and terms,platform,must,yes,yes,Pages describe what the app stores; approved by the owner 23 December 2026 including the push and AI lines added the same day
