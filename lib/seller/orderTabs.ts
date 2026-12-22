@@ -1,6 +1,7 @@
 import { toEpochSeconds } from '@/lib/firestoreTime';
 import { acceptedAt, isCod } from '@/lib/payment/cod';
 import { preorderDays, shipWithinSeconds } from '@/lib/product/preorder';
+import { pickupRefusal } from '@/lib/shipping/pickupRefusal';
 import { shippingLabel, waybillReplaced } from '@/lib/shipping/status';
 import type { Order } from '@/lib/types/order';
 
@@ -92,7 +93,8 @@ export function orderNote(order: CardOrder, nowSeconds: number): { text: string;
     return { text: until ? `Menunggu pembayaran sampai ${when(until)}.` : 'Menunggu pembayaran pembeli.', urgent: false };
   }
   if (order.status === 'paid') {
-    if (order.shipping.pickup_state === 'review') return { text: 'Hasil permintaan pickup belum pasti. Periksa rinciannya.', urgent: true };
+    if (order.shipping.pickup_state === 'review') return { text: 'Jawaban kurir belum pasti. Tekan Atur Pengiriman untuk memastikan, kurir tidak dipesan dua kali.', urgent: true };
+    if (order.shipping.pickup_error) return { text: `Pickup ditolak. ${pickupRefusal(order.shipping.pickup_error)}`, urgent: true };
     const paidAt = toEpochSeconds(acceptedAt(order));
     if (!paidAt) return { text: 'Atur pengiriman pesanan ini.', urgent: false };
     const due = paidAt + shipWithinSeconds(order);

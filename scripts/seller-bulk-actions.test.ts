@@ -3,6 +3,7 @@ import test from 'node:test';
 import { canPrintLabel, canRequestPickup } from '../lib/seller/bulkActions';
 import type { Order } from '../lib/types/order';
 import { processPickupBatch } from '../lib/shipping/pickupBatch';
+import { pickupRefusal, refusalFromIssue } from '../lib/shipping/pickupRefusal';
 
 function order(overrides: {
   payment?: Partial<Order['payment']>;
@@ -28,6 +29,17 @@ test('pickup selection follows the unpaid, claimed, and already-booked boundarie
   assert.equal(canRequestPickup(order({ shipping: { pickup_state: 'requesting' } })), false);
   assert.equal(canRequestPickup(order({ shipping: { pickup_state: 'review' } })), false);
   assert.equal(canRequestPickup(order({ shipping: { biteship_order_id: 'shipment-1' } })), false);
+  const unanswered = { pickup_state: 'review' as const, pickup_started_at: { seconds: 1 } };
+  assert.equal(canRequestPickup(order({ shipping: unanswered })), true);
+  assert.equal(canRequestPickup(order({ shipping: { ...unanswered, biteship_order_id: 'shipment-1' } })), false);
+});
+
+test('a refused pickup tells staff what to do', () => {
+  assert.match(pickupRefusal(40002028), /COD/);
+  assert.match(pickupRefusal(40002015), /alamat/);
+  assert.match(pickupRefusal(40002006), /40002006/);
+  assert.match(refusalFromIssue('refused_40002070') ?? '', /Belum ada kurir.*diaktifkan/);
+  assert.equal(refusalFromIssue('review'), null);
 });
 
 test('label selection requires a recorded shipment and waybill', () => {

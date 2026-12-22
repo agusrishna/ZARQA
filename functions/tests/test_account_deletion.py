@@ -172,5 +172,7 @@ def test_photos_are_retried(buyer):
 
 def test_login_survives_in_the_shared_project(buyer, monkeypatch):
     monkeypatch.setattr(deletion, 'is_staging', True)
+    # Functions there may not read logins at all.
+    monkeypatch.setattr(deletion, '_login', lambda _uid: pytest.fail('login was read'))
     assert deletion.delete_account(buyer.uid) == 'done'
     assert not buyer.deleted

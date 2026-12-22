@@ -85,6 +85,9 @@ export interface Order {
     biteship_order_id?: string;
     waybill_number?: string;
     pickup_state?: 'requesting' | 'review' | 'booked';
+    pickup_started_at?: unknown;
+    // Biteship's code when it refused the last pickup request; nothing was booked.
+    pickup_error?: number;
     // Seconds. When the scheduler calls the driver of an instant order.
     auto_pickup_at?: number;
     status: ShippingStatus;

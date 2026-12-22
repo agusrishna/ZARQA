@@ -38,7 +38,7 @@ Semua lewat `deploy-production.yml`, satu target setiap kali:
 1. **`indexes`**, lalu tunggu semua indeks `READY`. Target lain menolak jalan sebelum itu.
 2. **`rules`**.
 3. **`functions`**. Workflow memeriksa akun layanan dan secret, menulis data gudang sementara, merilis, lalu memeriksa setiap function yang terpasang.
-4. **`web`**. Isi dulu tiga nilai publik di `apphosting.production.yaml`, dan ubah `LEGAL_DRAFT` menjadi `false` setelah pemilik menyetujui halaman legal. Workflow membangun commit itu, merilis, lalu memeriksa halaman, Midtrans live, dan sitemap.
+4. **`web`**. Isi dulu tiga nilai publik di `apphosting.production.yaml`. Halaman legal sudah disetujui pemilik pada 23 Desember 2026; bila isinya berubah, kembalikan `LEGAL_DRAFT` ke `true` sampai disetujui lagi. Workflow membangun commit itu, merilis, lalu memeriksa halaman, Midtrans live, dan sitemap.
 5. Pasang alamat webhook `midtrans_webhook` dan `biteship_webhook` dari `zarqa-webshop` di dashboard Midtrans dan Biteship.
 6. Uji satu pesanan kecil oleh pemilik sebelum toko dibuka.
 
@@ -86,5 +86,6 @@ Pembeli mengajukan dari Pengaturan Akun. Job 15 menit menghapus data pribadi dan
 
 - Keputusan pemilik: akun hanya dihapus bila tidak ada sangkutan apa pun. Yang menahan: pesanan berjalan, retur atau masa pengajuannya, refund, pesanan lunas yang batal tanpa refund, pembayaran yang diperiksa, jeda COD, dan akses staf.
 - Selama permintaan menunggu, checkout akun itu ditutup.
-- Login Firebase dihapus hanya di project yang khusus ZARQA. Di staging login dibiarkan, karena Auth dipakai bersama aplikasi lain.
+- Login Firebase dihapus hanya di project yang khusus ZARQA. Di staging login dibiarkan dan tidak dibaca, karena Auth dipakai bersama aplikasi lain. Di produksi, akun layanan Functions butuh izin membaca dan menghapus akun Auth; tanpa itu permintaan tertahan di status `processing`.
+- Rules menolak permintaan dari akun yang memegang klaim staf.
 - Akun layanan Functions butuh izin membaca daftar dan menghapus objek di bucket ZARQA. Tanpa izin itu, permintaan berhenti di status `photos` dan dicoba lagi. Runtime staging sudah punya izin itu lewat role kustom `zarqaStagingPhotoCleaner`; produksi butuh yang setara.

@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from adapters import biteship
 import os
@@ -285,3 +285,42 @@ def test_live_area_search_does_not_cache_failures(empty_area_cache):
         with pytest.raises(biteship.requests.HTTPError):
             biteship.search_areas('Pesanggrahan', now=1000)
         assert biteship._AREA_CACHE == {}
+
+
+def answer(status, body):
+    return Mock(status_code=status, json=Mock(return_value=body),
+                raise_for_status=Mock(side_effect=biteship.requests.HTTPError()))
+
+
+def ask(response):
+    with patch.dict(os.environ, WAREHOUSE), patch.object(biteship, 'IS_MOCK', False), patch.object(
+        biteship.requests, 'post', return_value=response,
+    ):
+        return biteship.create_pickup(biteship.prepare_pickup('ORDER-ZARQA', example_order()))
+
+
+@pytest.mark.parametrize('code', [40002028, '40002070', 42200002])
+def test_clear_refusal_is_told_apart(code):
+    with pytest.raises(biteship.PickupRefused) as refused:
+        ask(answer(400, {'success': False, 'error': 'x', 'code': code}))
+    assert refused.value.code == int(code)
+
+
+@pytest.mark.parametrize('body', [
+    {'success': False, 'code': 40002041}, {'success': False, 'code': 40009003}, {'success': False}, {'code': 40002028}, [],
+])
+def test_unclear_refusal_stays_unclear(body):
+    with pytest.raises(biteship.requests.HTTPError):
+        ask(answer(400, body))
+
+
+def test_repeated_reference_returns_the_earlier_shipment():
+    body = {'success': False, 'code': 40002060, 'details': {'order_id': 'bs-1', 'reference_id': 'ORDER-ZARQA'}}
+    with patch.object(biteship, 'retrieve_tracking_state', return_value=('confirmed', 'RESI-1')) as read:
+        assert ask(answer(400, body)) == {
+            'biteship_order_id': 'bs-1', 'status': 'confirmed', 'waybill_number': 'RESI-1',
+        }
+    read.assert_called_once_with('bs-1')
+    body['details']['reference_id'] = 'ORDER-LAIN'
+    with pytest.raises(biteship.requests.HTTPError):
+        ask(answer(400, body))

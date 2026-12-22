@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import type { PickupBatchOutcome } from '@/lib/shipping/pickupBatch';
+import { refusalFromIssue } from '@/lib/shipping/pickupRefusal';
 
 const issueMessages: Record<string, string> = {
-  review: 'Periksa status dengan kurir sebelum meminta ulang.',
+  review: 'Jawaban Biteship belum jelas. Tunggu satu menit, lalu tekan Atur Pengiriman lagi untuk memastikan.',
   requesting: 'Permintaan sedang diproses; periksa detail pesanan.',
   not_ready: 'Status pesanan berubah; muat ulang antrean.',
   invalid_pickup_data: 'Periksa data alamat dan kurir.',
@@ -35,7 +36,7 @@ export function PickupBatchFeedback({ outcome }: { outcome: PickupBatchOutcome }
         <div>
           <h3 className="font-medium text-neutral-900">Perlu ditinjau</h3>
           <ul className="list-inside list-disc text-neutral-700">
-            {outcome.issues.map((item) => <li key={item.orderId}>{orderLink(item.orderId)} · {issueMessages[item.code] ?? 'Periksa status pesanan sebelum mencoba lagi.'}</li>)}
+            {outcome.issues.map((item) => <li key={item.orderId}>{orderLink(item.orderId)} · {refusalFromIssue(item.code) ?? issueMessages[item.code] ?? 'Periksa status pesanan sebelum mencoba lagi.'}</li>)}
           </ul>
         </div>
       )}

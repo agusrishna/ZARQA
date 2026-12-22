@@ -303,7 +303,7 @@ Pengaturan dashboard, kompatibilitas pickup asli, dan rekonsiliasi kiriman yang 
 
 Firestore mencatat klaim pickup sebelum backend menghubungi Biteship. Satu permintaan pembuatan order mengajukan pickup. Respons Biteship memberi ID kiriman yang disimpan untuk menautkan webhook dan pemeriksaan lanjutan. Permintaan ganda mengembalikan booking yang sudah ada atau status bahwa permintaan sedang diproses. Tes emulator memicu pickup bersamaan dari akun owner dan gudang.
 
-Jika penyedia tidak memberi hasil yang pasti, pertahankan klaim dan tandai untuk pemeriksaan. Staf mengecek dashboard kurir menggunakan ID kiriman yang sudah tersimpan jika tersedia. Klaim yang tertinggal karena proses terputus juga memerlukan pemeriksaan sebelum pengiriman baru dibuat. Kontrak pickup sudah diuji dengan respons HTTP tiruan. Pengujian Biteship asli di staging dan pemulihan klaim yang tidak memiliki ID kiriman masih tertunda.
+Jika penyedia tidak memberi hasil yang pasti, pertahankan klaim dan tandai untuk pemeriksaan. Setelah satu menit staf boleh menekan Atur Pengiriman lagi: Biteship menerima setiap `reference_id` satu kali, dan pengulangan menghasilkan kiriman yang sudah ada. Penolakan dengan [kode yang jelas](https://biteship.com/en/docs/api/orders/error) melepas klaim, disimpan di `shipping.pickup_error`, dan ditampilkan ke staf. Staf mengecek dashboard kurir menggunakan ID kiriman yang sudah tersimpan jika tersedia. Klaim yang tertinggal karena proses terputus juga memerlukan pemeriksaan sebelum pengiriman baru dibuat. Kontrak pickup sudah diuji dengan respons HTTP tiruan. Pengujian Biteship asli di staging dan pemulihan klaim yang tidak memiliki ID kiriman masih tertunda.
 
 ### Pemulihan status kiriman
 
