@@ -5,7 +5,7 @@ Search and sort products,buyer discovery,must,yes,partial,Ranked multi-word sear
 Filter by size color price and stock,buyer discovery,should,yes,yes,Category and search pages filter size colour price and stock on the same variant with counts and shareable URLs
 Product media and variant selection,buyer product,must,yes,partial,Gallery with photos and video specifications and SKU selection; real media on staging pending
 Size guide and care details,buyer product,should,yes,partial,Size guide display and seller editing merged; production validation pending
-Ratings and verified reviews,buyer product,should,yes,partial,Review flow exists but production validation pending
+Ratings and verified reviews,buyer product,should,yes,yes,Buyers rate and review after completing an order; Rules allow one review per product and order; proven end to end on a phone screen with emulators
 Wishlist,buyer retention,should,yes,yes,Wishlist route exists
 Cart selection and quantity,buyer checkout,must,yes,yes,Cart route and selected items exist; one in-app reminder (can be muted) for a cart idle for a day
 Buy now separate from cart,buyer checkout,must,yes,yes,Separate purchase intent tested locally
@@ -13,10 +13,10 @@ Address book and area picker,buyer checkout,must,yes,partial,Local and optional 
 Shipping quote and delivery estimate,buyer checkout,must,yes,partial,Mock flow works; provider validation pending
 Voucher application and clear savings,buyer checkout,must,yes,partial,One goods voucher and one shipping voucher combine and the best shipping voucher is picked automatically; real payment check pending
 Idempotent payment recovery,buyer checkout,must,yes,partial,Checkout and reconciliation exist; staging unverified
-Order list and status tabs,buyer orders,must,yes,partial,Bounded cursor pages now separate preparing from shipped and keep URL tabs; staging browser validation remains open
+Order list and status tabs,buyer orders,must,yes,yes,Bounded cursor pages separate preparing from shipped and keep URL tabs; reopening an unpaid order from the list is proven end to end with emulators
 Shipment tracking timeline,buyer orders,must,yes,partial,History and status display merged; live provider validation pending
 Cancel and return request,buyer aftersales,must,yes,partial,Reason item and photo form with a deadline; refunds run through Midtrans or a recorded bank transfer; staging proof pending
-Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exists; end to end validation pending
+Verified postpurchase review,buyer aftersales,should,yes,yes,Buyer completes a delivered order then reviews it; proven end to end on a phone screen with emulators
 Buyer seller messaging,buyer support,should,yes,partial,Asynchronous order messages staff inbox and reply templates that learn from staff habits exist with a buyer limit of 10 messages per order per hour; buyers can also ask the shop about a product before ordering; push notifications remain open
 Buyer notifications,buyer support,should,yes,partial,In-app order notices with unread badge and preferences plus restock requests per size and favourite price drops; push and email remain open
 Seller task dashboard,seller dashboard,must,yes,partial,Phone-first seller home with to-do counts icon menu today versus yesterday advice cards shop news and guides; staging acceptance remains open

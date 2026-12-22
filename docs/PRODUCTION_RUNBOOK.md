@@ -8,6 +8,9 @@ Produksi ZARQA memakai project Firebase sendiri, **`zarqa-webshop`**, keputusan 
 
 - `firebase.json` adalah konfigurasi produksi. Hook `scripts/refuse-shared-deploy.cjs` menolak deploy Firestore, Storage, dan Functions dari berkas itu ke project selain `zarqa-webshop`. Sebelumnya `firebase deploy` biasa akan menimpa Rules aplikasi lain di project bersama.
 - Workflow `deploy-production.yml` hanya bisa dijalankan manual dari `main`, hanya untuk commit yang CI-nya hijau, dan berhenti selama environment GitHub `production` belum diisi.
+- Functions produksi hanya jalan di `zarqa-webshop` dan menolak menyala bila kunci bukan kunci live, `MIDTRANS_IS_PRODUCTION` bukan `true`, atau ada secret maupun data gudang yang kosong (`functions/shared/config.py`).
+- Build web produksi berhenti bila memakai emulator, kunci atau resource staging, alamat toko belum diisi, atau halaman legal masih draf (`lib/productionEnvironment.ts`).
+- Keterbatasan: Midtrans bisa memberi Client Key Sandbox tanpa awalan `SB-`, jadi awalan saja tidak cukup. Build menolak Client Key yang sama dengan staging; Client Key Sandbox lain tidak terdeteksi sampai uji pembayaran.
 - Situs hanya boleh diindeks mesin pencari bila `NEXT_PUBLIC_SITE_URL` diisi dan lingkungannya bukan staging. Selain itu semua halaman mengirim `X-Robots-Tag: noindex, nofollow`.
 
 ## Persiapan sekali
@@ -16,24 +19,32 @@ Pemilik mengerjakan langkah bertanda (P), karena menyangkut tagihan, kunci, atau
 
 1. (P) Ubah Environment type `zarqa-webshop` ke Production dan pasang billing dengan batas anggaran.
 2. Buat Firestore `(default)` di `asia-southeast2` dengan delete protection dan PITR. **Lokasi tidak bisa diganti setelah dibuat.**
-3. Buat bucket Storage di `asia-southeast2`, Web App, dan App Check. Aktifkan Auth email dan password.
-4. Buat akun layanan terpisah untuk CI, Functions, dan web, serta pool OIDC yang hanya menerima repo ini, branch `main`, dan environment `production`.
-5. (P) Buat environment GitHub `production` dengan pemilik sebagai penyetuju wajib, lalu isi `FIREBASE_PRODUCTION_PROJECT=zarqa-webshop`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, dan `GCP_DEPLOY_SERVICE_ACCOUNT`.
-6. (P) Isi secret Midtrans Production dan Biteship live di `zarqa-webshop`. Secret `ZARQA_PRODUCTION_*` di project lama tidak otomatis ikut.
+3. Buat bucket Storage bawaan di `asia-southeast2`, Web App yang tertaut ke bucket itu, dan App Check. Aktifkan Auth email dan password.
+4. Buat akun layanan terpisah untuk CI, web, dan Functions. Akun Functions harus bernama `zarqa-functions`. Buat juga pool OIDC yang hanya menerima repo ini, branch `main`, dan environment `production`.
+5. (P) Buat environment GitHub `production` dengan pemilik sebagai penyetuju wajib, lalu isi:
+   - variabel `FIREBASE_PRODUCTION_PROJECT=zarqa-webshop`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, dan `GCP_DEPLOY_SERVICE_ACCOUNT`;
+   - secret `ZARQA_PRODUCTION_ORIGIN_CONTACT_NAME`, `ZARQA_PRODUCTION_ORIGIN_CONTACT_PHONE`, `ZARQA_PRODUCTION_ORIGIN_ADDRESS`, dan `ZARQA_PRODUCTION_ORIGIN_DISTRICT_ID`.
+6. (P) Isi empat secret di Secret Manager `zarqa-webshop`: `MIDTRANS_SERVER_KEY`, `MIDTRANS_SIGNATURE_SECRET_KEY`, `BITESHIP_API_KEY`, dan `BITESHIP_WEBHOOK_SECRET`. Secret `ZARQA_PRODUCTION_*` di project lama tidak otomatis ikut.
 7. (P) Beli domain, lalu daftarkan di App Hosting, Auth, App Check, dan Midtrans.
 8. Buat akun owner baru di produksi dan beri klaim `zarqa_roles`. Akun staging tidak ikut pindah.
+9. Buat backend App Hosting `zarqa-web` di `asia-southeast1` dengan environment `production` dan Web App tertaut, **tanpa** menautkan repo GitHub. Repo yang tertaut bisa rilis sendiri tanpa melewati pemeriksaan.
+10. Buat bucket privat `zarqa-webshop-web-source` di `asia-southeast1` yang menghapus objek setelah 14 hari. CI hanya boleh membuat objek; akun web hanya boleh membaca.
+11. Pasang kebijakan pembersihan Artifact Registry untuk Functions di `us-central1` (`firebase functions:artifacts:setpolicy`). Tanpa ini, CLI bisa melaporkan gagal walau Functions sudah terpasang.
 
 ## Urutan rilis
 
-1. **Indeks:** jalankan `deploy-production.yml` dengan target `indexes`, lalu tunggu semua indeks `READY`.
-2. **Rules:** workflow yang sama dengan target `rules`.
-3. **Functions:** belum punya workflow. Yang harus selesai lebih dulu:
-   - Ikat secret produksi dan akun layanan khusus di `functions/main.py`. Saat ini hanya staging yang mengikat secret.
-   - Tolak start bila kunci bukan kunci live, `MIDTRANS_IS_PRODUCTION` bukan `true`, atau data gudang kosong. `functions/shared/config.py` masih punya ID area asal bawaan di luar staging.
-4. **Web:** belum punya workflow. Butuh backend App Hosting produksi dan pengaman build di `next.config.ts` yang menolak emulator, kunci sandbox, atau resource staging. Isi `NEXT_PUBLIC_ZARQA_ENVIRONMENT=production` dan `NEXT_PUBLIC_SITE_URL` dengan alamat toko.
-5. Uji satu pesanan kecil oleh pemilik sebelum toko dibuka.
+Semua lewat `deploy-production.yml`, satu target setiap kali:
 
-Rollback web memakai build sehat sebelumnya, seperti di staging. Rules dan Functions dikembalikan dengan merilis ulang commit sebelumnya yang CI-nya hijau. Indeks lama tidak perlu dihapus.
+1. **`indexes`**, lalu tunggu semua indeks `READY`. Target lain menolak jalan sebelum itu.
+2. **`rules`**.
+3. **`functions`**. Workflow memeriksa akun layanan dan secret, menulis data gudang sementara, merilis, lalu memeriksa setiap function yang terpasang.
+4. **`web`**. Isi dulu tiga nilai publik di `apphosting.production.yaml`, dan ubah `LEGAL_DRAFT` menjadi `false` setelah pemilik menyetujui halaman legal. Workflow membangun commit itu, merilis, lalu memeriksa halaman, Midtrans live, dan sitemap.
+5. Pasang alamat webhook `midtrans_webhook` dan `biteship_webhook` dari `zarqa-webshop` di dashboard Midtrans dan Biteship.
+6. Uji satu pesanan kecil oleh pemilik sebelum toko dibuka.
+
+Workflow ini belum pernah dijalankan. Yang sudah diuji baru skrip, pengaman, dan build web dengan nilai contoh.
+
+Rollback web memakai build sehat sebelumnya: target `web` dengan SHA lengkap rilis lama di `rollback_to`. Rules dan Functions dikembalikan dengan merilis ulang commit sebelumnya yang CI-nya hijau. Indeks lama tidak perlu dihapus.
 
 ## Backup dan pemulihan
 
@@ -75,6 +86,5 @@ Pembeli mengajukan dari Pengaturan Akun. Job 15 menit menghapus data pribadi dan
 
 - Keputusan pemilik: akun hanya dihapus bila tidak ada sangkutan apa pun. Yang menahan: pesanan berjalan, retur atau masa pengajuannya, refund, pesanan lunas yang batal tanpa refund, pembayaran yang diperiksa, jeda COD, dan akses staf.
 - Selama permintaan menunggu, checkout akun itu ditutup.
-
 - Login Firebase dihapus hanya di project yang khusus ZARQA. Di staging login dibiarkan, karena Auth dipakai bersama aplikasi lain.
-- Akun layanan Functions butuh izin membaca daftar dan menghapus objek di bucket ZARQA. Tanpa izin itu, permintaan berhenti di status `photos` dan dicoba lagi. Runtime staging belum punya izin ini.
+- Akun layanan Functions butuh izin membaca daftar dan menghapus objek di bucket ZARQA. Tanpa izin itu, permintaan berhenti di status `photos` dan dicoba lagi. Runtime staging sudah punya izin itu lewat role kustom `zarqaStagingPhotoCleaner`; produksi butuh yang setara.

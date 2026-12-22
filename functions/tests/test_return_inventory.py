@@ -66,6 +66,20 @@ def test_duplicate_order_line_cannot_be_restocked_twice():
     assert error.value.code == 'invalid_stock'
 
 
+def test_only_the_returned_units_go_back_on_sale():
+    service = _load_service()
+    order = {'items': [{'productId': 'p1', 'sku': 'A', 'quantity': 3}, {'productId': 'p2', 'sku': 'B', 'quantity': 1}]}
+    claimed = [{'index': 0, 'quantity': 1}]
+    assert service._selected_items(order, [{'index': 0, 'quantity': 1}], claimed) == [
+        {'product_id': 'p1', 'sku': 'A', 'quantity': 1}]
+    for selection in ([{'index': 0, 'quantity': 2}], [{'index': 1, 'quantity': 1}]):
+        with pytest.raises(ReturnError) as error:
+            service._selected_items(order, selection, claimed)
+        assert error.value.code == 'invalid_stock'
+    # A return from before buyers picked items covers the whole order.
+    assert service._selected_items(order, [{'index': 0, 'quantity': 3}], None)
+
+
 @pytest.mark.parametrize('action,selection', [
     ('no_restock', [{'index': 0, 'quantity': 1}]),
     ('restock', []),

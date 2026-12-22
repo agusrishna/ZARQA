@@ -387,8 +387,11 @@ service cloud.firestore {
       // once posted, same philosophy as orders never being client-mutated.
       match /reviews/{reviewId} {
         allow read: if true;
+        // The fixed ID gives one review per product and order, so nobody can
+        // move a rating by sending the same review many times.
         allow create: if isSignedIn()
                       && request.auth.uid == request.resource.data.userId
+                      && reviewId == request.resource.data.orderId + '_' + productId
                       && request.resource.data.rating is int
                       && request.resource.data.rating >= 1
                       && request.resource.data.rating <= 5

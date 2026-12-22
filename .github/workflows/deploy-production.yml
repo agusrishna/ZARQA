@@ -1,4 +1,4 @@
-name: Deploy ZARQA production database
+name: Deploy ZARQA production
 
 # Stops at the first deploy step until the owner creates the GitHub
 # environment `production`. See docs/PRODUCTION_RUNBOOK.md.
@@ -6,10 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Indexes first; Rules once every index is READY
+        description: "Release in this order: indexes, rules, functions, web"
         type: choice
-        options: [indexes, rules]
+        options: [indexes, rules, functions, web]
         required: true
+      rollback_to:
+        description: "Web only. Full commit SHA of an earlier successful production release; empty releases main."
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -37,23 +41,28 @@ jobs:
   deploy:
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     environment: production
     permissions:
       contents: read
       id-token: write
     env:
       PROJECT: ${{ vars.FIREBASE_PRODUCTION_PROJECT }}
+      FIREBASE_PRODUCTION_PROJECT: ${{ vars.FIREBASE_PRODUCTION_PROJECT }}
+      FIREBASE_PRODUCTION_WEB_BACKEND: zarqa-web
+      ZARQA_DEPLOY_TARGET: production
       TARGET: ${{ inputs.target }}
     steps:
       - name: Check the production environment
         env:
           GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          ROLLBACK_TO: ${{ inputs.rollback_to }}
         run: |
           test "$PROJECT" = zarqa-webshop
           : "${GCP_WORKLOAD_IDENTITY_PROVIDER:?Set GCP_WORKLOAD_IDENTITY_PROVIDER in the production environment}"
           : "${GCP_DEPLOY_SERVICE_ACCOUNT:?Set GCP_DEPLOY_SERVICE_ACCOUNT in the production environment}"
+          test -z "$ROLLBACK_TO" || test "$TARGET" = web
 
       - uses: actions/checkout@v4
         with:
@@ -64,8 +73,31 @@ jobs:
           node-version: "24"
           cache: npm
 
+      - uses: actions/setup-python@v5
+        if: inputs.target == 'functions'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            functions/requirements.txt
+            functions/requirements-dev.txt
+
       - name: Install locked Firebase CLI
         run: npm ci
+
+      - name: Test the production deploy checks
+        run: |
+          node scripts/production-preflight.cjs
+          node --test scripts/production-deploy.test.cjs
+
+      # Discovery runs main.py with the production settings, so this proves which
+      # database, identity and secrets every function gets.
+      - name: Verify Functions discovery before deployment
+        if: inputs.target == 'functions'
+        run: |
+          python -m venv functions/venv
+          functions/venv/bin/pip install -r functions/requirements-dev.txt
+          functions/venv/bin/python -m pytest -q functions/tests/test_firestore_target.py
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3
@@ -82,7 +114,13 @@ jobs:
           location=$(gcloud firestore databases describe --database '(default)' --project "$PROJECT" --format 'value(locationId)')
           test "$location" = asia-southeast2
 
-      - name: Deploy
+      # Functions and web both run queries that fail without their indexes.
+      - name: Require READY production indexes
+        if: inputs.target != 'indexes'
+        run: node scripts/staging-web.cjs indexes
+
+      - name: Deploy indexes or Rules
+        if: inputs.target == 'indexes' || inputs.target == 'rules'
         run: |
           case "$TARGET" in
             indexes) only=firestore:indexes ;;
@@ -90,3 +128,81 @@ jobs:
             *) exit 1 ;;
           esac
           ./node_modules/.bin/firebase deploy --non-interactive --project "$PROJECT" --only "$only"
+
+      - name: Confirm the runtime identity and live secrets exist
+        if: inputs.target == 'functions'
+        run: |
+          gcloud iam service-accounts describe "zarqa-functions@$PROJECT.iam.gserviceaccount.com" \
+            --project "$PROJECT" --format 'value(email)'
+          for secret in $(node scripts/production-preflight.cjs secrets); do
+            version=$(gcloud secrets versions list "$secret" --project "$PROJECT" \
+              --filter 'state=ENABLED' --limit 1 --format 'value(name)')
+            test -n "$version" || { echo "Secret $secret has no enabled version" >&2; exit 1; }
+          done
+
+      - name: Write ephemeral production runtime env
+        if: inputs.target == 'functions'
+        env:
+          ZARQA_PRODUCTION_ORIGIN_CONTACT_NAME: ${{ secrets.ZARQA_PRODUCTION_ORIGIN_CONTACT_NAME }}
+          ZARQA_PRODUCTION_ORIGIN_CONTACT_PHONE: ${{ secrets.ZARQA_PRODUCTION_ORIGIN_CONTACT_PHONE }}
+          ZARQA_PRODUCTION_ORIGIN_ADDRESS: ${{ secrets.ZARQA_PRODUCTION_ORIGIN_ADDRESS }}
+          ZARQA_PRODUCTION_ORIGIN_DISTRICT_ID: ${{ secrets.ZARQA_PRODUCTION_ORIGIN_DISTRICT_ID }}
+        run: node scripts/production-preflight.cjs write-functions-env
+
+      - name: Deploy Functions
+        if: inputs.target == 'functions'
+        env:
+          ZARQA_APP_ENVIRONMENT: production
+        run: ./node_modules/.bin/firebase deploy --non-interactive --project "$PROJECT" --only functions
+
+      - name: Confirm the deployed Functions
+        if: inputs.target == 'functions'
+        run: |
+          gcloud functions list --regions=us-central1 --project "$PROJECT" --format=json > "$RUNNER_TEMP/functions.json"
+          node scripts/production-preflight.cjs functions-postcheck "$RUNNER_TEMP/functions.json"
+          test "$(curl -s --max-time 60 "https://us-central1-$PROJECT.cloudfunctions.net/healthcheck")" = ok
+
+      - name: Clean up ephemeral production runtime env
+        if: always() && inputs.target == 'functions'
+        run: rm -f functions/.env.zarqa-webshop
+
+      - name: Confirm the production App Hosting backend
+        if: inputs.target == 'web'
+        run: |
+          if ! ./node_modules/.bin/firebase apphosting:backends:list --project "$PROJECT" --json > "$RUNNER_TEMP/backends.json"; then
+            jq -r '.error // "App Hosting backend listing failed without a CLI error message."' "$RUNNER_TEMP/backends.json" >&2
+            exit 1
+          fi
+          node scripts/staging-web.cjs backend "$RUNNER_TEMP/backends.json" >> "$GITHUB_ENV"
+
+      - name: Build and roll out this commit
+        if: inputs.target == 'web' && inputs.rollback_to == ''
+        run: node scripts/staging-web-rollout.cjs "$GITHUB_SHA"
+
+      # Reuses the build of that release; Functions, Rules and indexes stay.
+      - name: Roll back to an earlier release
+        if: inputs.target == 'web' && inputs.rollback_to != ''
+        env:
+          ROLLBACK_TO: ${{ inputs.rollback_to }}
+        run: node scripts/staging-web-rollout.cjs rollback "$ROLLBACK_TO"
+
+      - name: Smoke-test the production web
+        if: inputs.target == 'web'
+        run: |
+          check() {
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$ZARQA_WEB_URL$1")
+            echo "$1 -> $code"
+            test "$code" = "$2"
+          }
+          check / 200
+          check /login 200
+          check /cart 200
+          check /privasi 200
+          check /seller 307
+          curl -s --max-time 60 "$ZARQA_WEB_URL/" > "$RUNNER_TEMP/home.html"
+          grep -q 'app.midtrans.com/snap/snap.js' "$RUNNER_TEMP/home.html"
+          if grep -q 'app.sandbox.midtrans.com' "$RUNNER_TEMP/home.html"; then echo 'Sandbox payments in production' >&2; exit 1; fi
+          curl -s "$ZARQA_WEB_URL/login" | grep -o '/_next/static/chunks/[^"]*\.js' | sort -u \
+            | while read -r chunk; do curl -s "$ZARQA_WEB_URL$chunk"; done > "$RUNNER_TEMP/chunks.js"
+          grep -q 'zarqa-webshop' "$RUNNER_TEMP/chunks.js"
+          curl -s --max-time 60 "$ZARQA_WEB_URL/robots.txt" | grep -qi '^sitemap:'

@@ -133,13 +133,13 @@ const STAGING_ORIGIN_INPUTS = Object.freeze({
 const BITESHIP_AREA_ID = /^IDNP\d+IDNC\d+IDND\d+(IDZ\d+)?$/;
 
 // Error messages name the input only, never its value.
-function stagingOrigin(env) {
-  const values = Object.fromEntries(Object.entries(STAGING_ORIGIN_INPUTS)
+function stagingOrigin(env, inputs = STAGING_ORIGIN_INPUTS) {
+  const values = Object.fromEntries(Object.entries(inputs)
     .map(([key, input]) => [key, String(env[input] ?? '').trim()]));
   const filled = Object.values(values).filter(Boolean).length;
   if (filled === 0) return {};
   if (filled !== Object.keys(values).length) {
-    throw new Error(`Data gudang staging harus diisi lengkap: ${Object.values(STAGING_ORIGIN_INPUTS).join(', ')}.`);
+    throw new Error(`Data gudang harus diisi lengkap: ${Object.values(inputs).join(', ')}.`);
   }
   for (const [key, value] of Object.entries(values)) {
     // Each value is written inside double quotes in .env.staging.
@@ -180,33 +180,46 @@ function eventFilter(fn, attribute) {
   return filters?.[attribute];
 }
 
-// Checks `gcloud functions list --format=json` output after a staging deploy.
-function verifyDeployedFunctions(list) {
+const STAGING_DEPLOYMENT = Object.freeze({
+  label: 'staging',
+  prefix: `${STAGING_FUNCTIONS_PREFIX}-`,
+  codebase: STAGING_FUNCTIONS_CODEBASE,
+  serviceAccount: STAGING_RUNTIME_SERVICE_ACCOUNT,
+  env: STAGING_FUNCTIONS_ENV,
+  secrets: STAGING_PROVIDER_SECRETS,
+  database: STAGING_DATABASE,
+  forbidden: FORBIDDEN_STAGING_FUNCTIONS,
+  originRequired: false,
+});
+
+// Checks `gcloud functions list --format=json` output after a deploy.
+function verifyDeployedFunctions(list, target = STAGING_DEPLOYMENT) {
   if (!Array.isArray(list)) throw new Error('Daftar Functions dari gcloud tidak valid.');
-  const prefix = `${STAGING_FUNCTIONS_PREFIX}-`;
-  const staging = list.filter(fn => shortName(fn?.name).startsWith(prefix) ||
-    fn?.labels?.['firebase-functions-codebase'] === STAGING_FUNCTIONS_CODEBASE);
+  const {prefix, label} = target;
+  // Firebase leaves the label off for the codebase named `default`.
+  const codebase = fn => fn?.labels?.['firebase-functions-codebase'] ?? 'default';
+  const staging = list.filter(fn => shortName(fn?.name).startsWith(prefix) || codebase(fn) === target.codebase);
   const names = new Set(staging.map(fn => shortName(fn.name).slice(prefix.length)));
   for (const required of ['healthcheck', ...STAGING_FIRESTORE_TRIGGERS]) {
-    if (!names.has(required)) throw new Error(`Function staging ${required} tidak ditemukan.`);
+    if (!names.has(required)) throw new Error(`Function ${label} ${required} tidak ditemukan.`);
   }
-  for (const forbidden of FORBIDDEN_STAGING_FUNCTIONS) {
-    if (names.has(forbidden)) throw new Error(`Function ${forbidden} tidak boleh ada di staging.`);
+  for (const forbidden of target.forbidden) {
+    if (names.has(forbidden)) throw new Error(`Function ${forbidden} tidak boleh ada di ${label}.`);
   }
   for (const fn of staging) {
     const name = shortName(fn.name);
     const env = fn.serviceConfig?.environmentVariables ?? {};
-    if (!name.startsWith(prefix) || fn.labels?.['firebase-functions-codebase'] !== STAGING_FUNCTIONS_CODEBASE) {
-      throw new Error(`${name} harus memakai prefix dan codebase staging.`);
+    if (!name.startsWith(prefix) || codebase(fn) !== target.codebase) {
+      throw new Error(`${name} harus memakai prefix dan codebase ${label}.`);
     }
-    if (fn.serviceConfig?.serviceAccountEmail !== STAGING_RUNTIME_SERVICE_ACCOUNT) {
-      throw new Error(`${name} harus berjalan sebagai ${STAGING_RUNTIME_SERVICE_ACCOUNT}.`);
+    if (fn.serviceConfig?.serviceAccountEmail !== target.serviceAccount) {
+      throw new Error(`${name} harus berjalan sebagai ${target.serviceAccount}.`);
     }
-    for (const [key, value] of Object.entries(STAGING_FUNCTIONS_ENV)) {
+    for (const [key, value] of Object.entries(target.env)) {
       if (env[key] !== value) throw new Error(`${name} harus memiliki ${key}=${value}.`);
     }
     const originKeys = Object.keys(STAGING_ORIGIN_INPUTS).filter(key => key in env);
-    if (originKeys.length && originKeys.length !== Object.keys(STAGING_ORIGIN_INPUTS).length) {
+    if ((originKeys.length || target.originRequired) && originKeys.length !== Object.keys(STAGING_ORIGIN_INPUTS).length) {
       throw new Error(`${name} memiliki data gudang yang tidak lengkap.`);
     }
     if (originKeys.length && !BITESHIP_AREA_ID.test(env.BITESHIP_ORIGIN_DISTRICT_ID)) {
@@ -216,12 +229,12 @@ function verifyDeployedFunctions(list) {
     if (leaked.length) throw new Error(`${name} tidak boleh menyimpan ${leaked.join(', ')} sebagai env biasa.`);
     const secrets = (fn.serviceConfig?.secretEnvironmentVariables ?? [])
       .map(item => (item?.key === item?.secret ? item.key : `${item?.key}->${item?.secret}`)).sort();
-    if (secrets.join(',') !== STAGING_PROVIDER_SECRETS.join(',')) {
-      throw new Error(`${name} harus mengikat tepat secret ${STAGING_PROVIDER_SECRETS.join(', ')}.`);
+    if (secrets.join(',') !== target.secrets.join(',')) {
+      throw new Error(`${name} harus mengikat tepat secret ${target.secrets.join(', ')}.`);
     }
     if (fn.eventTrigger && String(fn.eventTrigger.eventType ?? '').startsWith('google.cloud.firestore.') &&
-        eventFilter(fn, 'database') !== STAGING_DATABASE) {
-      throw new Error(`Trigger ${name} harus menunjuk ke database ${STAGING_DATABASE}.`);
+        eventFilter(fn, 'database') !== target.database) {
+      throw new Error(`Trigger ${name} harus menunjuk ke database ${target.database}.`);
     }
   }
   return [...names].sort();

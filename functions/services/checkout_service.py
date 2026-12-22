@@ -523,7 +523,10 @@ def run_checkout(
         raise CheckoutError(str(exc)) from exc
     try:
         with timing.measure('firestore_transaction'):
+            # Many buyers on one product queue here; keep trying for some seconds
+            # before telling someone to retry while units are still left.
             return transact(_run_checkout_transaction, uid, items, shipping, validated, packages,
-                            voucher_code, ref, fingerprint, expected_total, points, shipping_voucher_code, cod_rules)
+                            voucher_code, ref, fingerprint, expected_total, points, shipping_voucher_code, cod_rules,
+                            attempts=8)
     except Aborted as exc:
         raise CheckoutError('Stok sedang diperbarui. Silakan coba lagi.') from exc

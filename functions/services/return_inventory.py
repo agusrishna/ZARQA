@@ -9,8 +9,10 @@ from shared.firestore_client import db
 from shared.transactions import transact
 
 
-def _selected_items(order, selection):
+def _selected_items(order, selection, claimed=None):
+    """`claimed` is what the buyer sent back; older returns covered the whole order."""
     original = order.get('items') or []
+    returned = {line['index']: line['quantity'] for line in claimed or []}
     grouped = defaultdict(int)
     seen_indices = set()
     for item in selection:
@@ -24,6 +26,8 @@ def _selected_items(order, selection):
         purchased = line.get('quantity')
         if type(purchased) is not int or type(qty) is not int or not 1 <= qty <= purchased:
             raise ReturnError('invalid_stock', 'Jumlah stok tidak boleh melebihi jumlah yang dibeli.')
+        if claimed and qty > returned.get(index, 0):
+            raise ReturnError('invalid_stock', 'Jumlah stok tidak boleh melebihi jumlah yang diretur.')
         pid, sku = line.get('productId'), line.get('sku')
         if not isinstance(pid, str) or not pid or '/' in pid or not isinstance(sku, str) or not sku:
             raise ReturnError('invalid_stock', 'Produk atau SKU pada pesanan tidak valid.')
@@ -54,7 +58,7 @@ def _apply(transaction, order_ref, return_ref, movement_ref, actor, action, sele
     ):
         raise ReturnError('not_ready', 'Stok hanya dapat diputuskan setelah paket diterima dan diperiksa.')
 
-    items = _selected_items(order, selection)
+    items = _selected_items(order, selection, request.get('items'))
     products = {}
     for item in items:
         pid = item['product_id']

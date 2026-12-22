@@ -35,7 +35,7 @@ function DealRow({ item }: { item: DealItem }) {
   const { product } = item;
   return (
     <div className="flex gap-3 bg-white p-3">
-      <Link href={productHref(item)} className="relative h-28 w-28 shrink-0 overflow-hidden rounded-md bg-neutral-100">
+      <Link href={productHref(item)} aria-label={product.name} className="relative h-28 w-28 shrink-0 overflow-hidden rounded-md bg-neutral-100">
         {product.images[0] && <Image src={product.images[0]} alt={product.name} fill sizes="112px" className="object-cover" />}
         <DiscountBadge pct={item.discountPct} />
       </Link>

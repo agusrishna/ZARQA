@@ -13,8 +13,8 @@ from google.cloud import firestore
 
 from shared.auth_guard import require_role
 from shared.role_claim import assign_zarqa_roles, validate_roles, ROLES_CLAIM
-from shared.config import BITESHIP_WEBHOOK_SECRET, STAGING_PROVIDER_SECRETS
-from shared.firestore_client import database_id, db, is_staging
+from shared.config import BITESHIP_WEBHOOK_SECRET, PRODUCTION_PROVIDER_SECRETS, STAGING_PROVIDER_SECRETS
+from shared.firestore_client import database_id, db, is_production, is_staging
 from services.broadcasts import send_broadcast
 from services.product_alerts import deliver_product_alerts
 from services.loyalty import earn_for_order, expire_inactive, take_back_for_refund
@@ -59,6 +59,7 @@ from services.shipping_settings import load_shipping_settings, needs_point
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
+PRODUCTION_RUNTIME_SERVICE_ACCOUNT = 'zarqa-functions@zarqa-webshop.iam.gserviceaccount.com'
 
 # Staging shares the Firebase project with other apps, so its Functions run as a
 # dedicated identity instead of the project-wide default compute account, and
@@ -68,6 +69,12 @@ if is_staging:
         region='us-central1',
         service_account=STAGING_RUNTIME_SERVICE_ACCOUNT,
         secrets=list(STAGING_PROVIDER_SECRETS),
+    )
+elif is_production:
+    options.set_global_options(
+        region='us-central1',
+        service_account=PRODUCTION_RUNTIME_SERVICE_ACCOUNT,
+        secrets=list(PRODUCTION_PROVIDER_SECRETS),
     )
 else:
     options.set_global_options(region='us-central1')

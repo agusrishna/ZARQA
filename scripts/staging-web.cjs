@@ -1,7 +1,7 @@
 const {readFileSync} = require('node:fs');
 const {resolve} = require('node:path');
 const {setTimeout: delay} = require('node:timers/promises');
-const {stagingProject} = require('./staging-preflight.cjs');
+const {webTarget} = require('./web-targets.cjs');
 
 function stagingBackendUrl(payload, project, backendId) {
   if (!/^[a-z][a-z0-9-]*[a-z0-9]$/.test(backendId ?? '')) {
@@ -33,6 +33,31 @@ function stagingBackendUrl(payload, project, backendId) {
   return expected;
 }
 
+// Production has no linked repository: a linked one could roll out on its own,
+// past the checks in the workflow.
+function productionBackendUrl(payload, {project, location, backend: id}) {
+  const matches = payload.result?.filter(backend => backend.name.split('/').at(-1) === id) ?? [];
+  if (payload.status !== 'success' || matches.length !== 1) {
+    throw new Error('Expected exactly one matching production App Hosting backend.');
+  }
+  const [backend] = matches;
+  if (backend.name !== `projects/${project}/locations/${location}/backends/${id}` || backend.deleteTime) {
+    throw new Error('The production backend is not in the expected project and region.');
+  }
+  if (backend.codebase?.repository) throw new Error('Unlink the repository: only this workflow may release production.');
+  if (backend.environment !== 'production' || !backend.appId ||
+      !['', '.', '/'].includes(backend.codebase?.rootDirectory ?? '')) {
+    throw new Error('Set the backend environment to production, link the Firebase Web App and use the repository root.');
+  }
+  const override = backend.overrideEnv?.find(entry => entry.variable === 'ZARQA_APP_ENVIRONMENT');
+  if (override && override.value !== 'production') throw new Error('The App Hosting environment override must select production.');
+  const expected = `https://${id}--${project}.${location}.hosted.app`;
+  if (backend.uri !== expected && backend.uri !== expected.slice('https://'.length)) {
+    throw new Error('The App Hosting URL does not match the production project and backend.');
+  }
+  return expected;
+}
+
 function fieldKey(fields) {
   const key = fields.map(field => {
     const mode = field.order ?? field.arrayConfig;
@@ -55,9 +80,9 @@ function pendingIndexes(configured, deployed) {
   ])));
 }
 
-async function listIndexes(project, group, token) {
+async function listIndexes({project, database}, group, token) {
   const url = new URL('https://firestore.googleapis.com/v1/projects/' + project +
-    '/databases/zarqa-staging/collectionGroups/' + encodeURIComponent(group) + '/indexes');
+    '/databases/' + database + '/collectionGroups/' + encodeURIComponent(group) + '/indexes');
   const indexes = [];
   do {
     const response = await fetch(url, {
@@ -73,13 +98,13 @@ async function listIndexes(project, group, token) {
   } while (true);
 }
 
-async function checkIndexes(project, configured) {
+async function checkIndexes(web, configured) {
   const {applicationDefault} = require('firebase-admin/app');
   const credential = applicationDefault();
   const groups = [...new Set(configured.map(index => index.collectionGroup))];
   for (let attempt = 0; attempt < 5; attempt++) {
     const {access_token} = await credential.getAccessToken();
-    const indexes = await Promise.all(groups.map(group => listIndexes(project, group, access_token)));
+    const indexes = await Promise.all(groups.map(group => listIndexes(web, group, access_token)));
     const pending = pendingIndexes(configured, indexes.flat());
     if (pending.length === 0) {
       console.log('All configured Firestore composite indexes are READY.');
@@ -89,24 +114,29 @@ async function checkIndexes(project, configured) {
     console.log('Indexes not ready: ' + names.join('; '));
     if (attempt < 4) await delay(15000);
   }
-  throw new Error('Firestore indexes are still missing or building. Check the indexes in staging before retrying.');
+  throw new Error('Firestore indexes are still missing or building. Check them before retrying.');
 }
 
 async function main() {
   const root = resolve(__dirname, '..');
   const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
-  const project = stagingProject(readJson(resolve(root, '.firebaserc')), process.env, {ci: true});
+  const web = webTarget(process.env);
+  const project = web.checkProject(process.env);
   const [mode, input] = process.argv.slice(2);
   if (mode === 'backend') {
+    if (web.label === 'production') {
+      console.log('ZARQA_WEB_URL=' + productionBackendUrl(readJson(input), web));
+      return;
+    }
     const url = stagingBackendUrl(readJson(input), project, process.env.FIREBASE_STAGING_WEB_BACKEND);
     console.log('ZARQA_STAGING_WEB_URL=' + url);
     return;
   }
   if (mode !== 'indexes') throw new Error('Expected backend or indexes mode.');
-  await checkIndexes(project, readJson(resolve(root, 'firestore.indexes.json')).indexes);
+  await checkIndexes(web, readJson(resolve(root, 'firestore.indexes.json')).indexes);
 }
 
-module.exports = {stagingBackendUrl, pendingIndexes};
+module.exports = {stagingBackendUrl, productionBackendUrl, pendingIndexes};
 if (require.main === module) {
   main().catch(error => {
     console.error(error.message);

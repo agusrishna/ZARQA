@@ -132,7 +132,8 @@ PROVIDER_ENV = ('MIDTRANS_SERVER_KEY', 'MIDTRANS_SIGNATURE_SECRET_KEY', 'MIDTRAN
 def clean_env(project):
     env = os.environ.copy()
     for key in ('GOOGLE_APPLICATION_CREDENTIALS', 'ZARQA_APP_ENVIRONMENT', 'ZARQA_FIRESTORE_DATABASE',
-                'BITESHIP_ORIGIN_DISTRICT_ID', *PROVIDER_ENV):
+                'BITESHIP_ORIGIN_DISTRICT_ID', 'BITESHIP_ORIGIN_CONTACT_NAME', 'BITESHIP_ORIGIN_CONTACT_PHONE',
+                'BITESHIP_ORIGIN_ADDRESS', 'K_SERVICE', *PROVIDER_ENV):
         env.pop(key, None)
     env.update({
         'GCLOUD_PROJECT': project,
@@ -304,3 +305,67 @@ def test_default_environment_keeps_builtin_warehouse_area():
     result = probe_rates()
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines()[0] == 'origin IDNP6IDNC135IDND654'
+
+
+PRODUCTION_SECRETS = ['BITESHIP_API_KEY', 'BITESHIP_WEBHOOK_SECRET', 'MIDTRANS_SERVER_KEY', 'MIDTRANS_SIGNATURE_SECRET_KEY']
+LIVE = {
+    'K_SERVICE': 'healthcheck', 'MIDTRANS_IS_PRODUCTION': 'true',
+    'MIDTRANS_SERVER_KEY': 'Mid-server-example', 'MIDTRANS_SIGNATURE_SECRET_KEY': 'example-signature',
+    'BITESHIP_API_KEY': 'biteship_live.example', 'BITESHIP_WEBHOOK_SECRET': 'example-hook',
+    'BITESHIP_ORIGIN_CONTACT_NAME': 'Gudang Contoh', 'BITESHIP_ORIGIN_CONTACT_PHONE': '081200000000',
+    'BITESHIP_ORIGIN_ADDRESS': 'Jl. Contoh No. 5', 'BITESHIP_ORIGIN_DISTRICT_ID': 'IDNP6IDNC148IDND836',
+}
+
+
+def test_production_uses_its_own_project_and_default_database():
+    result = probe('zarqa-webshop', 'production')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == 'projects/zarqa-webshop/databases/(default)'
+
+
+def test_production_settings_and_project_only_go_together():
+    for project, environment in (('zarqa-erp-system', 'production'), ('demo-zarqa', 'production'), ('zarqa-webshop', None)):
+        result = probe(project, environment)
+        assert result.returncode != 0
+        assert 'must be used together' in result.stderr
+
+
+def test_production_discovery_binds_live_secrets_and_its_own_identity():
+    endpoints = discover('zarqa-webshop', 'production')
+    assert {e['serviceAccount'] for e in endpoints.values()} == {'zarqa-functions@zarqa-webshop.iam.gserviceaccount.com'}
+    assert {tuple(e['secrets']) for e in endpoints.values()} == {tuple(PRODUCTION_SECRETS)}
+    assert {e['database'] for e in endpoints.values() if e['event']} == {'(default)'}
+
+
+def test_production_starts_with_complete_live_settings():
+    result = load_config('production', **LIVE)
+    assert result.returncode == 0, result.stderr
+
+
+def test_production_refuses_missing_settings():
+    for name in LIVE:
+        if name == 'K_SERVICE':
+            continue
+        result = load_config('production', **{**LIVE, name: ''})
+        assert result.returncode != 0, name
+        assert ('live Midtrans' if name == 'MIDTRANS_IS_PRODUCTION' else name) in result.stderr
+
+
+def test_production_refuses_test_keys_without_printing_them():
+    for name, value in (('MIDTRANS_SERVER_KEY', 'SB-Mid-server-example'), ('BITESHIP_API_KEY', 'biteship_test.example')):
+        result = load_config('production', **{**LIVE, name: value})
+        assert result.returncode != 0
+        assert 'must be a live' in result.stderr
+        assert value not in result.stderr
+
+
+def test_unknown_environment_is_refused():
+    result = load_config('prod')
+    assert result.returncode != 0
+    assert 'must be staging or production' in result.stderr
+
+
+def test_production_has_no_builtin_warehouse_area():
+    result = probe_rates('production', BITESHIP_API_KEY='biteship_live.example')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ['origin None', 'refused Area gudang belum dikonfigurasi untuk ongkir.']

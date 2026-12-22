@@ -6,7 +6,11 @@ from dotenv import load_dotenv
 # Cloud Functions secrets/env config instead of a .env file.
 load_dotenv(os.path.join(os.path.dirname(__file__), '..', '.env.local'))
 
-IS_STAGING = os.environ.get('ZARQA_APP_ENVIRONMENT') == 'staging'
+ENVIRONMENT = os.environ.get('ZARQA_APP_ENVIRONMENT') or None
+if ENVIRONMENT not in (None, 'staging', 'production'):
+    raise RuntimeError('ZARQA_APP_ENVIRONMENT must be staging or production.')
+IS_STAGING = ENVIRONMENT == 'staging'
+IS_PRODUCTION = ENVIRONMENT == 'production'
 IS_EMULATOR = os.environ.get('FUNCTIONS_EMULATOR', '').lower() == 'true'
 
 # Staging shares the Firebase project, so its provider credentials live in
@@ -17,6 +21,14 @@ STAGING_PROVIDER_SECRETS = (
     'ZARQA_STAGING_MIDTRANS_SIGNATURE_SECRET_KEY',
     'ZARQA_STAGING_BITESHIP_API_KEY',
     'ZARQA_STAGING_BITESHIP_WEBHOOK_SECRET',
+)
+
+# Production has its own Firebase project, so its secrets keep the plain names.
+PRODUCTION_PROVIDER_SECRETS = (
+    'MIDTRANS_SERVER_KEY',
+    'MIDTRANS_SIGNATURE_SECRET_KEY',
+    'BITESHIP_API_KEY',
+    'BITESHIP_WEBHOOK_SECRET',
 )
 
 
@@ -56,11 +68,31 @@ if IS_STAGING:
     if BITESHIP_API_KEY and not BITESHIP_API_KEY.startswith('biteship_test.'):
         raise RuntimeError('Staging Biteship key must be a testing key.')
 
-# Origin warehouse location used for all shipping rate calculations. Staging has
-# no built-in fallback, so real rates there always quote from its configured warehouse.
+# Origin warehouse location used for all shipping rate calculations. Deployed
+# environments have no built-in fallback, so real rates always quote from the
+# configured warehouse.
 BITESHIP_ORIGIN_DISTRICT_ID = (
-    os.environ.get('BITESHIP_ORIGIN_DISTRICT_ID') or None if IS_STAGING
+    os.environ.get('BITESHIP_ORIGIN_DISTRICT_ID') or None if ENVIRONMENT
     else os.environ.get('BITESHIP_ORIGIN_DISTRICT_ID', 'IDNP6IDNC135IDND654')
 )
+
+if IS_PRODUCTION:
+    # A wrong value never starts. Secrets are only present in the running
+    # service (K_SERVICE), so what is missing is checked there and not while the
+    # Firebase CLI reads this code before a deploy.
+    if IS_EMULATOR:
+        raise RuntimeError('Production cannot run in the emulator.')
+    if MIDTRANS_SERVER_KEY and not MIDTRANS_SERVER_KEY.startswith('Mid-server-'):
+        raise RuntimeError('Production Midtrans key must be a live server key.')
+    if BITESHIP_API_KEY and not BITESHIP_API_KEY.startswith('biteship_live.'):
+        raise RuntimeError('Production Biteship key must be a live key.')
+    if os.environ.get('K_SERVICE'):
+        if not MIDTRANS_IS_PRODUCTION:
+            raise RuntimeError('Production must use live Midtrans.')
+        absent = [name for name in (
+            *PRODUCTION_PROVIDER_SECRETS, 'BITESHIP_ORIGIN_CONTACT_NAME', 'BITESHIP_ORIGIN_CONTACT_PHONE',
+            'BITESHIP_ORIGIN_ADDRESS', 'BITESHIP_ORIGIN_DISTRICT_ID') if not (os.environ.get(name) or '').strip()]
+        if absent:
+            raise RuntimeError('Production is missing ' + ', '.join(absent) + '.')
 
 RESERVATION_TTL_HOURS = 24
