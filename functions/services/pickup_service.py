@@ -3,12 +3,14 @@ import logging
 import time
 
 from google.cloud import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from adapters import biteship
 from services.shipment_sync import (
     EXCEPTION_STATES, PROVIDER_STAGES, RECOVERY_DELAY_SECONDS, RECOVERY_FIELD, TERMINAL, shipment_patch,
 )
 from shared.firestore_client import db
+from shared.payment_state import can_ship
 from shared.transactions import transact
 from services.shipping_settings import load_shipping_settings
 
@@ -19,7 +21,7 @@ def _claim(transaction, ref):
         return None, None
     order = snapshot.to_dict()
     shipping = order.get('shipping') or {}
-    if order.get('payment', {}).get('status') != 'paid' or order.get('status') == 'cancelled':
+    if not can_ship(order):
         return None, None
 
     state = shipping.get('pickup_state')
@@ -62,7 +64,7 @@ def _finish(transaction, ref, accepted):
     waybill = accepted['waybill_number']
     known = provider_status in PROVIDER_STAGES or provider_status in EXCEPTION_STATES
     updates = shipment_patch(order, provider_status, waybill) if known else {}
-    eligible = order.get('payment', {}).get('status') == 'paid' and order.get('status') != 'cancelled'
+    eligible = can_ship(order)
     if eligible and waybill and not shipping.get('waybill_number'):
         updates.setdefault('shipping.waybill_number', waybill)
     state = updates.get('shipping.status', shipping.get('status'))
@@ -113,3 +115,26 @@ def request_order_pickup(order_id):
         return None, 'review'
 
     return {'orderId': order_id, 'waybill_number': stored_waybill, 'created': True}, None
+
+
+AUTO_CALL_BATCH = 20
+
+
+def call_due_drivers(now=None):
+    """Call the driver for instant orders whose waiting time is over.
+
+    One try per order: whatever the answer, staff see the pickup state and
+    decide the rest, so a courier problem never books twice.
+    """
+    now = time.time() if now is None else now
+    due = (db.collection('orders').where(filter=FieldFilter('shipping.auto_pickup_at', '<=', now))
+           .order_by('shipping.auto_pickup_at').limit(AUTO_CALL_BATCH))
+    called = 0
+    for snapshot in due.get():
+        snapshot.reference.update({'shipping.auto_pickup_at': firestore.DELETE_FIELD})
+        result, issue = request_order_pickup(snapshot.id)
+        if result and result.get('created', True):
+            called += 1
+        elif issue:
+            logging.warning('Automatic driver call skipped for %s: %s', snapshot.id, issue)
+    return called

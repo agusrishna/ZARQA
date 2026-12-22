@@ -1,6 +1,6 @@
 from typing import Literal, TypedDict
 
-PaymentStatus = Literal['pending', 'paid', 'expired', 'failed', 'refunded']
+PaymentStatus = Literal['pending', 'cod', 'paid', 'expired', 'failed', 'refunded']
 ShippingStatus = Literal[
     'pending', 'ready_to_ship', 'picked_up', 'in_transit', 'delivered', 'cancelled'
 ]
@@ -33,6 +33,7 @@ class OrderFinancials(TypedDict, total=False):
     subtotal: int
     shipping_fee: int
     discount: int
+    cod_fee: int
     total: int
 
 
@@ -48,7 +49,7 @@ class OrderShipping(TypedDict, total=False):
 
 
 class OrderPayment(TypedDict, total=False):
-    method: Literal['midtrans']
+    method: Literal['midtrans', 'cod']
     transaction_id: str
     snap_token: str
     status: PaymentStatus

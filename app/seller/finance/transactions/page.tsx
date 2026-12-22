@@ -50,7 +50,7 @@ export default function SellerTransactionsPage() {
                   <Link href={`/seller/orders/${encodeURIComponent(order.id)}`} className="flex items-center gap-3 py-3">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent"><ReceiptText size={18} aria-hidden="true" /></span>
                     <span className="min-w-0 flex-1 text-sm">
-                      <span className="block truncate text-neutral-900">Pembayaran dari {order.shipping.customer_name}</span>
+                      <span className="block truncate text-neutral-900">Pembayaran {order.payment.method === 'cod' && 'COD '}dari {order.shipping.customer_name}</span>
                       <span className="block truncate font-mono text-xs text-neutral-600">{order.id}</span>
                       <span className="block text-xs text-neutral-600">{paidAt ? new Date(paidAt * 1000).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) : '–'}</span>
                     </span>

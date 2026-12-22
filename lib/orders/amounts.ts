@@ -19,6 +19,7 @@ export function orderAmountLines(financials: Order['financials']): AmountLine[] 
   for (const [label, amount] of discounts) {
     if (amount && amount > 0) lines.push({ label, amount: -amount, discount: true });
   }
+  if (financials.cod_fee) lines.push({ label: 'Biaya penanganan COD', amount: financials.cod_fee });
   return lines;
 }
 

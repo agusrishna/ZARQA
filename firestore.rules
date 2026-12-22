@@ -418,6 +418,22 @@ service cloud.firestore {
         allow write: if isOwner();
       }
 
+      // Where to transfer a refund Midtrans cannot send. Functions delete it once paid.
+      match /refund_account/account {
+        function refundOrder() {
+          return get(/databases/$(database)/documents/orders/$(orderId)).data;
+        }
+        allow read: if isSignedIn() && (isOwner() || hasRole('returns_manager') || hasRole('finance') || refundOrder().userId == request.auth.uid);
+        allow create, update: if isSignedIn() && refundOrder().userId == request.auth.uid
+          && refundOrder().get('refund', {}).get('status', '') == 'manual'
+          && request.resource.data.keys().hasOnly(['bank', 'number', 'name', 'updatedAt'])
+          && request.resource.data.bank is string && request.resource.data.bank.size() > 0 && request.resource.data.bank.size() <= 40
+          && request.resource.data.number is string && request.resource.data.number.matches('[0-9]{5,30}')
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
       // Order messages between the buyer and staff. Append-only: a message
       // is never edited or deleted, and its time is the server time.
       match /messages/{messageId} {
@@ -569,15 +585,24 @@ service cloud.firestore {
     match /zarqa_settings/shipping {
       allow read: if isStaff();
       allow create, update: if isOwner()
-        && request.resource.data.keys().hasOnly(['originName', 'originPhone', 'originAddress', 'originAreaId', 'originAreaLabel', 'couriers', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['originName', 'originPhone', 'originAddress', 'originAreaId', 'originAreaLabel', 'couriers', 'updatedAt',
+             'services', 'codGroups', 'fastPaused', 'originLatitude', 'originLongitude', 'autoCallInstant', 'autoCallSameday'])
         && request.resource.data.keys().hasAll(['originName', 'originPhone', 'originAddress', 'originAreaId', 'couriers', 'updatedAt'])
         && request.resource.data.originName is string && request.resource.data.originName.size() > 0 && request.resource.data.originName.size() <= 80
         && request.resource.data.originPhone is string && request.resource.data.originPhone.size() >= 7 && request.resource.data.originPhone.size() <= 20
         && request.resource.data.originAddress is string && request.resource.data.originAddress.size() > 0 && request.resource.data.originAddress.size() <= 300
         && request.resource.data.originAreaId is string && request.resource.data.originAreaId.size() > 0 && request.resource.data.originAreaId.size() <= 80
         && (!('originAreaLabel' in request.resource.data) || (request.resource.data.originAreaLabel is string && request.resource.data.originAreaLabel.size() <= 160))
-        && request.resource.data.couriers is list && request.resource.data.couriers.size() >= 1 && request.resource.data.couriers.size() <= 10
-        && request.resource.data.couriers.hasOnly(['jne', 'jnt', 'sicepat', 'anteraja', 'pos', 'tiki', 'ninja', 'lion', 'idexpress', 'sap'])
+        && request.resource.data.couriers is list && request.resource.data.couriers.size() >= 1 && request.resource.data.couriers.size() <= 15
+        && request.resource.data.couriers.hasOnly(['jne', 'jnt', 'sicepat', 'anteraja', 'pos', 'tiki', 'ninja', 'lion', 'idexpress', 'sap', 'jntcargo', 'gojek', 'grab', 'lalamove', 'borzo'])
+        && (!('services' in request.resource.data) || (request.resource.data.services is list && request.resource.data.services.size() >= 1
+            && request.resource.data.services.hasOnly(['gojek:instant', 'grab:instant', 'lalamove:motorcycle', 'borzo:instant_bike', 'gojek:same_day', 'grab:same_day', 'anteraja:same_day', 'jne:yes', 'sicepat:best', 'pos:next_day', 'tiki:ons', 'sap:ods', 'anteraja:reg', 'idexpress:reg', 'jne:reg', 'jnt:ez', 'lion:reg_pack', 'ninja:standard', 'pos:kilat_khusus', 'sap:reg', 'sicepat:reg', 'tiki:reg', 'idexpress:idtruck', 'jne:jtr', 'jntcargo:ft', 'lion:big_pack', 'pos:jumbo_ekonomi', 'sap:cargo', 'sicepat:gokil', 'sicepat:halu', 'tiki:eko'])))
+        && (!('codGroups' in request.resource.data) || (request.resource.data.codGroups is list && request.resource.data.codGroups.hasOnly(['nextday', 'regular', 'cargo'])))
+        && request.resource.data.get('fastPaused', false) is bool
+        && (!('originLatitude' in request.resource.data) || (request.resource.data.originLatitude is number && request.resource.data.originLatitude >= -11.5 && request.resource.data.originLatitude <= 6.5
+            && request.resource.data.originLongitude is number && request.resource.data.originLongitude >= 94.5 && request.resource.data.originLongitude <= 141.5))
+        && request.resource.data.get('autoCallInstant', 0) is int && request.resource.data.get('autoCallInstant', 0) >= 0 && request.resource.data.get('autoCallInstant', 0) <= 120
+        && request.resource.data.get('autoCallSameday', 0) is int && request.resource.data.get('autoCallSameday', 0) >= 0 && request.resource.data.get('autoCallSameday', 0) <= 120
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
@@ -641,6 +666,48 @@ service cloud.firestore {
     // Vouchers — public read (customers browse/apply at checkout), staff
     // manage. Discount amounts are always recomputed server-side in
     // checkout_payment, never trusted from the client.
+    // Return window and automation: buyers see the deadline, owner edits.
+    match /zarqa_settings/returns {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['days', 'autoApproveDays', 'autoRefund', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['days', 'autoApproveDays', 'autoRefund'])
+        && request.resource.data.days is int && request.resource.data.days >= 1 && request.resource.data.days <= 30
+        && request.resource.data.autoApproveDays is int && request.resource.data.autoApproveDays >= 0 && request.resource.data.autoApproveDays <= 14
+        && request.resource.data.autoRefund is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Cash on delivery: checkout reads the offer and its limits, owner edits.
+    // The server checks them again when the order is placed.
+    match /zarqa_settings/cod {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['enabled', 'maxTotal', 'feePermille', 'blockAfter', 'blockDays', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['enabled', 'maxTotal', 'feePermille', 'blockAfter', 'blockDays'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.maxTotal is int && request.resource.data.maxTotal >= 10000 && request.resource.data.maxTotal <= 15000000
+        && request.resource.data.feePermille is int && request.resource.data.feePermille >= 0 && request.resource.data.feePermille <= 100
+        && request.resource.data.blockAfter is int && request.resource.data.blockAfter >= 0 && request.resource.data.blockAfter <= 10
+        && request.resource.data.blockDays is int && request.resource.data.blockDays >= 1 && request.resource.data.blockDays <= 365
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Where the shop balance starts counting: what Midtrans and Biteship still
+    // held at the end of a day. Finance staff re-enter it to match reality.
+    match /zarqa_settings/balance {
+      allow read: if isOwner() || hasRole('finance');
+      allow create, update: if (isOwner() || hasRole('finance'))
+        && request.resource.data.keys().hasOnly(['date', 'amount', 'updatedAt', 'updatedBy'])
+        && request.resource.data.date is string && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.amount is int && request.resource.data.amount >= 0 && request.resource.data.amount <= 10000000000
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     // Loyalty rules: anyone can read them (checkout shows the offer), owner edits.
     match /zarqa_settings/loyalty {
       allow read: if true;

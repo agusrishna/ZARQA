@@ -21,7 +21,7 @@ function IncomeRow({ order }: { order: Order }) {
         <span className="min-w-0 flex-1 text-sm">
           <span className="flex justify-between gap-3"><span className="truncate text-neutral-900">{order.items[0]?.name}</span><strong className="shrink-0 font-semibold text-neutral-900">{formatRupiah(order.financials.total)}</strong></span>
           <span className="block truncate text-neutral-600">Pembeli: {order.shipping.customer_name}</span>
-          <span className="block text-xs text-neutral-600">{order.status === 'completed' ? 'Pesanan selesai' : order.status === 'shipped' ? 'Menunggu pembeli menyelesaikan pesanan' : 'Menunggu dikirim'}</span>
+          <span className="block text-xs text-neutral-600">{order.payment.status === 'cod' ? 'COD, uang belum diterima kurir' : order.status === 'completed' ? 'Pesanan selesai' : order.status === 'shipped' ? 'Menunggu pembeli menyelesaikan pesanan' : 'Menunggu dikirim'}</span>
         </span>
       </Link>
     </li>
@@ -56,7 +56,7 @@ export default function SellerIncomePage() {
         <p className="text-sm text-neutral-700">Total</p>
         <p className="text-3xl font-semibold text-neutral-900">{total === undefined ? '–' : formatRupiah(total)}</p>
         <p className="mt-1 text-xs text-neutral-600">
-          {tab === 'open' ? `Pesanan dibayar yang belum selesai${open.data?.more ? `, ${OPEN_INCOME_LIMIT} terbaru` : ''}.` : 'Pesanan selesai yang dibayar dalam 30 hari terakhir.'} Termasuk ongkir, sebelum biaya Midtrans.
+          {tab === 'open' ? `Pesanan dibayar dan COD yang belum selesai${open.data?.more ? `, ${OPEN_INCOME_LIMIT} terbaru` : ''}.` : 'Pesanan selesai yang dibayar dalam 30 hari terakhir.'} Termasuk ongkir, sebelum biaya Midtrans dan COD.
         </p>
       </Card>
       {error ? <ErrorNote onRetry={() => { void (tab === 'open' ? open.refetch() : done.refetch()); }}>{error}</ErrorNote> : !orders ? <Loading /> : orders.length === 0

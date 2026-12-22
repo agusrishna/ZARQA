@@ -47,7 +47,8 @@ def _apply(transaction, order_ref, return_ref, movement_ref, actor, action, sele
     status = request.get('status')
     if (
         not order or not request.get('receivedAt') or not request.get('inspectedAt')
-        or status not in {'inspected', 'inspection_review', 'refund_drafted', 'closed_no_refund'}
+        or status not in {'inspected', 'inspection_review', 'refund_drafted', 'closed_no_refund',
+                          'refund_processing', 'refunded'}
         or (order.get('return_request') or {}).get('status') != status
         or request.get('stock_disposition')
     ):

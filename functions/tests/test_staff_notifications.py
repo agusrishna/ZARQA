@@ -28,6 +28,7 @@ def test_new_return_request_carries_the_reason():
 
 def test_shipping_problems_by_attempt_and_not_normal_steps():
     assert ids({'shipping': {'provider_status': 'allocated'}}, {'shipping': {'provider_status': 'on_hold'}}) == ['ORD-1-ship0-on_hold']
+    assert ids({'shipping': {'provider_status': 'confirmed'}}, {'shipping': {'provider_status': 'cancelled'}}) == ['ORD-1-ship0-cancelled']
     again = {'shipping': {'provider_status': 'returned', 'previous_shipments': [{}]}}
     assert ids({'shipping': {'provider_status': 'return_in_transit', 'previous_shipments': [{}]}}, again) == ['ORD-1-ship1-returned']
     assert ids({'shipping': {'provider_status': 'on_hold'}}, {'shipping': {'provider_status': 'on_hold'}}) == []

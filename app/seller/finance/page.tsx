@@ -13,7 +13,7 @@ import { entryTotals } from '@/lib/seller/financeEntries';
 import { payoutTotals } from '@/lib/seller/payouts';
 import { summarizePaidOrders, type FinanceTotals } from '@/lib/seller/financeSummary';
 import { Card, ErrorNote, RowLink } from '@/components/seller/SellerUi';
-import { Banknote, Coins, Landmark, ReceiptText, ScrollText, Wallet } from 'lucide-react';
+import { Banknote, Coins, Landmark, PiggyBank, ReceiptText, ScrollText, Wallet } from 'lucide-react';
 import { formatRupiah } from '@/lib/format';
 import {
   MAX_DAILY_ROWS,
@@ -38,6 +38,7 @@ function TotalsTable({ title, totals, note }: { title: string; totals: FinanceTo
     ['Potongan paket hemat', totals.bundleDiscount ? -totals.bundleDiscount : 0],
     ['Potongan poin', totals.pointsDiscount ? -totals.pointsDiscount : 0],
     ['Ongkir dibayar pembeli', totals.shipping],
+    ...(totals.codFee ? [['Biaya penanganan COD', totals.codFee] as [string, number]] : []),
     ['Total dibayar pembeli', totals.total],
   ];
   return (
@@ -111,14 +112,15 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
         )}
         {(entries.isError || payouts.isError) && <p role="alert" className="mt-2 text-xs text-red-700">Catatan biaya belum dapat dimuat.</p>}
         <p className="mt-2 text-xs text-neutral-600">Biaya hanya berisi yang sudah kamu catat. Modal barang dan pajak belum dikurangi.</p>
-        <p className="mt-3 rounded-md bg-neutral-100 px-3 py-2 text-xs text-neutral-700">Dana disimpan dan dicairkan oleh Midtrans ke rekening yang terdaftar di sana, bukan oleh ZARQA.</p>
+        <p className="mt-3 rounded-md bg-neutral-100 px-3 py-2 text-xs text-neutral-700">Dana disimpan dan dicairkan oleh Midtrans ke rekening yang terdaftar di sana, bukan oleh ZARQA.{summary && summary.paid.codTotal > 0 && ` ${formatRupiah(summary.paid.codTotal)} dari pesanan COD dicairkan oleh Biteship.`}</p>
       </Card>
       <Card label="Alat keuangan" className="py-1">
+        <RowLink href="/seller/finance/balance" icon={<PiggyBank size={20} />} title="Saldo toko" detail="Dana yang belum masuk rekening, Midtrans dan COD jadi satu" />
         <RowLink href="/seller/finance/income" icon={<Wallet size={20} />} title="Penghasilan pesanan" detail="Yang masih berjalan dan yang sudah selesai" />
         <RowLink href="/seller/finance/costs" icon={<Coins size={20} />} title="Refund dan biaya" detail="Catat refund, biaya Midtrans, dan tagihan kurir" />
         <RowLink href="/seller/finance/payouts" icon={<Banknote size={20} />} title="Pencairan dana" detail="Catatan dana Midtrans yang masuk rekening" />
         <RowLink href="/seller/payments" icon={<Landmark size={20} />} title="Rekonsiliasi pembayaran" detail="Catatan pembayaran yang perlu ditinjau" />
-        <RowLink href="/seller/orders?tab=cancelled&sub=refund" icon={<ScrollText size={20} />} title="Dana perlu dikembalikan" detail="Pesanan yang dibayar lalu dibatalkan" />
+        <RowLink href="/seller/orders?tab=cancelled&sub=refund" icon={<ScrollText size={20} />} title="Dana perlu dikembalikan" detail="Refund yang diproses atau perlu ditransfer" />
       </Card>
       <div className="px-1">
         <h2 className="text-base font-semibold text-neutral-900">Rincian periode</h2>
@@ -162,7 +164,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
             <TotalsTable title="Pesanan lunas" totals={summary.paid}
               note="Semua pesanan yang pembayarannya dikonfirmasi pada periode ini, termasuk yang kemudian dibatalkan." />
             <TotalsTable title="Lunas lalu dibatalkan" totals={summary.cancelledAfterPayment}
-              note="Uang yang perlu dikembalikan manual lewat dashboard Midtrans. Refund dari retur dicatat di Refund dan biaya." />
+              note="Dana pesanan batal dikembalikan otomatis atau lewat transfer. Refund retur tercatat sendiri di Refund dan biaya." />
           </div>
           {periodDays(period) <= MAX_DAILY_ROWS ? (
             <table className="w-full rounded-xl bg-white text-sm">

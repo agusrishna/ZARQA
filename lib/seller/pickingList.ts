@@ -1,3 +1,4 @@
+import { canShip } from '@/lib/payment/cod';
 import type { Order } from '@/lib/types/order';
 import { COURIERS } from '@/lib/seller/shippingSettings';
 import { escapeHtml, formatPrintedAt } from '@/lib/seller/resiLabel';
@@ -31,9 +32,9 @@ export function courierName(order: Pick<Order, 'shipping'>): string {
   return COURIERS.find((courier) => courier.code === code)?.name ?? code.toUpperCase();
 }
 
-/** Only paid orders that have not left the warehouse need picking. */
+/** Only accepted orders that have not left the warehouse need picking. */
 export function canPick(order: Pick<Order, 'status' | 'payment'>): boolean {
-  return order.payment?.status === 'paid' && ['paid', 'processing'].includes(order.status);
+  return canShip(order) && ['paid', 'processing'].includes(order.status);
 }
 
 /** Couriers together, so parcels come out of the printer in handover piles. */
@@ -87,15 +88,21 @@ h1{font-size:15pt;line-height:1.15;margin-top:1.5mm}
 h2{font-size:11.5pt;margin:6mm 0 2mm;break-after:avoid}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
 thead{display:table-header-group}
-tr{break-inside:avoid;page-break-inside:avoid}
-th{background:#000;color:#fff;text-align:left;font-size:8pt;font-weight:700;padding:1.5mm 2mm}
-td{border-bottom:.25mm solid #888;padding:1.6mm 2mm;vertical-align:middle;overflow-wrap:anywhere}
+th,td{padding:0;text-align:left;font-weight:inherit}
+/* Safari on iPhone splits table rows between pages but keeps a block whole, so each row is one block in one cell. */
+tr,.row{break-inside:avoid;page-break-inside:avoid}
+.row{display:grid;align-items:center;border-bottom:.25mm solid #888}
+.row>*{padding:1.6mm 2mm;min-width:0;overflow-wrap:anywhere}
+.picks .row{grid-template-columns:9mm 16mm minmax(0,1fr) 42mm 18mm 17mm 14mm}
+.parcels .row{grid-template-columns:9mm 61mm 36mm minmax(0,1fr) 14mm}
+th .row{background:#000;color:#fff;border:0;font-size:8pt;font-weight:700}
 .n{text-align:center}
 .qty{text-align:center;font-family:'JetBrains Mono Variable',monospace;font-size:13pt;font-weight:800}
 .photo{width:12mm;height:12mm;object-fit:cover;border-radius:1mm;display:block}
 .name{font-weight:700}
 .small{font-size:7.5pt;color:#333}
 .mono{font-family:'JetBrains Mono Variable',monospace;font-size:7.5pt}
+.oid{font-size:7pt;white-space:nowrap}
 .var{font-weight:700;font-size:10.5pt}
 .box{display:inline-block;width:5mm;height:5mm;border:.4mm solid #000;border-radius:.8mm;vertical-align:middle}
 .tag{border:.3mm solid #000;border-radius:.8mm;padding:0 1mm;font-size:7pt;font-weight:700}
@@ -120,18 +127,17 @@ export function renderPickingList(orders: Order[], opts: { fontCss?: string; pri
   for (const order of orders) couriers.set(courierName(order), (couriers.get(courierName(order)) ?? 0) + 1);
   const photo = (url: string) => (/^https:\/\//.test(url) ? `<img class="photo" src="${e(url)}" alt="" referrerpolicy="no-referrer">` : '');
 
-  const picks = lines.map((line, index) => `<tr>
-<td class="n">${index + 1}</td><td>${photo(line.image)}</td>
-<td><div class="name">${e(line.name)}</div><div class="mono">${e(line.sku)}</div></td>
-<td class="var">${e(variant(line.color, line.size))}</td>
-<td class="n">${line.orders}</td><td class="qty">${line.quantity}</td><td class="n">${box}</td></tr>`).join('');
+  const row = (cells: string) => `<tr><td><div class="row">${cells}</div></td></tr>`;
+  const picks = lines.map((line, index) => row(`<div class="n">${index + 1}</div><div>${photo(line.image)}</div>
+<div><div class="name">${e(line.name)}</div><div class="mono">${e(line.sku)}</div></div>
+<div class="var">${e(variant(line.color, line.size))}</div>
+<div class="n">${line.orders}</div><div class="qty">${line.quantity}</div><div class="n">${box}</div>`)).join('');
 
-  const parcels = orders.map((order, index) => `<tr>
-<td class="n">${index + 1}</td>
-<td><div class="mono">${e(order.id)}</div><div class="name">${e(tidy(order.shipping.customer_name))}</div>${order.preorder ? '<span class="tag">PRE-ORDER</span>' : ''}</td>
-<td><div>${e(`${courierName(order)} ${tidy(order.shipping.courier_service).toUpperCase()}`)}</div><div class="mono">${e(tidy(order.shipping.waybill_number) || 'Belum ada resi')}</div></td>
-<td>${order.items.map((item) => `<div><b>${item.quantity}×</b> ${e(pickName(item.name))} <span class="small">(${e(variant(item.color, item.size))})</span></div>`).join('')}</td>
-<td class="n">${box}</td></tr>`).join('');
+  const parcels = orders.map((order, index) => row(`<div class="n">${index + 1}</div>
+<div><div class="mono oid">${e(order.id)}</div><div class="name">${e(tidy(order.shipping.customer_name))}</div>${order.preorder ? '<span class="tag">PRE-ORDER</span>' : ''}</div>
+<div><div>${e(`${courierName(order)} ${tidy(order.shipping.courier_service).toUpperCase()}`)}</div><div class="mono">${e(tidy(order.shipping.waybill_number) || 'Belum ada resi')}</div></div>
+<div>${order.items.map((item) => `<div><b>${item.quantity}×</b> ${e(pickName(item.name))} <span class="small">(${e(variant(item.color, item.size))})</span></div>`).join('')}</div>
+<div class="n">${box}</div>`)).join('');
 
   return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Picking list ZARQA</title>
 <style>${opts.fontCss ?? ''}${css}</style></head><body>
@@ -139,11 +145,9 @@ export function renderPickingList(orders: Order[], opts: { fontCss?: string; pri
 <section class="sum"><div><b>${orders.length}</b><span>pesanan</span></div><div><b>${lines.length}</b><span>varian</span></div><div><b>${total}</b><span>barang diambil</span></div><div><b>${couriers.size}</b><span>kurir</span></div></section>
 <p class="couriers">${[...couriers].map(([name, count]) => `${e(name)}: <b>${count}</b>`).join(' · ')}</p>
 <h2>Barang yang diambil</h2>
-<table><colgroup><col style="width:9mm"><col style="width:16mm"><col><col style="width:42mm"><col style="width:18mm"><col style="width:17mm"><col style="width:14mm"></colgroup>
-<thead><tr><th class="n">No</th><th>Foto</th><th>Produk dan SKU</th><th>Varian</th><th class="n">Pesanan</th><th class="n">Jumlah</th><th class="n">Ambil</th></tr></thead><tbody>${picks}</tbody></table>
+<table class="picks"><thead><tr><th><div class="row"><span class="n">No</span><span>Foto</span><span>Produk dan SKU</span><span>Varian</span><span class="n">Pesanan</span><span class="n">Jumlah</span><span class="n">Ambil</span></div></th></tr></thead><tbody>${picks}</tbody></table>
 <h2>Isi tiap paket</h2>
-<table><colgroup><col style="width:9mm"><col style="width:64mm"><col style="width:42mm"><col><col style="width:14mm"></colgroup>
-<thead><tr><th class="n">No</th><th>Pesanan</th><th>Kurir dan resi</th><th>Isi</th><th class="n">Kemas</th></tr></thead><tbody>${parcels}</tbody></table>
+<table class="parcels"><thead><tr><th><div class="row"><span class="n">No</span><span>Pesanan</span><span>Kurir dan resi</span><span>Isi</span><span class="n">Kemas</span></div></th></tr></thead><tbody>${parcels}</tbody></table>
 <section class="sign"><div>Diambil oleh</div><div>Diperiksa oleh</div></section>
 ${opts.autoPrint ? `<script>${printScript}</script>` : ''}</body></html>`;
 }

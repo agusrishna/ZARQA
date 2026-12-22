@@ -15,7 +15,7 @@ Voucher application and clear savings,buyer checkout,must,yes,partial,One goods 
 Idempotent payment recovery,buyer checkout,must,yes,partial,Checkout and reconciliation exist; staging unverified
 Order list and status tabs,buyer orders,must,yes,partial,Bounded cursor pages now separate preparing from shipped and keep URL tabs; staging browser validation remains open
 Shipment tracking timeline,buyer orders,must,yes,partial,History and status display merged; live provider validation pending
-Cancel and return request,buyer aftersales,must,yes,partial,Return routes exist; refund execution manual
+Cancel and return request,buyer aftersales,must,yes,partial,Reason item and photo form with a deadline; refunds run through Midtrans or a recorded bank transfer; staging proof pending
 Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exists; end to end validation pending
 Buyer seller messaging,buyer support,should,yes,partial,Asynchronous order messages staff inbox and reply templates that learn from staff habits exist with a buyer limit of 10 messages per order per hour; buyers can also ask the shop about a product before ordering; push notifications remain open
 Buyer notifications,buyer support,should,yes,partial,In-app order notices with unread badge and preferences plus restock requests per size and favourite price drops; push and email remain open
@@ -23,8 +23,8 @@ Seller task dashboard,seller dashboard,must,yes,partial,Phone-first seller home 
 Seller order queue and filters,seller orders,must,yes,partial,Order tabs by stage with sub-filters sort sheet deadline notes order cards on phones and a table on desktop plus ID and waybill search; needs seven new Firestore indexes on staging
 Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and labels exist; live provider unverified
 Bulk shipment and label print,seller logistics,must,yes,partial,Bulk pickup and label selection have separate eligibility counts and partial response feedback; live provider recovery remains open
-Shipment exception handling,seller logistics,must,yes,partial,Staff reship or cancel for refund a failed or returned parcel with buyer notices and record which returned units go back to stock; actual refund transfer stays manual
-Return and refund review,seller aftersales,must,yes,partial,Return review exists; money movement manual
+Shipment exception handling,seller logistics,must,yes,partial,Staff reship or cancel for refund a failed or returned parcel with buyer notices and record which returned units go back to stock; cancelling refunds the buyer in full and restocks goods the courier never took
+Return and refund review,seller aftersales,must,yes,partial,Review amount and inspection lead to an automatic refund; silence is decided automatically; seller and buyer negotiation and disputes remain open
 Product CRUD with SKU matrix,seller catalog,must,yes,partial,Phone-first product list and form with colour and size matrix batch edit category attributes size chart weight per size purchase limits and archive; package size and scheduled publishing exist; condition remains open
 Product media management,seller catalog,must,yes,partial,Up to nine photos uploaded from the phone with reordering plus one video under 10 MB; production verification pending
 Bulk product import export,seller catalog,should,yes,yes,Owner exports products as CSV (one row per variant) and imports with a per-product preview and per-row results; stock is checked against reserved units and concurrent sales
@@ -36,7 +36,7 @@ Shopee advertising network,seller promotion,could,yes,skip,Shopee owned ad inven
 Customer detail and segments,seller customers,should,yes,yes,Staff customer list with new loyal and dormant segments and a customer page with totals and recent orders from a Functions summary; tags and messaging campaigns remain open
 Buyer chat inbox,seller customers,should,yes,partial,Chat list with unanswered marker filters reply templates a room per order a room per buyer for questions before buying and private photos
 Opt in broadcast,seller customers,could,yes,partial,Owner in-app broadcasts reach buyers who opted in (consent change timestamped and reversible) at most once per 24 hours with internal links only; email and WhatsApp delivery absent
-Revenue fees and refunds ledger,seller finance,must,yes,partial,Owner period summary of paid orders with shipping discount and paid-then-cancelled totals traced to orders; refunds Midtrans fees and courier cost are recorded by hand; automatic settlement pending
+Revenue fees and refunds ledger,seller finance,must,yes,partial,Owner period summary of paid orders with shipping discount and paid-then-cancelled totals traced to orders; return refunds are recorded automatically while Midtrans fees and courier cost are recorded by hand; automatic settlement pending
 Payment reconciliation queue,seller finance,must,yes,yes,Owner only read queue merged; resolution remains manual and belongs to ledger workflow
 Sales traffic and conversion analytics,seller analytics,should,yes,yes,Anonymous per-session daily funnel (visits product views cart adds checkouts) with traffic sources and most-viewed products beside paid orders on the performance page; per-campaign results of paid orders are on the attribution report
 Owner managed home hero,buyer discovery,should,yes,yes,Single scoped document with owner-only validated editing and server render
@@ -54,3 +54,4 @@ Warehouse and courier settings,seller settings,should,yes,yes,Owner sets warehou
 Shopee wallet and seller balance,seller finance,could,yes,skip,Shopee financial account cannot be reproduced
 Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision
 Pre-order products,seller catalog,must,yes,partial,Days to ship from 3 to 30 set per product shown to buyers before payment stored on the order and used for the late-order count; staging validation pending
+Cash on delivery,checkout and orders,must,yes,partial,Owner switch with order limit buyer fee and pause after undelivered parcels; courier collects through Biteship; staging and Biteship COD activation pending

@@ -41,3 +41,23 @@ Diperiksa di emulator pada lebar 390 px dan desktop sebagai owner. Checkout Pre-
 - Belum dibuat: kondisi barang, kategori bertingkat, indeks pencarian, notifikasi push.
 
 Diperiksa di emulator pada lebar 390 px sebagai pembeli dan owner. Tarif ongkir di checkout memakai jawaban tiruan lokal dan trigger chat dijalankan lewat skrip, karena emulator Functions tidak menyala. Pembuatan pesanan, tarif Biteship asli, dan staging belum diperiksa.
+
+## Retur dan refund otomatis (22 Desember 2026)
+
+- Pembeli memilih alasan, barang, dan foto; melihat perkiraan refund, batas pengajuan, dan status refund. Untuk VA dan minimarket pembeli mengisi rekening.
+- Refund jalan lewat Midtrans setelah barang dinyatakan sesuai, klaim tanpa kirim balik disetujui, atau kiriman gagal dibatalkan. Status transaksi dibaca dulu dan `refund_key` yang sama dipakai ulang, jadi jawaban yang hilang tidak membayar dua kali. Dicoba ulang tiap jam, setelah tiga hari diserahkan ke staf.
+- Otomatis: pesanan selesai setelah batas retur, pengajuan disetujui dan barang dianggap sesuai kalau toko diam, poin ditarik, refund retur tercatat di keuangan, stok kembali kalau kurir belum pernah mengambil paket.
+- "Kurir belum tersedia" sekarang punya pilihan kirim ulang atau refund.
+- Belum ada: tawar-menawar refund, banding, dan resi retur otomatis.
+
+Diperiksa di emulator pada lebar 390 px sebagai pembeli dan owner. Refund ke Midtrans Sandbox, foto dari iPhone, dan alur Functions penuh di staging belum diperiksa. Rilis butuh indeks, Rules (Firestore dan Storage), Functions, lalu web; tidak ada Function baru.
+
+## COD, bayar di tempat (22 Desember 2026)
+
+- Mati sampai owner menyalakannya di Pengaturan. Batas nilai, biaya pembeli, dan jeda pembeli bisa diatur.
+- Checkout menandai ekspedisi yang bisa COD dan menjelaskan kalau COD tidak bisa dipilih. Server memeriksa ulang semuanya, lalu pesanan langsung masuk Perlu Dikirim.
+- `payment.status` baru: `cod`. Saat paket diterima menjadi `paid`; saat batal menjadi `failed`. Penjualan dihitung mulai paket diterima.
+- Pembeli dan toko bisa membatalkan sebelum pengiriman diatur. Paket yang kembali: kirim ulang atau batalkan, tanpa refund.
+- Resi menampilkan tanda COD dan nominal. Keuangan memisahkan uang yang dicairkan Biteship. Refund retur COD lewat transfer manual.
+
+Diperiksa di emulator pada lebar 390 px sebagai pembeli dan owner; tarif dan jawaban checkout di layar memakai tiruan lokal. COD asli lewat Biteship, biaya dan pencairannya, serta staging belum diperiksa. Rilis butuh satu indeks baru, Firestore Rules, Functions, lalu web; tidak ada Function baru.

@@ -1,3 +1,4 @@
+import { canShip, isCod } from '@/lib/payment/cod';
 import type { Order } from '@/lib/types/order';
 
 // Kept in step with shipping_label in rust/src/app/orders.rs.
@@ -10,6 +11,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   disposed: 'Pengiriman tidak dapat dilanjutkan',
   dropping_off: 'Kurir sedang mengantar paket',
   reship: 'Pengiriman ulang disiapkan',
+  waybill_changed: 'Nomor resi diganti kurir',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -22,7 +24,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 // Provider states where the package will not arrive as planned without help.
-const PROBLEM_STATES = new Set(['on_hold', 'courier_not_found', 'return_in_transit', 'returned', 'rejected', 'disposed']);
+const PROBLEM_STATES = new Set(['on_hold', 'courier_not_found', 'return_in_transit', 'returned', 'rejected', 'disposed', 'cancelled']);
 
 type ShippingState = { status?: string; provider_status?: string; followup?: { action: string } };
 
@@ -39,12 +41,19 @@ export function shippingNeedsAttention(shipping: ShippingState) {
   return PROBLEM_STATES.has(shipping.provider_status ?? '');
 }
 
+// The courier replaced the number of a parcel it has not collected, so an older label is wrong.
+export function waybillReplaced(shipping: Pick<Order['shipping'], 'status' | 'history'>) {
+  if (shipping.status !== 'ready_to_ship' || !Array.isArray(shipping.history)) return false;
+  const states = shipping.history.map((entry) => entry?.provider_status);
+  return states.lastIndexOf('waybill_changed') > states.lastIndexOf('reship');
+}
+
 // Kept in step with RESHIPPABLE and REFUNDABLE in functions/services/shipment_followup.py.
-const RESHIPPABLE = new Set(['returned', 'rejected', 'cancelled']);
+const RESHIPPABLE = new Set(['returned', 'rejected', 'cancelled', 'courier_not_found']);
 
 function followupOpen(order: Pick<Order, 'status' | 'payment' | 'shipping'>) {
-  return order.payment.status === 'paid' && order.status !== 'completed' && order.status !== 'cancelled'
-    && order.shipping.status === 'cancelled';
+  return canShip(order) && order.status !== 'completed'
+    && (order.shipping.status === 'cancelled' || order.shipping.provider_status === 'courier_not_found');
 }
 
 export function canReshipShipment(order: Pick<Order, 'status' | 'payment' | 'shipping'>) {
@@ -57,7 +66,7 @@ export function canRefundShipment(order: Pick<Order, 'status' | 'payment' | 'shi
 
 // Mirrors ready_for_stock in functions/services/parcel_return.py.
 export function canDecideParcelStock(order: Pick<Order, 'status' | 'payment' | 'shipping'>) {
-  return order.status === 'cancelled' && order.payment.status === 'paid'
+  return order.status === 'cancelled' && order.payment.status === (isCod(order) ? 'failed' : 'paid')
     && order.shipping.followup?.action === 'refund' && RESHIPPABLE.has(order.shipping.provider_status ?? '')
     && !order.shipping.parcel_stock;
 }

@@ -70,6 +70,16 @@ function PayOrder({ id }: { id: string }) {
       </div>
     );
   }
+  if (order.payment.status === 'cod') {
+    return (
+      <div className="space-y-4 p-6 text-center">
+        <CheckCircle2 size={56} className="mx-auto text-accent" aria-hidden />
+        <h1 className="text-lg font-semibold text-neutral-900">Bayar di Tempat</h1>
+        <p className="text-sm text-neutral-600">Tidak ada yang perlu dibayar sekarang. Siapkan {formatRupiah(order.financials.total)} untuk kurir saat paket datang.</p>
+        <Link href={detail} className="block rounded-md bg-accent py-3 font-semibold text-white">Lihat Pesanan</Link>
+      </div>
+    );
+  }
   if (!pending) {
     return (
       <div className="space-y-4 p-6 text-center">

@@ -9,6 +9,7 @@ import { completeOrder, refreshPaymentStatus } from '@/lib/functions/callable';
 import { hasReviewed } from '@/lib/data/reviews';
 import { useCart } from '@/lib/data/cart';
 import { ReviewFormSheet } from '@/components/customer/ReviewFormSheet';
+import { RefundStatus } from '@/components/customer/RefundStatus';
 import { OrderReturnPanel } from '@/components/customer/OrderReturnPanel';
 import { OrderTimeline } from '@/components/customer/OrderTimeline';
 import { ShippingStatus } from '@/components/customer/ShippingStatus';
@@ -21,6 +22,7 @@ import { formatRupiah } from '@/lib/format';
 import { OrderAmounts } from '@/components/OrderAmounts';
 import { paymentDeadline, useSecondsLeft } from '@/components/customer/PaymentInstructions';
 import { CancelOrderSheet } from '@/components/customer/OrderPaymentSheets';
+import { canCancelCod, isCod } from '@/lib/payment/cod';
 import { CANCEL_REASONS, formatCountdown, formatDeadline, paymentChannel } from '@/lib/payment/channels';
 
 /** Shopee's unpaid-order banner and payment method row. */
@@ -51,6 +53,16 @@ function UnpaidSummary({ order }: { order: Order }) {
 }
 
 /** When a pre-order ships, until it is on its way. */
+/** Shopee tells the buyer to have the cash ready until the courier has been. */
+function CodSummary({ order }: { order: Order }) {
+  return (
+    <section aria-label="Bayar di Tempat" className="rounded-lg bg-accent p-4 text-white">
+      <p className="font-semibold">Bayar di Tempat (COD)</p>
+      <p className="text-sm opacity-90">Siapkan uang tunai <strong className="font-semibold">{formatRupiah(order.financials.total)}</strong> untuk kurir. Bayar dulu, baru paket dibuka.</p>
+    </section>
+  );
+}
+
 function PreorderNote({ order }: { order: Order }) {
   const days = preorderDays({ preorderDays: order.preorder_days });
   if (!days || !['awaiting_payment', 'paid', 'processing'].includes(order.status)) return null;
@@ -100,6 +112,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   }, [id, invalidId]);
 
   const pendingPayment = order?.payment.status === 'pending' && order.status === 'awaiting_payment';
+  const cancelCod = !!order && canCancelCod(order);
   useEffect(() => {
     // A late payment notification must not leave a paid order waiting:
     // ask Midtrans once when a pending order opens. The snapshot shows the result.
@@ -156,19 +169,22 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   }
 
   return (
-    <div className={`space-y-4 p-4 ${pendingPayment ? 'pb-24' : ''}`}>
+    <div className={`space-y-4 p-4 ${pendingPayment || cancelCod ? 'pb-24' : ''}`}>
       <div className="rounded-lg border border-neutral-200 p-3">
         <p className="text-xs text-neutral-500">No. Pesanan</p>
         <p className="font-mono text-sm font-semibold">{order.id}</p>
         <p className="mt-2 inline-block rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700">
-          {STATUS_LABEL[order.status]}
+          {isCod(order) && order.status === 'paid' ? 'Sedang Dikemas' : STATUS_LABEL[order.status]}
         </p>
       </div>
 
       {pendingPayment && <UnpaidSummary order={order} />}
+      {order.payment.status === 'cod' && order.shipping.status !== 'cancelled'
+        && order.shipping.provider_status !== 'return_in_transit' && <CodSummary order={order} />}
       {order.status === 'cancelled' && order.cancellation && (
         <p className="rounded-lg bg-neutral-100 p-3 text-sm text-neutral-700">
-          Dibatalkan oleh kamu · {CANCEL_REASONS.find(r => r.id === order.cancellation?.reason)?.label ?? 'Lainnya'}
+          {order.cancellation.by === 'seller' ? `Dibatalkan oleh toko · ${order.cancellation.reason}`
+            : `Dibatalkan oleh kamu · ${CANCEL_REASONS.find(r => r.id === order.cancellation?.reason)?.label ?? 'Lainnya'}`}
         </p>
       )}
       {notice && <p role="status" className="rounded-lg bg-accent-soft p-3 text-sm text-neutral-800">{notice}</p>}
@@ -176,6 +192,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
       <PreorderNote order={order} />
       <OrderTimeline order={order} />
       <ShippingStatus order={order} />
+      <RefundStatus order={order} />
       <OrderReturnPanel key={order.id} order={order} />
 
       <div className="space-y-2 rounded-lg border border-neutral-200 p-3">
@@ -231,6 +248,13 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
           <Link href={`/orders/${encodeURIComponent(order.id)}/pay`} className="rounded-md bg-accent py-2.5 text-center text-sm font-semibold text-white">
             Bayar Sekarang
           </Link>
+        </div>
+      )}
+      {cancelCod && (
+        <div className="fixed bottom-0 left-0 right-0 z-30 mx-auto w-full max-w-3xl border-t border-neutral-200 bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+          <button type="button" onClick={() => setCancelling(true)} className="w-full rounded-md border border-neutral-300 py-2.5 text-sm font-semibold text-neutral-800">
+            Batalkan Pesanan
+          </button>
         </div>
       )}
       <CancelOrderSheet orderId={order.id} open={cancelling} onOpenChange={setCancelling}

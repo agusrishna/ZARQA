@@ -13,6 +13,7 @@ from google.cloud import firestore
 
 from adapters import midtrans
 from services.checkout_service import order_result, snap_items
+from services.cod import CodError, cancel_cod
 from services.payment_status import NotYourOrder, apply_verified, enabled_payments, instructions
 from services.webhook_ledger import cancel_by_buyer, provider_order_id
 from shared.firestore_client import db
@@ -132,6 +133,8 @@ def change_method(uid: str, order_id: str, channel, now: float | None = None) ->
     if not channel:
         raise ValueError('Metode pembayaran tidak dikenal')
     ref, order = _load(uid, order_id)
+    if order['payment'].get('method') == 'cod':
+        raise PaymentActionError('Metode pesanan COD tidak bisa diganti. Batalkan lalu pesan ulang.')
     now = time.time() if now is None else now
     if order.get('reservation_expires_at', 0) - now < MIN_PAYMENT_MINUTES * 60:
         raise PaymentActionError('Waktu pembayaran hampir habis, jadi metode tidak bisa diganti lagi.')
@@ -173,6 +176,12 @@ def cancel_order(uid: str, order_id: str, reason) -> str:
     """Cancel an unpaid order for the buyer. Returns 'cancelled' or 'paid'."""
     if reason not in CANCEL_REASONS:
         raise ValueError('Pilih alasan pembatalan')
+    current = db.collection('orders').document(order_id).get().to_dict() or {}
+    if current.get('userId') == uid and (current.get('payment') or {}).get('status') == 'cod':
+        try:
+            return cancel_cod(order_id, 'buyer', reason, uid)
+        except CodError as error:
+            raise PaymentActionError(str(error)) from None
     ref, order = _load(uid, order_id)
     if _finish_closing(ref, order) == 'paid':
         return 'paid'

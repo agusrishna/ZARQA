@@ -1,4 +1,5 @@
 import type { Order } from '@/lib/types/order';
+import { canShip, isCod } from '@/lib/payment/cod';
 import { formatShippingTime, shippingHistory, shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
 
 const HELP: Record<string, string> = {
@@ -7,20 +8,22 @@ const HELP: Record<string, string> = {
   return_in_transit: 'Paket sedang dikembalikan ke toko. Toko akan menghubungi Anda untuk tindak lanjut.',
   returned: 'Paket sudah kembali ke toko. Toko akan menghubungi Anda untuk pengiriman ulang atau pengembalian dana.',
   rejected: 'Pengiriman tidak dapat dilanjutkan. Toko akan menghubungi Anda untuk tindak lanjut.',
+  cancelled: 'Kurir membatalkan pengiriman ini. Toko akan menghubungi Anda untuk pengiriman ulang atau pengembalian dana.',
   disposed: 'Pengiriman tidak dapat dilanjutkan. Toko akan menghubungi Anda untuk tindak lanjut.',
 };
 
 export function ShippingStatus({ order }: { order: Order }) {
-  if (order.payment.status !== 'paid') return null;
+  const cod = isCod(order);
   if (order.status === 'cancelled') {
     if (order.shipping.followup?.action !== 'refund') return null;
     return (
       <section aria-label="Status pengiriman" className="rounded-lg border border-neutral-200 p-3 text-sm">
         <p className="font-semibold text-neutral-900">Pengiriman tidak dilanjutkan</p>
-        <p className="mt-1 text-xs text-neutral-600">Toko membatalkan pesanan ini dan akan menghubungi Anda untuk pengembalian dana.</p>
+        <p className="mt-1 text-xs text-neutral-600">{cod ? 'Pesanan ini dibatalkan. Kamu tidak perlu membayar apa pun.' : 'Toko membatalkan pesanan ini. Status pengembalian dananya ada di bagian Refund.'}</p>
       </section>
     );
   }
+  if (!canShip(order)) return null;
   const history = shippingHistory(order);
   const problem = shippingNeedsAttention(order.shipping);
   return (
@@ -31,7 +34,7 @@ export function ShippingStatus({ order }: { order: Order }) {
       </p>
       {problem && (
         <p role="status" className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">
-          {HELP[order.shipping.provider_status ?? '']}
+          {cod ? HELP[order.shipping.provider_status ?? '']?.replace(' atau pengembalian dana', '') : HELP[order.shipping.provider_status ?? '']}
         </p>
       )}
       {history.length > 0 && (

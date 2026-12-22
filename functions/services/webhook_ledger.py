@@ -59,7 +59,7 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
         raise PaymentMismatch('Transaction already assigned')
     current = order['payment']['status']
     if current != 'pending' or event:
-        if paid and current != 'paid':
+        if paid and current != 'paid' and source != 'cod':
             transaction.set(db.collection('payment_reconciliation').document(transaction_id), {
                 'orderId': order_id, 'reason': 'late_payment', 'status': current,
                 'updatedAt': firestore.SERVER_TIMESTAMP, 'resolution': firestore.DELETE_FIELD,
@@ -118,6 +118,9 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
         patch['payment.transaction_id'] = transaction_id
     if paid:
         patch['payment.paid_at'] = now
+        minutes = (order.get('shipping') or {}).get('auto_call_minutes')
+        if type(minutes) is int and minutes > 0 and not order.get('preorder'):
+            patch['shipping.auto_pickup_at'] = time.time() + minutes * 60
     if extra:
         patch.update(extra)
     transaction.update(order_ref, patch)
@@ -152,6 +155,13 @@ def record_instructions(order_id, transaction_id, details, provider_id=None):
 def apply_webhook(order_id, transaction_id, transaction_status, gross_amount, provider_id=None):
     transact(_apply, order_id, transaction_id,
              transaction_status, gross_amount, False, False, provider_id)
+
+
+def confirm_cod_order(order_id):
+    """Sell a COD order's goods now; the money comes with the delivery."""
+    transact(_apply, order_id, 'cod-' + order_id, 'settlement', None, True, True, None, 'cod', {
+        'payment.status': 'cod', 'payment.confirmed_at': firestore.SERVER_TIMESTAMP,
+        'payment.paid_at': firestore.DELETE_FIELD, 'reservation_expires_at': firestore.DELETE_FIELD})
 
 
 def cancel_by_buyer(order_id, reason):

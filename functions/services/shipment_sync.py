@@ -6,7 +6,9 @@ from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from adapters import biteship
+from services.return_settings import DAY, load_return_settings
 from shared.firestore_client import db
+from shared.payment_state import can_ship
 from shared.transactions import transact
 
 
@@ -49,7 +51,7 @@ def _tracking_fields(order):
 
 
 def shipment_patch(order, provider_status, waybill, now=None):
-    if order.get('payment', {}).get('status') != 'paid' or order.get('status') == 'cancelled':
+    if not can_ship(order):
         return {}
     _, current, previous_provider, previous_waybill = _tracking_fields(order)
     incoming = PROVIDER_STAGES.get(provider_status)
@@ -75,17 +77,32 @@ def shipment_patch(order, provider_status, waybill, now=None):
         updates['shipping.provider_status'] = provider_status
     if waybill and waybill != previous_waybill:
         updates['shipping.waybill_number'] = waybill
+    at = time.time() if now is None else now
+    entries = []
+    # A replaced number makes a label that is already printed wrong.
+    if previous_waybill and 'shipping.waybill_number' in updates:
+        entries.append({'status': incoming, 'provider_status': 'waybill_changed', 'at': at})
     if 'shipping.status' in updates or 'shipping.provider_status' in updates:
+        entries.append({'status': incoming, 'provider_status': provider_status, 'at': at})
+    if entries:
         history = (order.get('shipping') or {}).get('history')
         history = history if isinstance(history, list) else []
-        entry = {'status': incoming, 'provider_status': provider_status,
-                 'at': time.time() if now is None else now}
-        updates['shipping.history'] = [*history[-(HISTORY_LIMIT - 1):], entry]
+        updates['shipping.history'] = [*history, *entries][-HISTORY_LIMIT:]
     if order.get('status') in {'paid', 'processing'}:
         if incoming in {'picked_up', 'in_transit', 'delivered'}:
             updates['status'] = 'shipped'
         elif incoming == 'ready_to_ship' and order.get('status') == 'paid':
             updates['status'] = 'processing'
+    if order['payment']['status'] == 'cod':
+        if updates.get('shipping.status') == 'delivered':
+            # The courier hands over a COD parcel only against the money.
+            updates.update({'payment.status': 'paid', 'payment.paid_at': firestore.SERVER_TIMESTAMP})
+            if order.get('cod_failed_at'):
+                updates['cod_failed_at'] = firestore.DELETE_FIELD
+        elif (provider_status in {'return_in_transit', 'returned'} and updates
+              and not order.get('cod_failed_at')):
+            # Refused or nobody home: counts toward the buyer's COD limit.
+            updates['cod_failed_at'] = at
     return updates
 
 
@@ -106,6 +123,10 @@ def _apply(transaction, reference, expected, provider_status, waybill):
     updates[RECOVERY_FIELD] = (
         firestore.DELETE_FIELD if state in TERMINAL else time.time() + RECOVERY_DELAY_SECONDS
     )
+    if updates.get('shipping.status') == 'delivered':
+        delivered = time.time()
+        updates['shipping.delivered_at'] = delivered
+        updates['shipping.auto_complete_at'] = delivered + load_return_settings(db)['days'] * DAY
     transaction.update(reference, {**updates, 'updatedAt': firestore.SERVER_TIMESTAMP})
     return True
 
@@ -117,7 +138,7 @@ def _reserve_reconciliation(transaction, reference, now, scheduled):
     order = snapshot.to_dict()
     expected = _tracking_fields(order)
     shipping = order.get('shipping') or {}
-    ready = order.get('payment', {}).get('status') == 'paid' and order.get('status') != 'cancelled'
+    ready = can_ship(order)
     due = shipping.get('reconcile_due_at')
     if scheduled:
         if due is None or now < due:
@@ -196,7 +217,7 @@ def sync_shipping_notice(provider_id, status, waybill, *, demo=False):
     snapshot = matches[0]
     order = snapshot.to_dict()
     expected = _tracking_fields(order)
-    if order.get('payment', {}).get('status') != 'paid' or order.get('status') == 'cancelled':
+    if not can_ship(order):
         return
     if status == expected[2] and (not waybill or waybill == expected[3]):
         return

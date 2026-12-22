@@ -5,6 +5,7 @@ import { functionName } from './name';
 import { submitCheckout } from './checkout-request';
 import { auth, functions } from '@/lib/firebase/client';
 import { processPickupBatch, type PickupResponse } from '@/lib/shipping/pickupBatch';
+import type { Point } from '@/lib/shipping/point';
 import { currentTouch, type Touch } from '@/lib/analytics/attribution';
 
 export interface CourierOption {
@@ -14,6 +15,7 @@ export interface CourierOption {
   courier_service_name: string;
   price: number;
   duration: string;
+  available_for_cash_on_delivery?: boolean;
 }
 
 export interface CheckoutItemInput {
@@ -29,16 +31,19 @@ export interface CheckoutAddress {
   district_id: string;
   postalCode: string;
   detail: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 const calculateShippingFn = httpsCallable<
-  { items: CheckoutItemInput[]; destination_district_id: string },
-  { couriers: CourierOption[] }
+  { items: CheckoutItemInput[]; destination_district_id: string; destination_point?: Point },
+  { couriers: CourierOption[]; needsPoint?: boolean }
 >(functions, functionName('calculate_shipping'));
 
-export async function calculateShipping(items: CheckoutItemInput[], destinationDistrictId: string) {
-  const res = await calculateShippingFn({ items, destination_district_id: destinationDistrictId });
-  return res.data.couriers;
+/** needsPoint: the shop offers instant couriers, but this address has no coordinates yet. */
+export async function calculateShipping(items: CheckoutItemInput[], destinationDistrictId: string, point: Point | null) {
+  const res = await calculateShippingFn({ items, destination_district_id: destinationDistrictId, ...(point ? { destination_point: point } : {}) });
+  return res.data;
 }
 
 export interface AreaOption {
@@ -93,6 +98,8 @@ export async function checkoutPayment(
     voucherCode: voucherCode ?? null,
     ...(points ? { points } : {}),
     ...(shippingVoucherCode ? { shippingVoucherCode } : {}),
+    // A COD order is a different order from a prepaid one, never a retry of it.
+    ...(paymentChannel === 'cod' ? { cod: true } : {}),
   // The touch and the payment channel are left out of the retry key: a new touch never
   // makes a second order, and picking another channel after Midtrans rejected one pays
   // for the same order.

@@ -26,6 +26,7 @@ SHIPPING_PROBLEMS = {
     'returned': 'Paket kembali ke pengirim',
     'rejected': 'Pengiriman ditolak kurir',
     'disposed': 'Paket tidak dapat dikirim',
+    'cancelled': 'Kurir membatalkan pengiriman',
 }
 PREVIEW_CHARS = 140
 
@@ -53,7 +54,14 @@ def order_staff_notices(order_id, before, after):
     before, after = before or {}, after or {}
     notices = []
 
-    if _get(after, 'payment', 'status') == 'paid' and _get(before, 'payment', 'status') != 'paid':
+    was, now = _get(before, 'payment', 'status'), _get(after, 'payment', 'status')
+    if now == 'cod' and was != 'cod':
+        notices.append(_notice(order_id, 'cod', 'order', 'Pesanan COD baru',
+                               f'Pesanan {order_id} dibayar saat paket diterima dan siap disiapkan.'))
+    if was == 'cod' and _get(after, 'cancellation', 'by') == 'buyer' and _get(before, 'cancellation', 'by') != 'buyer':
+        notices.append(_notice(order_id, 'cod-cancelled', 'order', 'Pesanan COD dibatalkan pembeli',
+                               f'Jangan kirim pesanan {order_id}. Stoknya sudah kembali.'))
+    if now == 'paid' and was not in ('paid', 'cod'):
         notices.append(_notice(order_id, 'paid', 'order', 'Pesanan baru dibayar',
                                f'Pesanan {order_id} sudah dibayar dan siap disiapkan.'))
 
@@ -70,6 +78,9 @@ def order_staff_notices(order_id, before, after):
         attempt = len(previous) if isinstance(previous, list) else 0
         notices.append(_notice(order_id, f'ship{attempt}-{problem}', 'shipping', SHIPPING_PROBLEMS[problem],
                                f'Pengiriman pesanan {order_id} perlu ditindaklanjuti.'))
+    if _get(after, 'refund', 'status') == 'manual' and _get(before, 'refund', 'status') != 'manual':
+        notices.append(_notice(order_id, 'refund-manual', 'return', 'Refund perlu ditransfer',
+                               f'Refund pesanan {order_id} tidak bisa dikirim otomatis. Transfer ke rekening pembeli.'))
     return notices
 
 

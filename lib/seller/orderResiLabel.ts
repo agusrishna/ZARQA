@@ -1,3 +1,5 @@
+import { formatRupiah } from '@/lib/format';
+import { isCod } from '@/lib/payment/cod';
 import type { Order } from '@/lib/types/order';
 import { COURIERS } from '@/lib/seller/shippingSettings';
 import { kurirFromNama } from '@/lib/seller/resiKurir';
@@ -49,9 +51,9 @@ export function orderToResiView(order: Order, sender: ResiSender | null): ResiLa
     platformLabel: 'ZARQA',
     kurirNama: courier || 'KURIR',
     layanan: tidy(shipping.courier_service).toUpperCase(),
-    // ZARQA orders are paid before they ship, so no COD badge.
-    cod: null,
-    codNote: '',
+    // Prepaid orders carry no badge; COD ones show the courier what to collect.
+    cod: isCod(order) ? true : null,
+    codNote: isCod(order) ? formatRupiah(order.financials.total) : '',
     sortLabel: 'KODE POS TUJUAN',
     sortCode: tidy(address.postalCode),
     sortSide: [address.city, address.district].map(tidy).filter(Boolean).map(s => s.toUpperCase()),

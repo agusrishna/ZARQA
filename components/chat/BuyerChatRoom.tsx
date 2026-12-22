@@ -41,7 +41,7 @@ function OrderCard({ order }: { order: Order }) {
         <span className="min-w-0 text-sm">
           <span className="block truncate text-neutral-700">{first?.name}</span>
           <span className="block text-neutral-600">{order.items.length} produk, Total: {formatRupiah(order.financials.total)}</span>
-          <span className="block font-medium text-accent">{STATUS_LABEL[order.status]}</span>
+          <span className="block font-medium text-accent">{order.payment?.method === 'cod' && order.status === 'paid' ? 'Sedang Dikemas (COD)' : STATUS_LABEL[order.status]}</span>
         </span>
       </Link>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-neutral-100 pt-2 text-sm">

@@ -76,13 +76,14 @@ export default function SellerPayoutsPage() {
         <dl className="mt-3 grid gap-1 text-sm">
           <div className="flex justify-between gap-2"><dt className="text-neutral-700">Biaya yang dicatat</dt><dd className="tabular-nums">{totals ? formatRupiah(totals.fee) : '–'}</dd></div>
           <div className="flex justify-between gap-2"><dt className="text-neutral-700">Pembayaran pembeli, setelah pembatalan</dt><dd className="tabular-nums">{sales ? formatRupiah(sales.paid.total - sales.cancelledAfterPayment.total) : '–'}</dd></div>
+          {!!sales?.paid.codTotal && <div className="flex justify-between gap-2"><dt className="text-neutral-700">Termasuk COD, dicairkan Biteship</dt><dd className="tabular-nums">{formatRupiah(sales.paid.codTotal)}</dd></div>}
         </dl>
         <p className="mt-2 text-xs text-neutral-600">{formatPeriod(period)}. Dana biasanya masuk beberapa hari setelah pembeli membayar, jadi kedua angka ini wajar berbeda.</p>
         {paid.error && <p role="alert" className="mt-1 text-xs text-red-700">{paid.error}</p>}
       </Card>
       <Card label="Catat pencairan">
         <CardTitle>Catat pencairan</CardTitle>
-        <p className="mt-1 text-xs text-neutral-600">Salin dari mutasi rekening atau laporan Midtrans. Halaman ini hanya mencatat dan tidak memindahkan uang.</p>
+        <p className="mt-1 text-xs text-neutral-600">Salin dari mutasi rekening atau laporan Midtrans, atau laporan Biteship untuk COD. Halaman ini hanya mencatat dan tidak memindahkan uang.</p>
         <form onSubmit={save} className="mt-3 grid grid-cols-1 gap-3 text-sm text-neutral-700 sm:grid-cols-2">
           <label>Tanggal dana masuk<input type="date" required max={jakartaDate(opened)} value={form.date} onChange={(e) => set('date', e.target.value)} className={field} /></label>
           <label>Jumlah masuk rekening<input required inputMode="numeric" placeholder="1.500.000" value={form.amount} onChange={(e) => set('amount', e.target.value)} className={field} /></label>

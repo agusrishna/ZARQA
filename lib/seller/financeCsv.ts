@@ -17,11 +17,14 @@ export interface FinanceCsvRow {
   shippingFee: number;
   shippingDiscount?: number;
   shippingVoucherCode?: string;
+  paymentMethod?: string;
+  codFee?: number;
   total: number;
 }
 
 const HEADER = ['order_id', 'paid_at_wib', 'status', 'voucher_code', 'courier', 'units', 'subtotal', 'discount',
-  'bundle_discount', 'points_discount', 'shipping_fee', 'total', 'shipping_discount', 'shipping_voucher_code'];
+  'bundle_discount', 'points_discount', 'shipping_fee', 'total', 'shipping_discount', 'shipping_voucher_code',
+  'payment_method', 'cod_fee'];
 
 // Quote every text cell and defuse spreadsheet formulas (=, +, -, @, tab, CR).
 function textCell(value: string) {
@@ -56,6 +59,8 @@ export function financeCsv(rows: FinanceCsvRow[]) {
       amountCell(row.total),
       amountCell(row.shippingDiscount ?? 0),
       textCell(row.shippingVoucherCode ?? ''),
+      textCell(row.paymentMethod ?? ''),
+      amountCell(row.codFee ?? 0),
     ].join(','));
   }
   // BOM so spreadsheet apps read UTF-8; CRLF per RFC 4180.
