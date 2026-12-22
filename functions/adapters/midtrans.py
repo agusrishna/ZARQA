@@ -31,12 +31,17 @@ class SnapRejected(Exception):
 
 
 def _error_messages(resp) -> list[str]:
+    """Why Midtrans refused: Snap sends error_messages, Core API status_message."""
     try:
-        raw = resp.json().get('error_messages')
+        body = resp.json()
     except ValueError:
-        raw = None
-    if not isinstance(raw, list):
         return []
+    if not isinstance(body, dict):
+        return []
+    raw = []
+    for field in ('error_messages', 'validation_messages', 'status_message'):
+        value = body.get(field)
+        raw += value if isinstance(value, list) else [value] if isinstance(value, str) else []
     return [re.sub(r'[^\x20-\x7e]', '', str(m))[:160] for m in raw[:3]]
 STATUS_HOST = 'api.midtrans.com' if MIDTRANS_IS_PRODUCTION else 'api.sandbox.midtrans.com'
 # Snap closes this long before the stock reservation ends, so a payment
@@ -59,7 +64,8 @@ def snap_expiry(reservation_expires_at: float, now: float | None = None) -> dict
 
 def _auth_header() -> dict:
     token = base64.b64encode(f'{MIDTRANS_SERVER_KEY}:'.encode()).decode()
-    return {'Authorization': f'Basic {token}', 'Content-Type': 'application/json'}
+    # Core API answers 403 to a charge that does not ask for JSON.
+    return {'Authorization': f'Basic {token}', 'Content-Type': 'application/json', 'Accept': 'application/json'}
 
 
 def create_snap_transaction(order_id: str, gross_amount: int, item_details: list[dict], customer_details: dict,

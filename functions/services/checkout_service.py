@@ -198,7 +198,8 @@ def shipment_items(items):
 
 
 def snap_items(result):
-    lines = [{'id': item['sku'], 'price': item['price_at_purchase'],
+    # Midtrans takes at most 50 characters for both; the end of a SKU names the variant.
+    lines = [{'id': item['sku'][-50:], 'price': item['price_at_purchase'],
               'quantity': item['quantity'], 'name': item['name'][:50]}
              for item in result['order_items']]
     for name, price in [('Ongkir', result['shipping_fee']), ('Voucher', -result['discount']),
