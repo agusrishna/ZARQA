@@ -1,5 +1,5 @@
 feature,area,priority,original,clone,notes
-Browse home and campaigns,buyer discovery,must,yes,partial,Marketplace-style home with a swipeable banner built from the live campaign flash sale and discounts plus points and voucher bar icon menu flash sale strip with countdown category row and product feed tabs; campaign images and landing pages remain open
+Browse home and campaigns,buyer discovery,must,yes,partial,Marketplace-style home with a swipeable banner built from the live campaign flash sale and discounts plus points and voucher bar icon menu flash sale strip with countdown category row and product feed tabs; campaigns take their own image and landing page with up to 12 products
 Browse categories,buyer discovery,must,yes,partial,Two-pane category browser and category pages with sort tabs and a filter sheet; no nested categories and the whole active catalog is read per visit
 Search and sort products,buyer discovery,must,yes,partial,Ranked multi-word search across name category variants and description with typo tolerance six sorts and URL pages; whole active catalog is read per visit and needs a search index before the catalog grows past a few hundred products
 Filter by size color price and stock,buyer discovery,should,yes,yes,Category and search pages filter size colour price and stock on the same variant with counts and shareable URLs
@@ -11,13 +11,13 @@ Cart selection and quantity,buyer checkout,must,yes,yes,Cart route and selected 
 Buy now separate from cart,buyer checkout,must,yes,yes,Separate purchase intent tested locally
 Address book and area picker,buyer checkout,must,yes,partial,Local and optional provider area lookup exist
 Shipping quote and delivery estimate,buyer checkout,must,yes,partial,Mock flow works; provider validation pending
-Voucher application and clear savings,buyer checkout,must,yes,partial,Voucher exists; campaign stacking rules pending
+Voucher application and clear savings,buyer checkout,must,yes,partial,One goods voucher and one shipping voucher combine and the best shipping voucher is picked automatically; real payment check pending
 Idempotent payment recovery,buyer checkout,must,yes,partial,Checkout and reconciliation exist; staging unverified
 Order list and status tabs,buyer orders,must,yes,partial,Bounded cursor pages now separate preparing from shipped and keep URL tabs; staging browser validation remains open
 Shipment tracking timeline,buyer orders,must,yes,partial,History and status display merged; live provider validation pending
 Cancel and return request,buyer aftersales,must,yes,partial,Return routes exist; refund execution manual
 Verified postpurchase review,buyer aftersales,should,yes,partial,Review flow exists; end to end validation pending
-Buyer seller messaging,buyer support,should,yes,partial,Asynchronous order messages staff inbox and reply templates that learn from staff habits exist with a buyer limit of 10 messages per order per hour; general realtime chat and attachments remain open
+Buyer seller messaging,buyer support,should,yes,partial,Asynchronous order messages staff inbox and reply templates that learn from staff habits exist with a buyer limit of 10 messages per order per hour; buyers can also ask the shop about a product before ordering; push notifications remain open
 Buyer notifications,buyer support,should,yes,partial,In-app order notices with unread badge and preferences plus restock requests per size and favourite price drops; push and email remain open
 Seller task dashboard,seller dashboard,must,yes,partial,Phone-first seller home with to-do counts icon menu today versus yesterday advice cards shop news and guides; staging acceptance remains open
 Seller order queue and filters,seller orders,must,yes,partial,Order tabs by stage with sub-filters sort sheet deadline notes order cards on phones and a table on desktop plus ID and waybill search; needs seven new Firestore indexes on staging
@@ -25,18 +25,18 @@ Seller order detail and fulfillment,seller orders,must,yes,partial,Pickup and la
 Bulk shipment and label print,seller logistics,must,yes,partial,Bulk pickup and label selection have separate eligibility counts and partial response feedback; live provider recovery remains open
 Shipment exception handling,seller logistics,must,yes,partial,Staff reship or cancel for refund a failed or returned parcel with buyer notices and record which returned units go back to stock; actual refund transfer stays manual
 Return and refund review,seller aftersales,must,yes,partial,Return review exists; money movement manual
-Product CRUD with SKU matrix,seller catalog,must,yes,partial,Phone-first product list and form with colour and size matrix batch edit category attributes size chart weight per size purchase limits and archive; scheduled publishing condition and package dimensions remain open
+Product CRUD with SKU matrix,seller catalog,must,yes,partial,Phone-first product list and form with colour and size matrix batch edit category attributes size chart weight per size purchase limits and archive; package size and scheduled publishing exist; condition remains open
 Product media management,seller catalog,must,yes,partial,Up to nine photos uploaded from the phone with reordering plus one video under 10 MB; production verification pending
 Bulk product import export,seller catalog,should,yes,yes,Owner exports products as CSV (one row per variant) and imports with a per-product preview and per-row results; stock is checked against reserved units and concurrent sales
 Inventory availability and reservation,seller catalog,must,yes,partial,Checkout reservations and seller edits use transactions; per-SKU stock history with actor and a low-stock dashboard card exist; warehouse managers record stock counts that set stock with an audited history entry; multi-warehouse remains open
-Store vouchers,seller promotion,must,yes,partial,Bounded admin pages atomic payment-aware quota and an owner margin guard warn about products a voucher could sell below HPP; promotion stacking rules remain open
+Store vouchers,seller promotion,must,yes,partial,Bounded admin pages atomic payment-aware quota and an owner margin guard warn about products a voucher could sell below HPP; shipping vouchers cut the courier fee and combine with one goods voucher
 Bundles and flash sales,seller promotion,should,yes,partial,Owner bundles of 2-4 products and per-product flash sales exist with an optional per-order unit cap checked at checkout; flash sale units do not earn bundle savings and vouchers cannot take goods below HPP
 Internal promotion attribution,seller promotion,should,yes,yes,Orders keep the last non-direct touch (30 days) and paid orders roll up per channel utm campaign and voucher on an owner report; no multi-touch model
 Shopee advertising network,seller promotion,could,yes,skip,Shopee owned ad inventory is unavailable to ZARQA
 Customer detail and segments,seller customers,should,yes,yes,Staff customer list with new loyal and dormant segments and a customer page with totals and recent orders from a Functions summary; tags and messaging campaigns remain open
-Buyer chat inbox,seller customers,should,yes,partial,Chat list with unanswered marker filters reply templates a room per order and private photos; photo rules not yet on staging
+Buyer chat inbox,seller customers,should,yes,partial,Chat list with unanswered marker filters reply templates a room per order a room per buyer for questions before buying and private photos
 Opt in broadcast,seller customers,could,yes,partial,Owner in-app broadcasts reach buyers who opted in (consent change timestamped and reversible) at most once per 24 hours with internal links only; email and WhatsApp delivery absent
-Revenue fees and refunds ledger,seller finance,must,yes,partial,Owner period summary of paid orders with shipping discount and paid-then-cancelled totals traced to orders; Midtrans fees courier cost return refunds and settlement pending
+Revenue fees and refunds ledger,seller finance,must,yes,partial,Owner period summary of paid orders with shipping discount and paid-then-cancelled totals traced to orders; refunds Midtrans fees and courier cost are recorded by hand; automatic settlement pending
 Payment reconciliation queue,seller finance,must,yes,yes,Owner only read queue merged; resolution remains manual and belongs to ledger workflow
 Sales traffic and conversion analytics,seller analytics,should,yes,yes,Anonymous per-session daily funnel (visits product views cart adds checkouts) with traffic sources and most-viewed products beside paid orders on the performance page; per-campaign results of paid orders are on the attribution report
 Owner managed home hero,buyer discovery,should,yes,yes,Single scoped document with owner-only validated editing and server render

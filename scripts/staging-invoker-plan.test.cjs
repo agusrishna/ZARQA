@@ -6,7 +6,7 @@ const runtime = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.co
 
 function inventory() {
   const functions = [], jobs = [], services = [];
-  for (let i = 0; i < 44; i++) {
+  for (let i = 0; i < 45; i++) {
     const short = `zarqa-staging-${i < 24 ? 'http' : i < 28 ? 'schedule' : 'event'}_${i}`;
     const service = short.replaceAll('_', '-');
     const uri = `https://${service}.example.run.app`;
@@ -40,7 +40,7 @@ test('only ZARQA HTTPS services become public', () => {
   const result = plan(functions, jobs, services);
   assert.equal(result.public.length, 24);
   assert.equal(result.scheduled.length, 4);
-  assert.equal(result.event.length, 16);
+  assert.equal(result.event.length, 17);
   assert.ok(result.public.every(name => name.startsWith('zarqa-staging-http-')));
   assert.ok(result.scheduled.every(name => name.startsWith('zarqa-staging-schedule-')));
 });

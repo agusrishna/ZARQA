@@ -9,10 +9,10 @@ const RUNTIME = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.co
 function plan(functions, jobs, services) {
   if (![functions, jobs, services].every(Array.isArray)) throw new Error('Expected three JSON inventories.');
   const staging = functions.filter(fn => fn?.name?.split('/').pop()?.startsWith(PREFIX));
-  if (staging.length !== 44) throw new Error(`Expected 44 staging Functions; found ${staging.length}.`);
+  if (staging.length !== 45) throw new Error(`Expected 45 staging Functions; found ${staging.length}.`);
   const serviceNames = services.map(service => service?.metadata?.name || service?.name?.split('/').pop());
   const stagingServices = serviceNames.filter(name => name?.startsWith(PREFIX));
-  if (stagingServices.length !== 44 || new Set(stagingServices).size !== 44) {
+  if (stagingServices.length !== 45 || new Set(stagingServices).size !== 45) {
     throw new Error('Cloud Run staging service inventory is incomplete or duplicated.');
   }
 
@@ -46,7 +46,7 @@ function plan(functions, jobs, services) {
       result.public.push(service);
     }
   }
-  if (result.public.length !== 24 || result.scheduled.length !== 4 || result.event.length !== 16) {
+  if (result.public.length !== 24 || result.scheduled.length !== 4 || result.event.length !== 17) {
     throw new Error('Unexpected staging trigger mix.');
   }
   for (const key of Object.keys(result)) result[key].sort();

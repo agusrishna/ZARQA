@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { arrayRemove, arrayUnion, collection, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, deleteField, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { Product } from '@/lib/types/product';
 import { MAX_TOP_PICKS, parseTopPicks, togglePick, type TopPicks } from '@/lib/storefront/topPicks';
@@ -27,8 +27,9 @@ export function useSellerProducts() {
   return { ...state, reload, patch };
 }
 
+// Showing or hiding a product by hand also ends its schedule.
 export function setProductActive(id: string, isActive: boolean) {
-  return updateDoc(doc(db, 'products', id), { isActive, updatedAt: serverTimestamp() });
+  return updateDoc(doc(db, 'products', id), { isActive, publishAt: deleteField(), updatedAt: serverTimestamp() });
 }
 
 const picksRef = doc(db, 'zarqa_storefront', 'top_picks');

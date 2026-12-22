@@ -66,14 +66,15 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
             }, merge=True)
         return
 
-    voucher_ref = None
-    if order.get('voucherCode'):
-        voucher_ref = db.collection('vouchers').document(order['voucherCode'])
+    voucher_refs = []
+    for code in filter(None, (order.get('voucherCode'), order.get('shippingVoucherCode'))):
+        voucher_ref = db.collection('vouchers').document(code)
         voucher = voucher_ref.get(transaction=transaction).to_dict() or {}
         reserved = voucher.get('reservedCount')
         redeemed = voucher.get('redeemedCount', 0)
         if type(reserved) is not int or reserved < 1 or type(redeemed) is not int or redeemed < 0:
             raise ValueError('Inconsistent voucher reservation')
+        voucher_refs.append(voucher_ref)
 
     changes = {}
     flash_back = {}
@@ -104,7 +105,7 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
         if paid:
             patch['soldCount'] = firestore.Increment(count)
         transaction.update(ref, patch)
-    if voucher_ref:
+    for voucher_ref in voucher_refs:
         voucher_patch = {'reservedCount': firestore.Increment(-1)}
         if paid:
             voucher_patch['redeemedCount'] = firestore.Increment(1)

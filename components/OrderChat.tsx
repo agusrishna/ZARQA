@@ -8,9 +8,11 @@ import {
 } from '@/lib/data/orderChat';
 import { BUYER_MESSAGES_PER_HOUR, LIMIT_WINDOW_MS, formatRetry, remainingMessages } from '@/lib/chat/messageLimit';
 import { ChatPhoto, ChatPhotoButton } from '@/components/chat/ChatPhotos';
+import { MessageText } from '@/components/chat/SharedProduct';
+import { isShopRoom } from '@/lib/chat/room';
 import { learnFromUse, useReplyTemplates } from '@/lib/data/replyTemplates';
 import {
-  applyTemplate, insertIntoDraft, sortTemplates, suggestTemplates, type ReplyContext, type ReplyTemplate,
+  applyTemplate, insertIntoDraft, sortTemplates, suggestTemplates, templatesWithoutOrder, type ReplyContext, type ReplyTemplate,
 } from '@/lib/chat/replyTemplates';
 
 // Read in event handlers only, after a send settles.
@@ -33,7 +35,10 @@ export function OrderChat({ orderId, buyerId, viewer, uid, reply }: {
   const remaining = viewer === 'buyer' && buyerLimit !== undefined ? remainingMessages(buyerLimit, now) : null;
   const retryAt = buyerLimit ? buyerLimit.windowStartMs + LIMIT_WINDOW_MS : 0;
   const staffReplies = viewer === 'staff' && reply !== undefined;
-  const { templates } = useReplyTemplates(staffReplies);
+  const { templates: all } = useReplyTemplates(staffReplies);
+  const shop = isShopRoom(orderId);
+  // Templates about an order make no sense before one exists.
+  const templates = shop && all ? templatesWithoutOrder(all) : all;
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
@@ -101,7 +106,7 @@ export function OrderChat({ orderId, buyerId, viewer, uid, reply }: {
         <p className="text-xs text-neutral-500">
           {viewer === 'buyer'
             ? 'Tanyakan soal pesanan ini. Tim ZARQA membalas pada jam kerja, bukan secara langsung.'
-            : 'Balasan muncul di halaman pesanan pembeli dan sebagai notifikasi.'}
+            : `Balasan muncul di ${shop ? 'chat' : 'halaman pesanan'} pembeli dan sebagai notifikasi.`}
         </p>
       </div>
       {error ? (
@@ -126,7 +131,7 @@ export function OrderChat({ orderId, buyerId, viewer, uid, reply }: {
                   )}
                 </span>
                 {message.photo ? <ChatPhoto path={message.photo} />
-                  : <span className="whitespace-pre-wrap break-words text-neutral-900">{message.text}</span>}
+                  : <MessageText text={message.text} />}
               </li>
             );
           })}
@@ -161,7 +166,7 @@ export function OrderChat({ orderId, buyerId, viewer, uid, reply }: {
             </>
           ) : (
             <p className="text-xs text-neutral-600">
-              Belum ada template balasan. <Link href="/seller/messages/templates" className="underline">Buat template</Link>
+              Belum ada template balasan{shop && ' yang cocok'}. <Link href="/seller/messages/templates" className="underline">Buat template</Link>
             </p>
           )}
         </div>

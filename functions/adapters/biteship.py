@@ -187,6 +187,9 @@ def prepare_pickup(order_id: str, order: dict, settings: dict | None = None) -> 
         }
         if any(type(package[k]) is not int or package[k] <= 0 for k in ('value', 'weight', 'quantity')):
             raise BiteshipError('Nilai, berat, atau jumlah paket belum valid.')
+        size = item.get('dimensions_cm')
+        if isinstance(size, dict):
+            package.update({k: size[k] for k in ('length', 'width', 'height') if type(size.get(k)) is int and size[k] > 0})
         packages.append(package)
 
     address_parts = [

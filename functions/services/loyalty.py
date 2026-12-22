@@ -110,6 +110,9 @@ def stage_refund(db, transaction, order):
 def goods_paid(order):
     f = order.get('financials') or {}
     total, shipping = f.get('total', 0), f.get('shipping_fee', 0)
+    if type(shipping) is int:
+        # What the buyer paid for shipping, after a shipping voucher.
+        shipping -= f.get('shipping_discount', 0)
     return total - shipping if type(total) is int and type(shipping) is int else 0
 
 

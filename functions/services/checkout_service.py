@@ -31,8 +31,13 @@ class ShippingQuoteChangedError(CheckoutError):
     pass
 
 
-def _resolve_voucher(transaction, voucher_code: str | None, subtotal: int) -> tuple[dict | None, int]:
+def _resolve_voucher(transaction, voucher_code: str | None, subtotal: int,
+                     shipping_fee: int | None = None) -> tuple[dict | None, int]:
     """Reads and validates a voucher inside the transaction's read phase.
+
+    An order takes at most one goods voucher and one shipping voucher. Passing
+    shipping_fee asks for the shipping one: its discount comes off the fee,
+    while the minimum spend still counts goods.
 
     Returns (voucher_dict_or_None, discount). Never trusts a client-computed
     discount value — the amount is always derived here from the voucher doc.
@@ -48,6 +53,8 @@ def _resolve_voucher(transaction, voucher_code: str | None, subtotal: int) -> tu
     voucher = voucher_snap.to_dict()
     if not voucher.get('isActive'):
         raise CheckoutError('Voucher tidak aktif')
+    if voucher.get('kind', 'goods') != ('goods' if shipping_fee is None else 'shipping'):
+        raise CheckoutError('Jenis voucher tidak sesuai. Pilih ulang voucher.')
     expires_at = voucher.get('expiresAt')
     if type(expires_at) is not int or expires_at <= time.time() * 1000:
         raise CheckoutError('Voucher sudah kedaluwarsa')
@@ -73,14 +80,15 @@ def _resolve_voucher(transaction, voucher_code: str | None, subtotal: int) -> tu
     if subtotal < minimum:
         raise CheckoutError('Belanja belum memenuhi syarat minimum voucher')
 
+    base = subtotal if shipping_fee is None else shipping_fee
     if kind == 'percentage':
-        discount = subtotal * value // 100
+        discount = base * value // 100
         if maximum:
             discount = min(discount, maximum)
     else:
         discount = value
 
-    discount = min(discount, subtotal)
+    discount = min(discount, base)
     return voucher, discount
 
 
@@ -150,12 +158,21 @@ def weight_of(product, variant):
     return weight
 
 
+def dimensions_of(product):
+    """Packed size of one unit in cm, or {} when the shop has not filled it in."""
+    size = product.get('dimensions_cm')
+    if not isinstance(size, dict):
+        return {}
+    size = {key: size.get(key) for key in ('length', 'width', 'height')}
+    return size if all(type(value) is int and 0 < value <= 200 for value in size.values()) else {}
+
+
 def package(product, variant, quantity):
     price = unit_price(product, variant)
     if type(price) is not int or price <= 0:
         raise CheckoutError('Harga produk tidak valid')
     return {'name': product['name'], 'value': price,
-            'weight': weight_of(product, variant), 'quantity': quantity}
+            'weight': weight_of(product, variant), 'quantity': quantity, **dimensions_of(product)}
 
 
 def _product_refs(items):
@@ -167,7 +184,7 @@ def shipment_items(items):
     items = normalize(items)
     refs = _product_refs(items)
     snapshots = db.get_all(
-        list(refs.values()), field_paths=['isActive', 'name', 'price', 'weight_grams', 'variants'],
+        list(refs.values()), field_paths=['isActive', 'name', 'price', 'weight_grams', 'dimensions_cm', 'variants'],
     )
     products = {snapshot.id: snapshot.to_dict() for snapshot in snapshots if snapshot.exists}
     packages = []
@@ -185,6 +202,7 @@ def snap_items(result):
               'quantity': item['quantity'], 'name': item['name'][:50]}
              for item in result['order_items']]
     for name, price in [('Ongkir', result['shipping_fee']), ('Voucher', -result['discount']),
+                        ('Voucher ongkir', -result.get('shipping_discount', 0)),
                         ('Paket hemat', -result.get('bundle_discount', 0)),
                         ('Poin', -result.get('points_discount', 0))]:
         if price:
@@ -219,6 +237,7 @@ def order_result(order):
         'total': financials['total'],
         'shipping_fee': financials['shipping_fee'],
         'discount': financials.get('discount', 0),
+        'shipping_discount': financials.get('shipping_discount', 0),
         'bundle_discount': financials.get('bundle_discount', 0),
         'points_discount': financials.get('points_discount', 0),
         'order_items': order['items'],
@@ -241,7 +260,8 @@ def _buyer_units(transaction, uid, product_ids):
 
 
 def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
-                              quoted_packages, voucher_code, order_ref, fingerprint, expected_total, points=None):
+                              quoted_packages, voucher_code, order_ref, fingerprint, expected_total, points=None,
+                              shipping_voucher_code=None):
     order_id = order_ref.id
     existing = order_ref.get(transaction=transaction)
     if existing.exists:
@@ -312,6 +332,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
             'price_at_purchase': price,
             **({'flash_sale_id': flash_id, 'regular_price': unit_price(data, variant)} if flash_id else {}),
             'weight_grams': shipping_item['weight'],
+            **({'dimensions_cm': dimensions_of(data)} if dimensions_of(data) else {}),
             **({'preorder_days': preorder_days(data)} if preorder_days(data) else {}),
             'image': (data.get('images') or [''])[0],
         })
@@ -345,7 +366,8 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     if packages != quoted_packages:
         raise ShippingQuoteChangedError('Produk berubah. Hitung ulang ongkir.')
     shipping_fee = courier['price']
-    total = subtotal + shipping_fee - discount - bundle_discount - points_discount
+    _, shipping_discount = _resolve_voucher(transaction, shipping_voucher_code, voucher_base, shipping_fee)
+    total = subtotal + shipping_fee - shipping_discount - discount - bundle_discount - points_discount
     if type(total) is not int or total <= 0:
         raise CheckoutError('Total pembayaran tidak valid')
     if expected_total is not None and (type(expected_total) is not int or expected_total != total):
@@ -361,8 +383,8 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         if flash_claims.get(product_ref):
             patch['flashSale.sold'] = firestore.Increment(flash_claims[product_ref])
         transaction.update(product_ref, patch)
-    if voucher_code:
-        transaction.update(db.collection('vouchers').document(voucher_code.upper()), {
+    for code in filter(None, (voucher_code, shipping_voucher_code)):
+        transaction.update(db.collection('vouchers').document(code.upper()), {
             'reservedCount': firestore.Increment(1),
         })
     stage_redeem(db, transaction, uid, order_id, redeem_points, points_discount)
@@ -370,6 +392,8 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
     financials = {'subtotal': subtotal, 'shipping_fee': shipping_fee, 'total': total}
     if discount:
         financials['discount'] = discount
+    if shipping_discount:
+        financials['shipping_discount'] = shipping_discount
     if bundle_discount:
         financials['bundle_discount'] = bundle_discount
     if points_discount:
@@ -382,6 +406,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         'items': order_items,
         'productIds': product_ids,
         **({'voucherCode': voucher_code.upper()} if voucher_code else {}),
+        **({'shippingVoucherCode': shipping_voucher_code.upper()} if shipping_voucher_code else {}),
         **({'bundles': bundles_applied} if bundles_applied else {}),
         **({'loyalty': {'points': redeem_points, 'value': points_discount}} if redeem_points else {}),
         **order_preorder(order_items),
@@ -415,6 +440,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         'total': total,
         'shipping_fee': shipping_fee,
         'discount': discount,
+        'shipping_discount': shipping_discount,
         'bundle_discount': bundle_discount,
         'points_discount': points_discount,
         'order_items': order_items,
@@ -435,6 +461,7 @@ def run_checkout(
     expected_total: int | None = None,
     timing: CheckoutTiming | None = None,
     points: int | None = None,
+    shipping_voucher_code: str | None = None,
 ) -> dict:
     timing = timing or CheckoutTiming()
     with timing.measure('validate_input'):
@@ -446,8 +473,9 @@ def run_checkout(
             raise CheckoutError('Kecamatan tidak cocok')
         if not all(isinstance(shipping.get(k), str) and shipping[k].strip() for k in ('customer_name', 'phone')):
             raise CheckoutError('Penerima tidak valid')
-        if voucher_code and (not isinstance(voucher_code, str) or '/' in voucher_code):
-            raise CheckoutError('Kode voucher tidak valid')
+        for code in filter(None, (voucher_code, shipping_voucher_code)):
+            if not isinstance(code, str) or '/' in code:
+                raise CheckoutError('Kode voucher tidak valid')
         if request_id is None:
             request_id = uuid.uuid4().hex
         if not isinstance(request_id, str) or not 16 <= len(request_id) <= 128:
@@ -457,6 +485,8 @@ def run_checkout(
         fields = [uid, items, shipping, courier, voucher_code, expected_total]
         if points:
             fields.append({'points': points})
+        if shipping_voucher_code:
+            fields.append({'shippingVoucherCode': shipping_voucher_code})
         payload = json.dumps(fields, sort_keys=True)
         fingerprint = hashlib.sha256(payload.encode()).hexdigest()
     with timing.measure('order_lookup'):
@@ -470,6 +500,6 @@ def run_checkout(
     try:
         with timing.measure('firestore_transaction'):
             return transact(_run_checkout_transaction, uid, items, shipping, validated, packages,
-                            voucher_code, ref, fingerprint, expected_total, points)
+                            voucher_code, ref, fingerprint, expected_total, points, shipping_voucher_code)
     except Aborted as exc:
         raise CheckoutError('Stok sedang diperbarui. Silakan coba lagi.') from exc

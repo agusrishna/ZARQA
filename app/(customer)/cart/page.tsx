@@ -8,7 +8,7 @@ import { ArrowLeft, ChevronRight, Coins, Store, Ticket, Trash2 } from 'lucide-re
 import { db } from '@/lib/firebase/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useCart } from '@/lib/data/cart';
-import { useActiveVouchers, calcVoucherDiscount } from '@/lib/data/vouchers';
+import { useActiveVouchers, calcVoucherDiscount, isShippingVoucher } from '@/lib/data/vouchers';
 import { useLoyaltySettings, usePointBalance } from '@/lib/data/loyalty';
 import { CartItemRow } from '@/components/customer/CartItemRow';
 import { BottomSheet } from '@/components/ui/BottomSheet';
@@ -57,7 +57,9 @@ export default function CartPage() {
   const { user, loading: authLoading } = useAuth();
   const { items, selectedItems, selectedSubtotal, loading, loadError, retryLoad,
     setSelected, toggleSelectAll, adjustQuantity, removeItems, changeVariant } = useCart();
-  const { vouchers } = useActiveVouchers();
+  const { vouchers: activeVouchers } = useActiveVouchers();
+  const vouchers = useMemo(() => activeVouchers.filter(v => !isShippingVoucher(v)), [activeVouchers]);
+  const freeShipping = activeVouchers.some(isShippingVoucher);
   const loyalty = useLoyaltySettings();
   const balance = usePointBalance(user?.uid);
   const [saveError, setSaveError] = useState(false);
@@ -168,6 +170,7 @@ export default function CartPage() {
               </span>
               <ChevronRight size={16} className="text-neutral-400" aria-hidden />
             </button>
+            {freeShipping && <p className="border-t border-neutral-100 px-4 py-3 text-xs text-neutral-600">Voucher gratis ongkir bisa digabung dan dipakai di checkout.</p>}
           </section>
         </>
       )}

@@ -11,12 +11,39 @@ import { formatRupiah } from '@/lib/format';
 import { ORDER_STATUS_LABEL } from '@/lib/seller/orderTabs';
 import { OrderChat } from '@/components/OrderChat';
 import { Avatar, EmptyState, ErrorNote, Loading, Thumb } from '@/components/seller/SellerUi';
+import { isShopRoom } from '@/lib/chat/room';
 import type { Order } from '@/lib/types/order';
 
-/** One buyer conversation with the order it is about on top. */
 export default function SellerChatRoomPage({ params }: { params: Promise<{ orderId: string }> }) {
-  const { orderId } = use(params);
-  const id = decodeURIComponent(orderId);
+  const id = decodeURIComponent(use(params).orderId);
+  return isShopRoom(id) ? <ShopRoom key={id} id={id} /> : <OrderRoom id={id} />;
+}
+
+/** A buyer's questions to the shop, before or apart from any order. */
+function ShopRoom({ id }: { id: string }) {
+  const { user } = useAuth();
+  const { hasRole } = useRole();
+  const canChat = hasRole('customer_support', 'operations');
+  const [name, setName] = useState('Pembeli');
+  useEffect(() => {
+    if (!canChat) return;
+    return onSnapshot(doc(db, 'order_chats', id), (snapshot) => setName(String(snapshot.data()?.buyerName || 'Pembeli')), () => undefined);
+  }, [id, canChat]);
+  if (!canChat) return <p className="text-neutral-700">Halaman ini khusus staf layanan pelanggan.</p>;
+  if (!user) return <Loading>Memuat chat…</Loading>;
+  return (
+    <section className="mx-auto grid grid-cols-1 max-w-2xl gap-3">
+      <div className="flex items-center gap-3">
+        <Avatar name={name} size={40} />
+        <div className="min-w-0"><h1 className="truncate text-base font-semibold text-neutral-900">{name}</h1><p className="text-xs text-neutral-600">Tanya sebelum membeli</p></div>
+      </div>
+      <OrderChat orderId={id} buyerId={id.slice('shop-'.length)} viewer="staff" uid={user.uid} reply={{}} />
+    </section>
+  );
+}
+
+/** One buyer conversation with the order it is about on top. */
+function OrderRoom({ id }: { id: string }) {
   const { user } = useAuth();
   const { hasRole } = useRole();
   const canChat = hasRole('customer_support', 'operations');

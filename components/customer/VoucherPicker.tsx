@@ -1,7 +1,7 @@
 'use client';
 
 import { Ticket } from 'lucide-react';
-import { calcVoucherDiscount } from '@/lib/data/vouchers';
+import { calcShippingDiscount, calcVoucherDiscount } from '@/lib/data/vouchers';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import type { Voucher } from '@/lib/types/voucher';
 import { formatRupiah } from '@/lib/format';
@@ -9,6 +9,8 @@ import { cn } from '@/lib/cn';
 
 export function VoucherPicker({
   subtotal,
+  shippingFee,
+  shipping = false,
   selected,
   vouchers,
   onSelect,
@@ -16,12 +18,17 @@ export function VoucherPicker({
   onOpenChange,
 }: {
   subtotal: number;
+  // Shipping vouchers need the chosen courier's fee; null until one is chosen.
+  shippingFee?: number | null;
+  shipping?: boolean;
   selected: Voucher | null;
   vouchers: Voucher[];
   onSelect: (voucher: Voucher | null) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const savingOf = (voucher: Voucher) => shipping ? calcShippingDiscount(voucher, subtotal, shippingFee ?? 0) : calcVoucherDiscount(voucher, subtotal);
+  const title = shipping ? 'Pilih Voucher Gratis Ongkir' : 'Pilih Voucher Diskon';
   return (
     <>
       <button
@@ -30,17 +37,17 @@ export function VoucherPicker({
       >
         <span className="flex items-center gap-2 text-neutral-700">
           <Ticket size={16} />
-          {selected ? `Voucher ${selected.code} diterapkan` : 'Pilih Voucher'}
+          {selected ? `Voucher ${selected.code} diterapkan` : title}
         </span>
-        {selected && <span className="font-semibold text-accent">-{formatRupiah(calcVoucherDiscount(selected, subtotal))}</span>}
+        {selected && <span className="font-semibold text-accent">-{formatRupiah(savingOf(selected))}</span>}
       </button>
 
-      <BottomSheet open={open} onOpenChange={onOpenChange} title="Pilih Voucher">
+      <BottomSheet open={open} onOpenChange={onOpenChange} title={title}>
         <div className="space-y-2">
           {vouchers.length === 0 && <p className="py-6 text-center text-sm text-neutral-400">Belum ada voucher tersedia.</p>}
           {vouchers.map((voucher) => {
             const eligible = subtotal >= voucher.minSpend;
-            const discount = calcVoucherDiscount(voucher, subtotal);
+            const discount = savingOf(voucher);
             return (
               <button
                 key={voucher.code}
@@ -59,7 +66,7 @@ export function VoucherPicker({
                   <p className="font-semibold text-neutral-900">{voucher.code}</p>
                   <p className="text-xs text-neutral-500">
                     {eligible
-                      ? `Hemat ${formatRupiah(discount)}`
+                      ? shipping && shippingFee == null ? 'Potongan dihitung setelah ekspedisi dipilih' : `Hemat ${formatRupiah(discount)}`
                       : `Min. belanja ${formatRupiah(voucher.minSpend)}`}
                   </p>
                 </div>

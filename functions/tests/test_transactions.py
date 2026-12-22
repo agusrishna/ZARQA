@@ -50,6 +50,56 @@ def test_weight_and_total(shop):
     assert sum(i['price']*i['quantity'] for i in checkout.snap_items(result))==195000
 
 
+def test_parcel_size_is_kept_on_the_order(shop):
+    ref, buy, _ = shop
+    size = {'length': 30, 'width': 20, 'height': 5}
+    ref.update({'dimensions_cm': size})
+    order = db.collection('orders').document(buy()['order_id']).get().to_dict()
+    assert all(item['dimensions_cm'] == size for item in order['items'])
+
+
+def _voucher(**fields):
+    code = uuid.uuid4().hex.upper()
+    ref = db.collection('vouchers').document(code)
+    ref.set({'isActive': True, 'discountType': 'percentage', 'discountValue': 10, 'expiresAt': 4102444800000,
+             'usageLimit': 1, 'reservedCount': 0, 'redeemedCount': 0, **fields})
+    return code, ref
+
+
+@pytest.mark.parametrize('status,redeemed', [('expire', 0), ('settlement', 1)])
+def test_shipping_voucher_stacks_with_goods_voucher(shop, status, redeemed):
+    ref, buy, _ = shop
+    goods, goods_ref = _voucher()
+    shipping_code, shipping_ref = _voucher(kind='shipping', discountValue=100, maxDiscount=10000)
+    result = buy(voucher_code=goods, shipping_voucher_code=shipping_code, expected_total=200000 - 20000 + 15000 - 10000)
+    assert (result['discount'], result['shipping_discount'], result['total']) == (20000, 10000, 185000)
+    assert sum(i['price'] * i['quantity'] for i in checkout.snap_items(result)) == 185000
+    order = db.collection('orders').document(result['order_id']).get().to_dict()
+    assert (order['voucherCode'], order['shippingVoucherCode']) == (goods, shipping_code)
+    assert checkout.snap_items(checkout.order_result(order)) == checkout.snap_items(result)
+    from services.loyalty import goods_paid
+    assert goods_paid(order) == 180000
+    assert [r.get().get('reservedCount') for r in (goods_ref, shipping_ref)] == [1, 1]
+    ledger.apply_webhook(result['order_id'], result['order_id'], status, result['total'])
+    for r in (goods_ref, shipping_ref):
+        assert (r.get().get('reservedCount'), r.get().get('redeemedCount')) == (0, redeemed)
+
+
+def test_voucher_kinds_cannot_swap_slots(shop):
+    ref, buy, _ = shop
+    goods, _ = _voucher()
+    shipping_code, _ = _voucher(kind='shipping')
+    for kwargs in ({'voucher_code': shipping_code}, {'shipping_voucher_code': goods}):
+        with pytest.raises(checkout.CheckoutError, match='Jenis voucher'):
+            buy(**kwargs)
+    low, _ = _voucher(kind='shipping', minSpend=200001)
+    with pytest.raises(checkout.CheckoutError, match='minimum'):
+        buy(shipping_voucher_code=low)
+    big, _ = _voucher(kind='shipping', discountType='fixed', discountValue=50000)
+    assert buy(shipping_voucher_code=big)['total'] == 200000
+    assert stock(ref) == [(1, 1), (1, 1)]
+
+
 @pytest.mark.parametrize('invalid', [
     {'discountType': 'percentage', 'discountValue': 101},
     {'discountType': 'percentage', 'discountValue': 0},

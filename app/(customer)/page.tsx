@@ -32,7 +32,7 @@ export default async function HomePage() {
 
   // Every slide describes something that is really running in the shop.
   const slides: HomeSlide[] = [
-    ...(campaign ? [{ id: 'campaign', eyebrow: `Sampai ${formatWib(campaign.endsAt)}`, title: campaign.title, body: campaign.body, cta: campaign.cta, href: campaign.href, image: pictures[0] }] : []),
+    ...(campaign ? [{ id: 'campaign', eyebrow: `Sampai ${formatWib(campaign.endsAt)}`, title: campaign.title, body: campaign.body, cta: campaign.cta, href: campaign.href, image: campaign.image ?? pictures[0] }] : []),
     ...(flash.length ? [{ id: 'flash', eyebrow: 'Waktu terbatas', title: 'Flash Sale sedang berjalan', body: `${flash.length} produk dengan harga khusus selama kuota masih ada.`, cta: 'Lihat flash sale', href: '/deals', image: flash[0].product.images[0] }] : []),
     ...(discounted.length ? [{ id: 'deals', eyebrow: 'ZARQA Deals', title: `Hemat sampai ${priceTag(discounted[0], now).discountPct}%`, body: 'Produk pilihan yang harganya sedang turun.', cta: 'Lihat deals', href: '/deals', image: discounted.at(-1)?.images[0] }] : []),
     { id: 'standing', eyebrow: 'ZARQA Fashion', title: standing.heroTitle, body: standing.heroBody, cta: standing.heroCta, href: standing.heroHref, image: pictures[1] ?? pictures[0] },

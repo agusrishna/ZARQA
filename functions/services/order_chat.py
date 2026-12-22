@@ -3,6 +3,9 @@
 Messages live at orders/{orderId}/messages and are append-only. Each new
 message updates order_chats/{orderId} for the staff inbox, and a staff reply
 leaves an in-app notice for the buyer.
+
+Questions that are not about an order live at zarqa_shop_chats/{buyerId}/messages
+and use the room id shop-{buyerId} in order_chats, notices and links.
 """
 from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
@@ -50,18 +53,30 @@ def _is_newer(current, created_at):
 
 
 def record_message(order_id, message_id, message):
-    """Returns (thread_updated, notice_created).
-
-    A buyer message that starts a wait (the thread was not already waiting on
-    staff) also leaves one staff notice, so a burst of questions is one notice.
-    """
     from shared.firestore_client import db
 
     order = db.collection('orders').document(order_id).get()
     user_id = (order.to_dict() or {}).get('userId') if order.exists else None
     if not isinstance(user_id, str) or not user_id:
         return False, False
+    return _record(db, order_id, user_id, message_id, message)
 
+
+def record_shop_message(buyer_id, message_id, message):
+    from shared.firestore_client import db
+
+    # There is no order to read the name from, so the inbox entry carries it.
+    name = (db.collection('users').document(buyer_id).get().to_dict() or {}).get('displayName')
+    extra = {'buyerName': name.strip()[:80]} if isinstance(name, str) and name.strip() else {}
+    return _record(db, f'shop-{buyer_id}', buyer_id, message_id, message, extra)
+
+
+def _record(db, order_id, user_id, message_id, message, extra=None):
+    """Returns (thread_updated, notice_created).
+
+    A buyer message that starts a wait (the thread was not already waiting on
+    staff) also leaves one staff notice, so a burst of questions is one notice.
+    """
     thread_ref = db.collection('order_chats').document(order_id)
 
     @firestore.transactional
@@ -71,7 +86,7 @@ def record_message(order_id, message_id, message):
         previous = current.to_dict() if current.exists else None
         if not _is_newer(previous, message.get('createdAt')):
             return False, False
-        transaction.set(thread_ref, thread_update(order_id, user_id, message))
+        transaction.set(thread_ref, {**thread_update(order_id, user_id, message), **(extra or {})})
         starts_wait = message.get('sender') == 'buyer' and not (previous or {}).get('awaitingReply')
         return True, starts_wait
 

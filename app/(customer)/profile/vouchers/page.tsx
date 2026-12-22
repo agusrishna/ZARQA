@@ -20,9 +20,9 @@ export default function CustomerVouchersPage() {
             <div>
               <p className="text-sm font-bold text-neutral-900">{voucher.code}</p>
               <p className="text-xs text-neutral-500">
-                {voucher.discountType === 'percentage'
-                  ? `Diskon ${voucher.discountValue}%`
-                  : `Diskon ${formatRupiah(voucher.discountValue)}`}
+                {voucher.kind === 'shipping' && voucher.discountType === 'percentage' && voucher.discountValue === 100 && !voucher.maxDiscount
+                  ? 'Gratis ongkir'
+                  : `${voucher.kind === 'shipping' ? 'Potongan ongkir' : 'Diskon'} ${voucher.discountType === 'percentage' ? `${voucher.discountValue}%` : formatRupiah(voucher.discountValue)}`}
                 {' · '}Min. belanja {formatRupiah(voucher.minSpend)}
               </p>
             </div>

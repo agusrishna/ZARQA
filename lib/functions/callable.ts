@@ -69,6 +69,7 @@ const checkoutPaymentFn = httpsCallable<
     requestId: string;
     expectedTotal: number;
     voucherCode?: string | null;
+    shippingVoucherCode?: string;
     paymentChannel?: string;
     attribution?: Touch | null;
   },
@@ -82,7 +83,8 @@ export async function checkoutPayment(
   expectedTotal: number,
   voucherCode?: string,
   points?: number,
-  paymentChannel?: string
+  paymentChannel?: string,
+  shippingVoucherCode?: string
 ) {
   if (!auth.currentUser) throw new Error('Silakan masuk terlebih dahulu.');
   // The server compares this quoted price with a fresh provider rate.
@@ -90,6 +92,7 @@ export async function checkoutPayment(
     items, shipping, courier, expectedTotal, destination_district_id: shipping.address.district_id,
     voucherCode: voucherCode ?? null,
     ...(points ? { points } : {}),
+    ...(shippingVoucherCode ? { shippingVoucherCode } : {}),
   // The touch and the payment channel are left out of the retry key: a new touch never
   // makes a second order, and picking another channel after Midtrans rejected one pays
   // for the same order.

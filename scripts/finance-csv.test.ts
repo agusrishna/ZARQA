@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { financeCsv, financeCsvName, orderUnits, wibTimestamp } from '../lib/seller/financeCsv';
 
-const HEADER = 'order_id,paid_at_wib,status,voucher_code,courier,units,subtotal,discount,bundle_discount,points_discount,shipping_fee,total';
+const HEADER = 'order_id,paid_at_wib,status,voucher_code,courier,units,subtotal,discount,bundle_discount,points_discount,shipping_fee,total,shipping_discount,shipping_voucher_code';
 const row = { orderId: 'FIN-2', paidAtSeconds: Date.parse('2026-12-19T16:59:00Z') / 1000, status: 'shipped',
   voucherCode: 'HEMAT20', courier: 'jne reg', units: 3,
   subtotal: 100000, discount: 20000, bundleDiscount: 5000, pointsDiscount: 2000, shippingFee: 10000, total: 83000 };
@@ -10,7 +10,7 @@ const row = { orderId: 'FIN-2', paidAtSeconds: Date.parse('2026-12-19T16:59:00Z'
 test('writes a header and plain rupiah amounts with Jakarta time', () => {
   const lines = financeCsv([row]).replace(/^\uFEFF/, '').split('\r\n');
   assert.equal(lines[0], HEADER);
-  assert.equal(lines[1], '"FIN-2","2026-12-19 23:59:00","shipped","HEMAT20","jne reg",3,100000,20000,5000,2000,10000,83000');
+  assert.equal(lines[1], '"FIN-2","2026-12-19 23:59:00","shipped","HEMAT20","jne reg",3,100000,20000,5000,2000,10000,83000,0,""');
   assert.equal(lines[2], '');
 });
 
@@ -25,7 +25,7 @@ test('starts with a BOM and handles an empty export', () => {
 test('leaves optional cells empty and defuses formulas and quotes', () => {
   const line = financeCsv([{ ...row, orderId: '=HYPERLINK("x")', status: '+1', paidAtSeconds: undefined, discount: 1.5,
     voucherCode: undefined, courier: '@cmd' }]).split('\r\n')[1];
-  assert.equal(line, '"\'=HYPERLINK(""x"")","","\'+1","","\'@cmd",3,100000,0,5000,2000,10000,83000');
+  assert.equal(line, '"\'=HYPERLINK(""x"")","","\'+1","","\'@cmd",3,100000,0,5000,2000,10000,83000,0,""');
 });
 
 test('counts units across lines and ignores malformed quantities', () => {

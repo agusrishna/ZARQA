@@ -1,7 +1,8 @@
-import { availableStock, type Product, type ProductVariant } from '@/lib/types/product';
+import { availableStock, type ParcelSize, type Product, type ProductVariant } from '@/lib/types/product';
 import { cleanAttributes } from '@/lib/product/attributes';
 import { preorderDays } from '@/lib/product/preorder';
 import { variantPrice } from '@/lib/product/variantPrice';
+import { toMs } from '@/lib/product/flashSale';
 
 /** The product form's working copy. Every variant carries its own full price here. */
 export interface DraftVariant extends ProductVariant { price: number; isNew?: boolean }
@@ -13,6 +14,10 @@ export interface ProductDraft {
   sizeGuide: string; sizeChartUrl: string;
   variants: DraftVariant[];
   weight: number;
+  /** All three are NaN while the size is not filled in. */
+  size: ParcelSize;
+  /** Epoch ms when the hidden product goes live; 0 without a schedule. */
+  publishAt: number;
   compareAtPrice: number; minPerOrder: number; maxPerOrder: number; maxPerBuyer: number; baseHpp: number;
   /** 0 while pre-order is off. */
   preorderDays: number;
@@ -31,9 +36,20 @@ export function draftFrom(product?: Product & { base_hpp?: number }): ProductDra
     sizeGuide: product?.sizeGuide ?? '', sizeChartUrl: product?.sizeChartUrl ?? '',
     variants: (product?.variants ?? []).map((variant) => ({ ...variant, price: variantPrice(product!, variant) })),
     weight: product?.weight_grams ?? NaN,
+    size: product?.dimensions_cm ?? { length: NaN, width: NaN, height: NaN },
+    publishAt: (!product?.isActive && toMs(product?.publishAt)) || 0,
     compareAtPrice: product?.compareAtPrice ?? 0, minPerOrder: product?.minPerOrder ?? 1, maxPerOrder: product?.maxPerOrder ?? 0, maxPerBuyer: product?.maxPerBuyer ?? 0,
     baseHpp: product?.base_hpp ?? 0, preorderDays: preorderDays(product),
   };
+}
+
+export const PARCEL_MAX_CM = 200;
+
+/** The size to store, null when empty, or 'invalid' when only part of it is usable. */
+export function parcelSize(size: ParcelSize): ParcelSize | null | 'invalid' {
+  const sides = [size.length, size.width, size.height];
+  if (sides.every((side) => Number.isNaN(side))) return null;
+  return sides.every((side) => Number.isSafeInteger(side) && side >= 1 && side <= PARCEL_MAX_CM) ? size : 'invalid';
 }
 
 /** The product price is the lowest one; only dearer variants store their own. */

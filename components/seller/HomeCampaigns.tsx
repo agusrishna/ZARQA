@@ -2,13 +2,18 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  Timestamp, addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp,
+  Timestamp, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import {
-  MAX_CAMPAIGNS_SHOWN, campaignStatus, formatWib, fromWibInput, parseCampaign, sortForManagement, toWibInput,
+  MAX_CAMPAIGNS_SHOWN, STORY_MAX, campaignStatus, promoPath, formatWib, fromWibInput, parseCampaign, sortForManagement, toWibInput,
   validateCampaign, type HomeCampaign,
 } from '@/lib/storefront/campaigns';
+
+import { uploadProductPhoto } from '@/lib/data/productMedia';
+import { PhotoError } from '@/lib/photos/prepare';
+import { CampaignProducts } from '@/components/seller/CampaignProducts';
+import { Thumb } from '@/components/seller/SellerUi';
 
 const campaignsRef = collection(db, 'zarqa_storefront', 'home', 'campaigns');
 const STATUS_LABEL = { live: 'Sedang tayang', scheduled: 'Terjadwal', ended: 'Selesai' } as const;
@@ -22,7 +27,7 @@ const now = () => Math.floor(Date.now() / 1000);
 
 function emptyForm() {
   const start = Math.ceil(now() / 3600) * 3600;
-  return { title: '', body: '', cta: 'Lihat koleksi', href: '/kategori', start: toWibInput(start), end: toWibInput(start + 7 * 86400) };
+  return { id: doc(campaignsRef).id, image: '', ownPage: false, story: '', productIds: [] as string[], title: '', body: '', cta: 'Lihat koleksi', href: '/kategori', start: toWibInput(start), end: toWibInput(start + 7 * 86400) };
 }
 
 export function HomeCampaigns() {
@@ -32,6 +37,7 @@ export function HomeCampaigns() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [clock, setClock] = useState(now);
 
@@ -46,19 +52,36 @@ export function HomeCampaigns() {
     return () => { stop(); clearInterval(tick); };
   }, []);
 
+  async function upload(file: File) {
+    setUploading(true);
+    setError('');
+    try {
+      // Campaign pictures share the public product photo folder and its rules.
+      const image = await uploadProductPhoto(`kampanye-${form.id}`, file);
+      setForm((current) => ({ ...current, image }));
+    } catch (cause) {
+      setError(cause instanceof PhotoError ? cause.message : 'Gambar belum terunggah. Coba lagi.');
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const input = {
-      title: form.title.trim(), body: form.body.trim(), cta: form.cta.trim(), href: form.href.trim(),
+      title: form.title.trim(), body: form.body.trim(), cta: form.cta.trim(), href: form.ownPage ? promoPath(form.id) : form.href.trim(),
+      ...(form.image ? { image: form.image } : {}),
+      ...(form.ownPage && form.story.trim() ? { story: form.story.trim() } : {}),
+      ...(form.ownPage && form.productIds.length ? { productIds: form.productIds } : {}),
       startsAt: fromWibInput(form.start), endsAt: fromWibInput(form.end),
     };
-    const problem = validateCampaign(input, now());
+    const problem = validateCampaign(input, now(), form.id);
     setSuccess('');
     if (problem) { setError(problem); return; }
     setSaving(true);
     setError('');
     try {
-      await addDoc(campaignsRef, {
+      await setDoc(doc(campaignsRef, form.id), {
         ...input,
         startsAt: Timestamp.fromMillis(input.startsAt * 1000),
         endsAt: Timestamp.fromMillis(input.endsAt * 1000),
@@ -107,6 +130,7 @@ export function HomeCampaigns() {
             const status = campaignStatus(campaign, clock);
             return (
               <li key={campaign.id} className="flex flex-wrap items-start justify-between gap-3 p-3">
+                {campaign.image && <Thumb src={campaign.image} size={56} />}
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 font-medium text-neutral-900">
                     <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[status]}`}>{STATUS_LABEL[status]}</span>
@@ -127,6 +151,14 @@ export function HomeCampaigns() {
 
       <form onSubmit={save} className="space-y-3 border-t border-neutral-200 pt-4">
         <h3 className="font-medium text-neutral-900">Tambah kampanye</h3>
+        <div className="flex items-center gap-3">
+          {form.image && <Thumb src={form.image} alt="Gambar kampanye" size={72} />}
+          <label className="cursor-pointer rounded-lg border border-accent px-4 py-2.5 text-sm text-accent focus-within:outline-2 focus-within:outline-accent">{uploading ? 'Mengunggah…' : form.image ? 'Ganti gambar' : 'Tambah gambar'}
+            <input type="file" accept="image/*" disabled={uploading} className="sr-only" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void upload(file); }} />
+          </label>
+          {form.image && <button type="button" onClick={() => setForm({ ...form, image: '' })} className="text-sm text-neutral-700 underline">Hapus gambar</button>}
+        </div>
+        <p className="text-xs text-neutral-600">Gambar melebar 2:1 paling pas. Tanpa gambar, banner memakai foto produk.</p>
         <label className="block text-sm font-medium text-neutral-900">Judul
           <input required maxLength={80} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}
             className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2" />
@@ -140,14 +172,30 @@ export function HomeCampaigns() {
             <input required maxLength={36} value={form.cta} onChange={(e) => setForm({ ...form, cta: e.target.value })}
               className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2" />
           </label>
-          <label className="block text-sm font-medium text-neutral-900">Tujuan tombol
-            <input required maxLength={80} value={form.href} onChange={(e) => setForm({ ...form, href: e.target.value })}
-              aria-describedby="campaign-href-help" className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 font-mono text-sm" />
+          <label className="block text-sm font-medium text-neutral-900">Tombol membuka
+            <select value={form.ownPage ? 'page' : 'link'} onChange={(e) => setForm({ ...form, ownPage: e.target.value === 'page' })} className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2">
+              <option value="link">Kategori atau pencarian</option><option value="page">Halaman promo sendiri</option>
+            </select>
           </label>
         </div>
-        <p id="campaign-href-help" className="text-xs text-neutral-600">
-          Contoh: <code>/kategori</code>, <code>/kategori/gamis</code>, <code>/search?q=kemeja+linen</code>. Huruf kecil, tanpa spasi.
-        </p>
+        {form.ownPage ? (
+          <div className="grid grid-cols-1 gap-3 rounded-lg bg-neutral-50 p-3">
+            <label className="block text-sm font-medium text-neutral-900">Isi halaman promo (opsional)
+              <textarea maxLength={STORY_MAX} rows={4} value={form.story} onChange={(e) => setForm({ ...form, story: e.target.value })} placeholder="Ceritakan promo dan syaratnya" className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2" />
+            </label>
+            <CampaignProducts ids={form.productIds} onChange={(productIds) => setForm((current) => ({ ...current, productIds }))} />
+          </div>
+        ) : (
+          <>
+            <label className="block text-sm font-medium text-neutral-900">Alamat tujuan
+              <input required maxLength={80} value={form.href} onChange={(e) => setForm({ ...form, href: e.target.value })}
+                aria-describedby="campaign-href-help" className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 font-mono text-sm" />
+            </label>
+            <p id="campaign-href-help" className="text-xs text-neutral-600">
+              Contoh: <code>/kategori</code>, <code>/kategori/gamis</code>, <code>/search?q=kemeja+linen</code>. Huruf kecil, tanpa spasi.
+            </p>
+          </>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm font-medium text-neutral-900">Mulai (WIB)
             <input required type="datetime-local" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })}
@@ -160,7 +208,7 @@ export function HomeCampaigns() {
         </div>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         {success && <p role="status" className="text-sm text-accent">{success}</p>}
-        <button disabled={saving} type="submit" className="rounded-lg bg-accent px-5 py-3 font-medium text-white disabled:opacity-50">
+        <button disabled={saving || uploading} type="submit" className="rounded-lg bg-accent px-5 py-3 font-medium text-white disabled:opacity-50">
           {saving ? 'Menyimpan...' : 'Jadwalkan kampanye'}
         </button>
       </form>

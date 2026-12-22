@@ -9,6 +9,8 @@ export interface ProductVariant {
   price?: number;
 }
 
+export interface ParcelSize { length: number; width: number; height: number }
+
 // Set by the owner; times are Firestore Timestamps or epoch ms after mapping.
 export interface FlashSale {
   id: string;
@@ -43,6 +45,10 @@ export interface Product {
   maxPerBuyer?: number;
   flashSale?: FlashSale;
   weight_grams: number;
+  // Packed size of one unit; couriers charge the larger of weight and volume.
+  dimensions_cm?: ParcelSize;
+  // While hidden: when Functions show it in the shop.
+  publishAt?: number | { toMillis(): number };
   variants: ProductVariant[];
   images: string[];
   videoUrl?: string;

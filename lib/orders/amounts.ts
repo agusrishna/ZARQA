@@ -11,6 +11,7 @@ export interface AmountLine {
 export function orderAmountLines(financials: Order['financials']): AmountLine[] {
   const lines: AmountLine[] = [{ label: 'Ongkir', amount: financials.shipping_fee }];
   const discounts: Array<[string, number | undefined]> = [
+    ['Voucher ongkir', financials.shipping_discount],
     ['Paket hemat', financials.bundle_discount],
     ['Diskon voucher', financials.discount],
     ['Poin', financials.points_discount],

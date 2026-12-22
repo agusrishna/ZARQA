@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { ArrowLeft, Check, CheckCheck, Copy, ShoppingBag, Smile, Store, SendHorizontal } from 'lucide-react';
 import { db } from '@/lib/firebase/client';
 import {
@@ -13,8 +13,9 @@ import {
 import { markNotificationsRead, useUnreadChatNotices } from '@/lib/data/notifications';
 import { useCart } from '@/lib/data/cart';
 import { BUYER_MESSAGES_PER_HOUR, LIMIT_WINDOW_MS, formatRetry, remainingMessages } from '@/lib/chat/messageLimit';
-import { EMOJIS, clockLabel, dayLabel, daySeparators, productIds, productShareText, seenByStaff } from '@/lib/chat/room';
+import { EMOJIS, clockLabel, dayLabel, daySeparators, isShopRoom, productShareText, seenByStaff } from '@/lib/chat/room';
 import { ChatPhoto, ChatPhotoButton } from '@/components/chat/ChatPhotos';
+import { MessageText, useChatProduct } from '@/components/chat/SharedProduct';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { formatRupiah } from '@/lib/format';
 import type { Order } from '@/lib/types/order';
@@ -63,37 +64,11 @@ function OrderCard({ order }: { order: Order }) {
   );
 }
 
-function SharedProduct({ productId }: { productId: string }) {
-  const [product, setProduct] = useState<{ name: string; image?: string; price: number } | null | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    getDoc(doc(db, 'products', productId)).then(snap => {
-      if (!live) return;
-      const data = snap.data();
-      setProduct(data ? { name: String(data.name ?? ''), image: data.images?.[0], price: Number(data.price ?? 0) } : null);
-    }, () => { if (live) setProduct(null); });
-    return () => { live = false; };
-  }, [productId]);
-  if (!product) return null;
-  return (
-    <Link href={`/product/${encodeURIComponent(productId)}`} className="mt-2 flex gap-2 rounded-lg border border-neutral-200 bg-white p-2 text-left">
-      <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded bg-neutral-100">
-        {product.image && <Image src={product.image} alt="" fill sizes="48px" className="object-cover" />}
-      </span>
-      <span className="min-w-0 text-xs">
-        <span className="line-clamp-2 text-neutral-800">{product.name}</span>
-        <span className="font-semibold text-accent">{formatRupiah(product.price)}</span>
-      </span>
-    </Link>
-  );
-}
-
-function stripLinks(text: string) {
-  return text.replace(/https?:\/\/\S+\/product\/[A-Za-z0-9_-]+/g, '').trim();
-}
-
-/** The buyer's Shopee-style chat with ZARQA about one order. */
-export function BuyerChatRoom({ orderId, uid }: { orderId: string; uid: string }) {
+/** The buyer's Shopee-style chat with ZARQA about one order, or with the shop before buying. */
+export function BuyerChatRoom({ orderId, uid, productId }: { orderId: string; uid: string; /** The product the buyer came from. */ productId?: string }) {
+  const shop = isShopRoom(orderId);
+  const asked = useChatProduct(productId);
+  const [askedSent, setAskedSent] = useState(false);
   const router = useRouter();
   const { items: cartItems } = useCart();
   const { messages, error } = useOrderMessages(orderId, true);
@@ -108,9 +83,9 @@ export function BuyerChatRoom({ orderId, uid }: { orderId: string; uid: string }
   const [now, setNow] = useState(() => Date.now());
   const bottom = useRef<HTMLDivElement>(null);
 
-  useEffect(() => onSnapshot(doc(db, 'orders', orderId),
+  useEffect(() => (shop ? undefined : onSnapshot(doc(db, 'orders', orderId),
     snap => setOrder(snap.exists() ? { id: snap.id, ...(snap.data() as Omit<Order, 'id'>) } : null),
-    () => setOrder(null)), [orderId]);
+    () => setOrder(null))), [orderId, shop]);
 
   // Opening the room reads ZARQA's replies, like Shopee clears the chat badge.
   const unreadHere = unread.filter(item => item.orderId === orderId).map(item => item.id).join(',');
@@ -133,20 +108,21 @@ export function BuyerChatRoom({ orderId, uid }: { orderId: string; uid: string }
 
   async function send(text: string) {
     const body = text.trim();
-    if (!body || sending) return;
+    if (!body || sending) return false;
     if (body.length > MESSAGE_MAX_CHARS) {
       setSendError(`Pesan paling banyak ${MESSAGE_MAX_CHARS} karakter.`);
-      return;
+      return false;
     }
     setSending(true);
     setSendError('');
     try {
       await sendOrderMessage(orderId, 'buyer', uid, body);
-      setDraft('');
+      return true;
     } catch (cause) {
       setSendError(cause instanceof MessageLimitError
         ? `Batas ${BUYER_MESSAGES_PER_HOUR} pesan per jam tercapai. Coba lagi setelah ${formatRetry(cause.retryAtMs)}.`
         : 'Pesan belum terkirim. Coba lagi.');
+      return false;
     } finally {
       setSending(false);
       setNow(currentTime());
@@ -184,11 +160,9 @@ export function BuyerChatRoom({ orderId, uid }: { orderId: string; uid: string }
         {order && <OrderCard order={order} />}
         {error && <p role="alert" className="text-center text-sm text-red-700">{error}</p>}
         {!messages && !error && <p role="status" className="text-center text-sm text-neutral-500">Memuat pesan…</p>}
-        {messages?.length === 0 && <p className="py-4 text-center text-sm text-neutral-500">Tanyakan apa saja soal pesanan ini. Tim ZARQA membalas pada jam kerja.</p>}
+        {messages?.length === 0 && <p className="py-4 text-center text-sm text-neutral-500">Tanyakan apa saja soal {shop ? 'produk, ukuran, atau stok' : 'pesanan ini'}. Tim ZARQA membalas pada jam kerja.</p>}
         {rows.map((m, i) => {
           const mine = m.sender === 'buyer';
-          const ids = productIds(m.text);
-          const text = ids.length ? stripLinks(m.text) : m.text;
           return (
             <div key={m.id}>
               {separators[i] && m.at > 0 && (
@@ -196,8 +170,7 @@ export function BuyerChatRoom({ orderId, uid }: { orderId: string; uid: string }
               )}
               <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm ${mine ? 'rounded-tr-sm bg-accent-soft' : 'rounded-tl-sm bg-white'}`}>
-                  {m.photo ? <ChatPhoto path={m.photo} /> : <p className="whitespace-pre-wrap break-words text-neutral-900">{text}</p>}
-                  {ids.map(id => <SharedProduct key={id} productId={id} />)}
+                  {m.photo ? <ChatPhoto path={m.photo} /> : <MessageText text={m.text} />}
                   <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-neutral-500">
                     {m.at > 0 && clockLabel(m.at)}
                     {mine && (seen[i]
@@ -209,10 +182,21 @@ export function BuyerChatRoom({ orderId, uid }: { orderId: string; uid: string }
             </div>
           );
         })}
+        {productId && asked && !askedSent && (
+          <div className="ml-auto w-[85%] rounded-2xl bg-white p-3 shadow-sm">
+            <p className="mb-2 text-sm font-semibold text-neutral-900">Mau tanya produk ini?</p>
+            <div className="flex items-center gap-3 rounded-lg bg-neutral-50 p-2">
+              <span className="relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-white">{asked.image && <Image src={asked.image} alt="" fill sizes="64px" className="object-cover" />}</span>
+              <span className="min-w-0 flex-1 text-sm"><span className="line-clamp-2 text-neutral-700">{asked.name}</span><span className="font-semibold text-accent">{formatRupiah(asked.price)}</span></span>
+              <button type="button" disabled={sending || remaining === 0} onClick={() => void send(productShareText(asked.name, window.location.origin, productId)).then(sent => { if (sent) setAskedSent(true); })}
+                className="min-h-9 shrink-0 rounded border border-accent px-3 text-sm text-accent disabled:opacity-40">Kirim</button>
+            </div>
+          </div>
+        )}
         <div ref={bottom} />
       </div>
 
-      <form onSubmit={event => { event.preventDefault(); void send(draft); }}
+      <form onSubmit={event => { event.preventDefault(); void send(draft).then(sent => { if (sent) setDraft(''); }); }}
         className="sticky bottom-0 z-20 border-t border-neutral-200 bg-white px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2">
         {sendError && <p role="alert" className="pb-1 text-xs text-red-700">{sendError}</p>}
         {remaining !== null && remaining <= 3 && (
@@ -242,7 +226,7 @@ export function BuyerChatRoom({ orderId, uid }: { orderId: string; uid: string }
 
       <BottomSheet open={productsOpen} onOpenChange={setProductsOpen} title="Kirim Produk">
         {shareable.length === 0 ? (
-          <p className="py-6 text-center text-sm text-neutral-500">Belum ada produk di pesanan atau keranjangmu.</p>
+          <p className="py-6 text-center text-sm text-neutral-500">Belum ada produk di {shop ? '' : 'pesanan atau '}keranjangmu.</p>
         ) : (
           <div className="divide-y divide-neutral-100">
             {shareable.map(item => (

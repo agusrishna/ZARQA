@@ -25,4 +25,4 @@ export function useActiveVouchers() {
   return { vouchers, loading };
 }
 
-export { calcVoucherDiscount } from '@/lib/vouchers/discount';
+export { calcShippingDiscount, calcVoucherDiscount, isShippingVoucher } from '@/lib/vouchers/discount';

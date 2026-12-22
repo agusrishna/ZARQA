@@ -26,6 +26,8 @@ export function FinanceCsvButton({ period }: { period: FinancePeriod }) {
         pointsDiscount: order.financials.points_discount ?? 0,
         shippingFee: order.financials.shipping_fee,
         total: order.financials.total,
+        shippingDiscount: order.financials.shipping_discount ?? 0,
+        shippingVoucherCode: order.shippingVoucherCode,
       })));
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       const link = document.createElement('a');

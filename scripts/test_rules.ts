@@ -81,6 +81,10 @@ async function main() {
   check('staff CANNOT store a size guide over 2000 characters', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: 'x'.repeat(2001) })).then(() => true, () => false));
   check('warehouse_manager CAN set pre-order days, a minimum, and details', await assertSucceeds(updateDoc(doc(warehouse, 'products/p1'), { preorderDays: 7, minPerOrder: 2, attributes: { material: 'Sabrina' }, sizeChartUrl: 'https://example.com/a.jpg' })).then(() => true, () => false));
   for (const preorderDays of [2, 31, 7.5, '7']) check(`staff CANNOT set pre-order days to ${JSON.stringify(preorderDays)}`, await assertFails(updateDoc(doc(owner, 'products/p1'), { preorderDays })).then(() => true, () => false));
+  const size = { length: 30, width: 20, height: 5 };
+  check('warehouse_manager CAN set a parcel size and a schedule', await assertSucceeds(updateDoc(doc(warehouse, 'products/p1'), { dimensions_cm: size, publishAt: Timestamp.now() })).then(() => true, () => false));
+  for (const dimensions_cm of [{ length: 30 }, { ...size, height: 0 }, { ...size, width: 201 }, { ...size, extra: 1 }]) check(`staff CANNOT store the parcel size ${JSON.stringify(dimensions_cm)}`, await assertFails(updateDoc(doc(owner, 'products/p1'), { dimensions_cm })).then(() => true, () => false));
+  check('staff CANNOT store a text schedule', await assertFails(updateDoc(doc(owner, 'products/p1'), { publishAt: 'besok' })).then(() => true, () => false));
   check('staff CANNOT set a minimum above the maximum', await assertFails(updateDoc(doc(owner, 'products/p1'), { minPerOrder: 5, maxPerOrder: 4 })).then(() => true, () => false));
   check('staff CANNOT store details that are not a map', await assertFails(updateDoc(doc(owner, 'products/p1'), { attributes: 'Sabrina' })).then(() => true, () => false));
   check('staff CANNOT store a non-text size guide', await assertFails(updateDoc(doc(owner, 'products/p1'), { sizeGuide: { S: 48 } })).then(() => true, () => false));
@@ -250,6 +254,9 @@ async function main() {
   check('owner CANNOT schedule a campaign that already ended', await assertFails(setDoc(doc(owner, campaign), { ...campaignContent, startsAt: Timestamp.fromMillis(nowMs - 7200_000), endsAt: Timestamp.fromMillis(nowMs - 3600_000) })).then(() => true, () => false));
   check('owner CANNOT run a campaign over 90 days', await assertFails(setDoc(doc(owner, campaign), { ...campaignContent, endsAt: Timestamp.fromMillis(nowMs + 91 * 86400_000) })).then(() => true, () => false));
   check('owner CANNOT add extra campaign fields', await assertFails(setDoc(doc(owner, campaign), { ...campaignContent, html: '<script>' })).then(() => true, () => false));
+  check('owner CAN add a picture and an own page', await assertSucceeds(setDoc(doc(owner, campaign), { ...campaignContent, href: '/promo/c1', image: 'https://firebasestorage.googleapis.com/x.jpg', story: 'Isi', productIds: ['p1'] })).then(() => true, () => false));
+  check('owner CANNOT link to another campaign page', await assertFails(setDoc(doc(owner, campaign), { ...campaignContent, href: '/promo/c2' })).then(() => true, () => false));
+  check('campaign page CANNOT hold over 12 products', await assertFails(setDoc(doc(owner, campaign), { ...campaignContent, productIds: Array.from({ length: 13 }, (_, i) => `p${i}`) })).then(() => true, () => false));
   check('customer CANNOT delete a campaign', await assertFails(deleteDoc(doc(customer, campaign))).then(() => true, () => false));
   check('owner CAN delete a campaign', await assertSucceeds(deleteDoc(doc(owner, campaign))).then(() => true, () => false));
 
@@ -411,6 +418,55 @@ async function main() {
   ]).then(() => true, () => false));
   check('payout CAN be cancelled once', await assertSucceeds(updateDoc(doc(owner, 'zarqa_payouts/x1'), { voidedAt: serverTimestamp(), voidedBy: 'owner-uid' })).then(() => true, () => false));
   check('payout CANNOT be cancelled twice', await assertFails(updateDoc(doc(finance, 'zarqa_payouts/x1'), { voidedAt: serverTimestamp(), voidedBy: 'finance-uid' })).then(() => true, () => false));
+
+  const cost = (createdBy: string, extra = {}) => ({ kind: 'refund', date: '2026-12-20', amount: 25000, orderId: '', note: '', createdBy, createdAt: serverTimestamp(), ...extra });
+  check('finance CAN record a refund', await assertSucceeds(setDoc(doc(finance, 'zarqa_finance_entries/x1'), cost('finance-uid'))).then(() => true, () => false));
+  check('support CANNOT record or read finance entries', await Promise.all([
+    assertFails(setDoc(doc(supportOnly, 'zarqa_finance_entries/x2'), cost('support-only'))),
+    assertFails(getDoc(doc(supportOnly, 'zarqa_finance_entries/x1'))),
+  ]).then(() => true, () => false));
+  check('finance entry CANNOT be invalid, edited or deleted', await Promise.all([
+    assertFails(setDoc(doc(finance, 'zarqa_finance_entries/x3'), cost('finance-uid', { kind: 'salary' }))),
+    assertFails(setDoc(doc(finance, 'zarqa_finance_entries/x3'), cost('finance-uid', { amount: -1 }))),
+    assertFails(setDoc(doc(finance, 'zarqa_finance_entries/x3'), cost('owner-uid'))),
+    assertFails(updateDoc(doc(finance, 'zarqa_finance_entries/x1'), { amount: 1 })),
+    assertFails(deleteDoc(doc(owner, 'zarqa_finance_entries/x1'))),
+  ]).then(() => true, () => false));
+  check('finance entry CAN be cancelled once', await assertSucceeds(updateDoc(doc(finance, 'zarqa_finance_entries/x1'), { voidedAt: serverTimestamp(), voidedBy: 'finance-uid' })).then(() => true, () => false));
+  check('finance entry CANNOT be cancelled twice', await assertFails(updateDoc(doc(owner, 'zarqa_finance_entries/x1'), { voidedAt: serverTimestamp(), voidedBy: 'owner-uid' })).then(() => true, () => false));
+
+  // Questions to the shop: same promises as order messages.
+  const shopChat = 'zarqa_shop_chats/customer-uid';
+  const words = (sender: string, authorId: string, extra = {}) => ({ sender, authorId, text: 'Ukuran L ada?', createdAt: serverTimestamp(), ...extra });
+  const ask = (id: string, count: Record<string, unknown>, extra = {}) => {
+    const batch = writeBatch(customer);
+    batch.set(doc(customer, `${shopChat}/messages/${id}`), words('buyer', 'customer-uid', extra));
+    batch.set(doc(customer, `${shopChat}/chat_limits/buyer`), { lastMessageId: id, ...count });
+    return batch.commit();
+  };
+  check('buyer CANNOT ask the shop without the counter', await assertFails(setDoc(doc(customer, `${shopChat}/messages/s0`), words('buyer', 'customer-uid'))).then(() => true, () => false));
+  check('buyer CAN ask the shop', await assertSucceeds(ask('s1', { windowStart: serverTimestamp(), count: 1 })).then(() => true, () => false));
+  check('buyer CANNOT restart the hourly count early', await assertFails(ask('s2', { windowStart: serverTimestamp(), count: 1 })).then(() => true, () => false));
+  const started = (await getDoc(doc(customer, `${shopChat}/chat_limits/buyer`))).data()?.windowStart;
+  check('buyer CAN send a second question with their own photo', await assertSucceeds(ask('s2', { windowStart: started, count: 2 }, { photo: 'chat_photos/customer-uid/shop-customer-uid/s2.jpg' })).then(() => true, () => false));
+  check('buyer CANNOT point a photo at another path', await assertFails(ask('s3', { windowStart: started, count: 3 }, { photo: 'chat_photos/other-uid/shop-other-uid/s3.jpg' })).then(() => true, () => false));
+  check('support CAN read and answer shop questions', await Promise.all([
+    assertSucceeds(getDoc(doc(supportOnly, `${shopChat}/messages/s1`))),
+    assertSucceeds(setDoc(doc(supportOnly, `${shopChat}/messages/r1`), words('staff', 'support-only'))),
+  ]).then(() => true, () => false));
+  check('shop questions stay private and unchanged', await Promise.all([
+    assertFails(getDoc(doc(warehouseStaff, `${shopChat}/messages/s1`))),
+    assertFails(getDoc(doc(anon, `${shopChat}/messages/s1`))),
+    assertFails(setDoc(doc(customer, `${shopChat}/messages/f1`), words('staff', 'customer-uid'))),
+    assertFails(setDoc(doc(customer, 'zarqa_shop_chats/other-uid/messages/f2'), words('buyer', 'customer-uid'))),
+    assertFails(updateDoc(doc(customer, `${shopChat}/messages/s1`), { text: 'Ubah' })),
+    assertFails(deleteDoc(doc(owner, `${shopChat}/messages/s1`))),
+  ]).then(() => true, () => false));
+  check('marketing CAN create a shipping voucher', await assertSucceeds(setDoc(doc(marketingOnly, 'vouchers/ONGKIRX'), { code: 'ONGKIRX', kind: 'shipping' })).then(() => true, () => false));
+  check('voucher kind CANNOT be unknown or change later', await Promise.all([
+    assertFails(setDoc(doc(marketingOnly, 'vouchers/ANEH'), { code: 'ANEH', kind: 'cashback' })),
+    assertFails(updateDoc(doc(marketingOnly, 'vouchers/ONGKIRX'), { kind: 'goods' })),
+  ]).then(() => true, () => false));
 
   await testEnv.cleanup();
 
