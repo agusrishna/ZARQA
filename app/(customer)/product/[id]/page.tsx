@@ -43,8 +43,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
       {tag.flash && (
         <p className="flex items-center justify-between gap-3 bg-accent px-4 py-2.5 text-sm text-white">
-          <span className="flex items-center gap-1 font-extrabold"><Zap size={16} className="fill-highlight text-highlight" aria-hidden="true" />FLASH SALE</span>
-          <span className="text-xs">{product.flashSale?.variantPrices && Object.keys(product.flashSale.variantPrices).length < product.variants.length ? 'Varian tertentu · ' : ''}Sampai {formatWibTime(tag.flash.endsAtMs)}</span>
+          <span className="flex shrink-0 items-center gap-1 font-extrabold"><Zap size={16} className="fill-highlight text-highlight" aria-hidden="true" />FLASH SALE</span>
+          <span className="text-right text-xs">{product.flashSale?.variantPrices && Object.keys(product.flashSale.variantPrices).length < product.variants.length ? 'Varian tertentu · ' : ''}Sampai {formatWibTime(tag.flash.endsAtMs)}</span>
         </p>
       )}
       <div className="space-y-2 p-4">

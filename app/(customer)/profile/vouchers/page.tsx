@@ -2,8 +2,7 @@
 
 import { Ticket } from 'lucide-react';
 import { useActiveVouchers } from '@/lib/data/vouchers';
-import { formatRupiah } from '@/lib/format';
-import { voucherLabel } from '@/lib/vouchers/label';
+import { minSpendLabel, voucherLabel } from '@/lib/vouchers/label';
 import { scopeLabel } from '@/lib/vouchers/scope';
 
 export default function CustomerVouchersPage() {
@@ -24,7 +23,7 @@ export default function CustomerVouchersPage() {
               {scopeLabel(voucher) && <p className="text-xs text-neutral-700">{scopeLabel(voucher)}</p>}
               <p className="text-xs text-neutral-500">
                 {voucherLabel(voucher)}
-                {' · '}Min. belanja {formatRupiah(voucher.minSpend)}
+                {' · '}{minSpendLabel(voucher.minSpend)}
               </p>
             </div>
           </div>

@@ -36,7 +36,7 @@ function Inbox() {
       <h1 className="text-lg font-semibold text-neutral-900 max-lg:sr-only">Chat pembeli</h1>
       <label className="flex items-center gap-2 rounded-lg bg-white px-3">
         <Search size={18} className="text-neutral-500" aria-hidden="true" /><span className="sr-only">Cari chat</span>
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama pembeli, nomor pesanan, atau pesan" className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama atau nomor pesanan" className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none" />
       </label>
       <div className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-sm">
         <p className="min-w-0 text-neutral-700">

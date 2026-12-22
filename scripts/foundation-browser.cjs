@@ -53,6 +53,8 @@ async function phone(browser, label) {
   });
   return page;
 }
+// Pages that only send the visitor on.
+const REDIRECTS = {'/seller': '/seller/dashboard', '/chat': '/chat/toko'};
 async function logIn(page, email) {
   await page.goto(ORIGIN + '/login');
   await page.getByPlaceholder('Email').fill(email);
@@ -90,7 +92,7 @@ async function look(page, who, path, offered = false) {
       unnamed: [...document.querySelectorAll('button, a[href]')].filter(node => node.offsetParent && !node.textContent.trim() && !node.getAttribute('aria-label') && !node.getAttribute('title') && !node.querySelector('img[alt]:not([alt=""]), svg[aria-label], title')).map(node => node.outerHTML.slice(0, 160)),
     }));
     const landed = new URL(page.url()).pathname;
-    if (landed !== path.split('?')[0] && !(path === '/seller' && landed === '/seller/dashboard')) note(label, 'went to ' + landed);
+    if (landed !== path.split('?')[0] && landed !== REDIRECTS[path]) note(label, 'went to ' + landed);
     if (state.wide > 1) { note(label, `${state.wide}px wider than the screen`); await page.screenshot({path: join(SHOTS, label.replace(/\W+/g, '-') + '.png')}); }
     if (state.unnamed.length) note(label, `${state.unnamed.length} buttons without a name: ${state.unnamed[0]}`);
     const bad = state.text.match(/Application error|Internal Server Error|belum bisa dimuat|gagal dimuat|permission-denied|Missing or insufficient|\bNaN\b|\bundefined\b|\[object Object\]|Invalid Date/i);

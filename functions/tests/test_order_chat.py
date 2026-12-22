@@ -124,6 +124,17 @@ def test_order_and_shop_messages_share_one_thread():
 
 
 @emulator
+def test_a_late_message_still_brings_its_order():
+    from services.order_chat import record_message, record_shop_message
+
+    db, order_id, uid = _buyer_with_order()
+    record_shop_message(uid, 'new', buyer('Baru', T1 + HOUR))
+    assert record_message(order_id, 'old', buyer('Lama', T1)) == (False, False)
+    thread = db.collection('order_chats').document(f'shop-{uid}').get().to_dict()
+    assert (thread['orderIds'], thread['lastText'], thread['waitingCount']) == ([order_id], 'Baru', 1)
+
+
+@emulator
 def test_automatic_reply_is_written_once_and_keeps_the_wait():
     from services.order_chat import record_shop_message
 

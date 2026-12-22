@@ -39,7 +39,7 @@ export function MessageList({ messages, viewer, nowMs, more, onMore }: {
           </div>
         );
       })}
-      <div ref={bottom} className="scroll-mb-40" />
+      <div ref={bottom} className="scroll-mb-60" />
     </div>
   );
 }

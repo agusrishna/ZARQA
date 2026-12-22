@@ -8,3 +8,5 @@ export function voucherLabel(voucher: Pick<Voucher, 'kind' | 'discountType' | 'd
   if (shipping && percent && voucher.discountValue === 100 && !voucher.maxDiscount) return 'Gratis ongkir';
   return `${shipping ? 'Potongan ongkir' : 'Diskon'} ${percent ? `${voucher.discountValue}%` : formatRupiah(voucher.discountValue)}`;
 }
+
+export const minSpendLabel = (minSpend: number) => (minSpend > 0 ? `Min. belanja ${formatRupiah(minSpend)}` : 'Tanpa minimum belanja');

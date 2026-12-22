@@ -137,23 +137,28 @@ def _record(db, user_id, message_id, message, order_id=None):
         # A retried trigger must not count the message twice.
         if current.get('lastMessageId') == message_id:
             return True, current.get('startedWaitId') == message_id
-        # Triggers can arrive out of order; keep the newest message.
+        card = message.get('card') or {}
+        about = order_id or (card.get('id') if card.get('type') == 'order' else None)
+        order_ids = list(dict.fromkeys([*current['orderIds'], *([about] if about else [])]))
+        # Triggers can arrive out of order; keep the newest message, but still
+        # note the order, or its messages would never show in the conversation.
         last, at = current.get('lastMessageAt'), message.get('createdAt')
         if last is not None and at is not None and at < last:
+            if order_ids != current['orderIds']:
+                transaction.set(thread_ref, {**current, 'orderId': room_id, 'userId': user_id, 'orderIds': order_ids})
+                for old in found:
+                    if old.id != room_id:
+                        transaction.delete(old.reference)
             return False, False
 
         reply = auto_reply(settings, message, current) if message.get('sender') == 'buyer' and at is not None else None
         thread = next_thread(current, message, needs_reply=not reply or reply[0] != 'faq')
         starts_wait = thread['awaitingReply'] and not current['awaitingReply']
-        thread.update({'orderId': room_id, 'userId': user_id, 'lastMessageId': message_id})
+        thread.update({'orderId': room_id, 'userId': user_id, 'lastMessageId': message_id, 'orderIds': order_ids})
         if starts_wait:
             thread['startedWaitId'] = message_id
         if name:
             thread['buyerName'] = name
-        card = message.get('card') or {}
-        about = order_id or (card.get('id') if card.get('type') == 'order' else None)
-        if about and about not in thread['orderIds']:
-            thread['orderIds'] = [*thread['orderIds'], about]
         if reply:
             kind, text = reply
             thread['autoAt'] = {**(current.get('autoAt') or {}), kind: at}

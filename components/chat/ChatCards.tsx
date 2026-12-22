@@ -13,7 +13,7 @@ import { formatRupiah } from '@/lib/format';
 import { ORDER_STATUS_LABEL } from '@/lib/chat/replyTemplates';
 import type { Order } from '@/lib/types/order';
 import type { Voucher } from '@/lib/types/voucher';
-import { voucherLabel } from '@/lib/vouchers/label';
+import { minSpendLabel, voucherLabel } from '@/lib/vouchers/label';
 import { scopeLabel } from '@/lib/vouchers/scope';
 
 function useLiveDoc<T>(path: string) {
@@ -68,7 +68,7 @@ function VoucherCard({ code }: { code: string }) {
       <TicketPercent size={30} className="shrink-0 text-accent" aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-neutral-900">{voucherLabel(voucher)}</span>
-        <span className="block text-xs text-neutral-600">Min. belanja {formatRupiah(voucher.minSpend)}</span>
+        <span className="block text-xs text-neutral-600">{minSpendLabel(voucher.minSpend)}</span>
         {scopeLabel(voucher) && <span className="block text-xs text-neutral-600">{scopeLabel(voucher)}</span>}
         <span className="block truncate text-xs font-medium text-accent">{live ? code : 'Sudah berakhir'}</span>
       </span>

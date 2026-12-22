@@ -14,8 +14,7 @@ import { MessageList } from '@/components/chat/MessageList';
 import { ProductPicker } from '@/components/seller/promo/ProductPicker';
 import { Avatar, ErrorNote, Loading } from '@/components/seller/SellerUi';
 import { BottomSheet } from '@/components/ui/BottomSheet';
-import { formatRupiah } from '@/lib/format';
-import { voucherLabel } from '@/lib/vouchers/label';
+import { minSpendLabel, voucherLabel } from '@/lib/vouchers/label';
 import { scopeLabel } from '@/lib/vouchers/scope';
 
 type Sheet = 'products' | 'orders' | 'vouchers' | 'templates';
@@ -149,7 +148,7 @@ function VoucherSheet({ disabled, onPick }: { disabled: boolean; onPick: (code: 
       {vouchers.map((voucher) => (
         <div key={voucher.code} className="flex items-center gap-3 py-2.5 text-sm">
           <span className="min-w-0 flex-1"><span className="block font-medium text-neutral-900">{voucher.code} · {voucherLabel(voucher)}</span>
-            <span className="block text-xs text-neutral-600">Min. belanja {formatRupiah(voucher.minSpend)}{scopeLabel(voucher) && ` · ${scopeLabel(voucher)}`}</span></span>
+            <span className="block text-xs text-neutral-600">{minSpendLabel(voucher.minSpend)}{scopeLabel(voucher) && ` · ${scopeLabel(voucher)}`}</span></span>
           <button type="button" disabled={disabled} aria-label={`Kirim voucher ${voucher.code}`} onClick={() => onPick(voucher.code)} className={sendButton}>Kirim</button>
         </div>
       ))}
