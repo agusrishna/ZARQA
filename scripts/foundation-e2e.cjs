@@ -52,13 +52,19 @@ async function person(label, roles) {
   return {uid, email, token: await signIn(email)};
 }
 
-async function call(name, who, data) {
+async function call(name, who, data, again = true) {
   const response = await fetch(FUNCTIONS + name, {
     method: 'POST',
     headers: {'content-type': 'application/json', ...(who ? {authorization: 'Bearer ' + who.token} : {})},
     body: JSON.stringify({data}),
   });
   const body = await response.json().catch(() => ({}));
+  // The emulator, not the function, answers with the bare socket error. Like a
+  // buyer's app, repeat the same request once; a function that keeps dying still fails.
+  if (again && !response.ok && !body.error && body.code === 'ECONNRESET') {
+    console.log(`note  ${name}: the emulator dropped the connection, asking once more`);
+    return call(name, who, data, false);
+  }
   if (!response.ok) throw Object.assign(new Error(`${name}: ${body.error?.status} ${body.error?.message}`), {status: body.error?.status, http: response.status, text: body.error?.message});
   return body.result;
 }
