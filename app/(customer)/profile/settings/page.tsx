@@ -6,6 +6,8 @@ import { signOut } from 'firebase/auth';
 import { ChevronRight } from 'lucide-react';
 import { auth } from '@/lib/firebase/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { PushSwitch } from '@/components/PushSwitch';
+import { forgetDevice } from '@/lib/push/device';
 import { NotificationSettings } from '@/components/customer/NotificationSettings';
 
 const ACCOUNT = [
@@ -49,6 +51,7 @@ export default function AccountSettingsPage() {
 
   async function handleSignOut() {
     await fetch('/api/session', { method: 'DELETE' });
+    await forgetDevice();
     await signOut(auth);
     router.push('/');
   }
@@ -63,7 +66,7 @@ export default function AccountSettingsPage() {
       <Group title="Akun Saya" items={ACCOUNT} />
       <section aria-label="Notifikasi">
         <h2 className="px-4 pb-1 pt-4 text-xs font-medium text-neutral-500">Notifikasi</h2>
-        <div className="bg-white p-4"><NotificationSettings uid={user.uid} /></div>
+        <div className="grid gap-3 bg-white p-4"><PushSwitch uid={user.uid} audience="buyer" /><NotificationSettings uid={user.uid} /></div>
       </section>
       <Group title="Bantuan" items={HELP} />
       <div className="p-4">

@@ -128,6 +128,7 @@ Sebelum menjalankan workflow Functions staging pertama kali, pemilik project per
 | CI `zarqa-staging-deploy` | `roles/cloudfunctions.developer` dan role kustom `zarqaStagingFunctionIamSetter` (`cloudfunctions.functions.setIamPolicy`) | Project, hanya sementara dengan kondisi waktu untuk deploy HTTPS Functions |
 | CI `zarqa-staging-deploy` | `roles/cloudscheduler.admin` | Project, hanya sementara untuk empat fungsi terjadwal |
 | CI `zarqa-staging-deploy` | Role kustom `zarqaStagingRunIamSetter` (`run.services.getIamPolicy`, `run.services.setIamPolicy`) | Binding per Cloud Run service `zarqa-staging-*`; tidak pada project |
+| Runtime `zarqa-staging-functions` | Role kustom `zarqaStagingAiPush` (`aiplatform.endpoints.predict`, `cloudmessaging.messages.create`) | Project, tetap; disetujui pemilik 23 Desember 2026 untuk bantuan AI, promo otomatis, dan notifikasi HP. Produksi butuh role yang sama untuk `zarqa-functions` |
 | Runtime `zarqa-staging-functions` | `roles/secretmanager.secretAccessor` | **Hanya** pada empat secret `ZARQA_STAGING_*` |
 | CI `zarqa-staging-deploy` | `roles/secretmanager.viewer` | **Hanya** pada empat secret `ZARQA_STAGING_*`; Firebase CLI memeriksa versi dan policy secret. Bila CLI meminta `setIamPolicy` meski akses runtime sudah ada, beri `roles/secretmanager.admin` pada keempat secret itu saja |
 

@@ -11,6 +11,7 @@ const SECTIONS: LegalSection[] = [
     'Belanja: isi keranjang, produk favorit, pesanan, status pembayaran, poin, voucher, dan ulasan.',
     'Percakapan: pesan dan foto yang kamu kirim lewat chat, serta alasan dan foto pengajuan retur.',
     'Rekening refund: nama bank, nomor, dan nama pemilik rekening, hanya kalau refund harus dikirim lewat transfer. Data ini dihapus setelah refund tercatat selesai.',
+    'Notifikasi HP: kode perangkat dari browser, hanya kalau kamu menyalakannya. Kode ini dihapus saat kamu mematikannya, keluar, atau menghapus akun.',
     'Kunjungan: jumlah halaman yang dibuka, asal kunjungan, dan kecepatan halaman dengan kode acak, tanpa nama atau alamat IP.',
   ] },
   { title: 'Untuk apa data dipakai', text: 'Kami memproses data untuk menjalankan pesananmu, memenuhi kewajiban pembukuan, dan menjaga keamanan toko. Pengumuman promosi hanya dikirim kalau kamu menyetujuinya, dan bisa dimatikan kapan saja di Pengaturan Akun.', points: [
@@ -23,6 +24,8 @@ const SECTIONS: LegalSection[] = [
     'Midtrans, untuk memproses pembayaran. Data kartu kamu isi langsung di halaman Midtrans dan tidak kami simpan.',
     'Biteship dan kurir yang kamu pilih, untuk mengantar paket.',
     'Google (Firebase dan Google Cloud), sebagai tempat aplikasi dan data disimpan. Sebagian pemrosesan berjalan di server di luar Indonesia.',
+    'Google juga memproses isi chat dan data pesanan terkait lewat layanan AI saat staf meminta konsep balasan. Nama, nomor telepon, dan alamat dari akunmu tidak ikut dikirim, dan staf memeriksa konsep itu sebelum membalas.',
+    'Layanan notifikasi browser atau HP kamu (Google, Apple, atau Mozilla), untuk mengantar notifikasi yang kamu nyalakan.',
     'Pihak berwenang, kalau diwajibkan oleh hukum.',
   ] },
   { title: 'Berapa lama data disimpan', points: [

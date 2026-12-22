@@ -11,6 +11,8 @@ from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
+from services.push import push_to_buyers
+
 # Marks ZARQA notices. The Firebase project is shared with other apps, so
 # cleanup only ever deletes documents that carry this marker.
 NOTICE_SOURCE = 'zarqa_order'
@@ -132,16 +134,17 @@ def deliver_order_notices(order_id, before, after):
         return 0
     muted = muted_kinds(db, uid)
     inbox = db.collection('users').document(uid).collection('notifications')
-    created = 0
+    created = []
     for notice_id, fields in notices:
         if fields['kind'] in muted:
             continue
         try:
             inbox.document(notice_id).create({**fields, 'source': NOTICE_SOURCE, 'read': False, 'createdAt': firestore.SERVER_TIMESTAMP})
-            created += 1
+            created.append((notice_id, fields))
         except AlreadyExists:
             pass
-    return created
+    push_to_buyers(db, [uid], created)
+    return len(created)
 
 
 def _is_buyer_notice(reference):

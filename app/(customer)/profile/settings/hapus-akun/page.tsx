@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { signOut } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
+import { forgetDevice } from '@/lib/push/device';
 import { auth } from '@/lib/firebase/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { BLOCK_REASONS, requestDeletion, useDeletionRequest, withdrawDeletion } from '@/lib/data/accountDeletion';
@@ -30,7 +31,7 @@ export default function DeleteAccountPage() {
     if ((status === 'done' || status === 'photos') && waiting.current) {
       waiting.current = false;
       fetch('/api/session', { method: 'DELETE' }).catch(() => {})
-        .then(() => signOut(auth)).then(() => router.replace('/'));
+        .then(forgetDevice).then(() => signOut(auth)).then(() => router.replace('/'));
     }
   }, [status, router]);
 

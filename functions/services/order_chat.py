@@ -20,6 +20,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 
 from services.buyer_notifications import muted_kinds
 from services.chat_auto import WIB, auto_reply
+from services.push import push_to_buyers
 from services.staff_notifications import question_notice, write_staff_notices
 
 PREVIEW_CHARS = 140
@@ -188,6 +189,7 @@ def _record(db, user_id, message_id, message, order_id=None):
             (db.collection('users').document(user_id).collection('notifications').document(notice_id)
              .create({**fields, 'source': NOTICE_SOURCE, 'read': False, 'createdAt': firestore.SERVER_TIMESTAMP}))
             created = True
+            push_to_buyers(db, [user_id], [notice])
         except AlreadyExists:
             pass
     return updated, created

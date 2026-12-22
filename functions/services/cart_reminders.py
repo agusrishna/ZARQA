@@ -13,6 +13,7 @@ from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
+from services.push import push_to_buyers
 from services.buyer_notifications import NOTICE_SOURCE, muted_kinds
 
 KIND = 'cart'
@@ -61,6 +62,7 @@ def send_cart_reminders(db, now_ms=None, limit=MAX_PER_RUN):
                 'link': '/cart', 'read': False, 'createdAt': firestore.SERVER_TIMESTAMP,
             })
             sent += 1
+            push_to_buyers(db, [uid], [(notice_id, {'title': title, 'body': body, 'link': '/cart'})])
         except AlreadyExists:
             pass
     return sent

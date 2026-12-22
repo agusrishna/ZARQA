@@ -132,6 +132,21 @@ service cloud.firestore {
 
     // A single ZARQA-owned merchandising document. This does not overlap
     // with generic collections used by other apps in the shared project.
+    // Phones and browsers that asked for push notices. The id is the token's
+    // hash, so only a device that holds the token can register it.
+    match /zarqa_push_devices/{deviceId} {
+      allow get: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'token', 'staff', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.token is string && request.resource.data.token.size() >= 20 && request.resource.data.token.size() <= 4096
+        && request.resource.data.staff is bool
+        && (!request.resource.data.staff || isStaff())
+        && deviceId == hashing.sha256(request.resource.data.token).toHexString().lower() + (request.resource.data.staff ? '-staff' : '-buyer')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
     // Staff notices, written only by Cloud Functions (paid orders, buyer
     // questions, return requests, shipping problems).
     match /zarqa_staff_notices/{noticeId} {
@@ -611,6 +626,38 @@ service cloud.firestore {
     // How fast staff answer, per day. Functions count it.
     match /zarqa_chat_daily/{date} {
       allow read: if isOwner() || hasRole('customer_support') || hasRole('operations');
+      allow write: if false;
+    }
+
+    // AI help for staff; Functions refuse requests while it is off.
+    match /zarqa_settings/ai {
+      allow read: if isStaff();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['enabled', 'updatedAt'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Routine promotions: the owner's limits. Functions plan and set prices within them.
+    match /zarqa_settings/ai_promo {
+      function whole(key, low, high) {
+        return request.resource.data[key] is int && request.resource.data[key] >= low && request.resource.data[key] <= high;
+      }
+      allow read: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['daily', 'weekly', 'monthly', 'auto', 'maxPercent', 'minMargin', 'maxProducts', 'flashHour', 'flashHours', 'flashQuota', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['daily', 'weekly', 'monthly', 'auto', 'maxPercent', 'minMargin', 'maxProducts', 'flashHour', 'flashHours', 'flashQuota', 'updatedAt'])
+        && request.resource.data.daily is bool && request.resource.data.weekly is bool
+        && request.resource.data.monthly is bool && request.resource.data.auto is bool
+        && whole('maxPercent', 5, 50) && whole('minMargin', 0, 100) && whole('maxProducts', 1, 10)
+        && whole('flashHour', 0, 23) && whole('flashHours', 1, 24) && whole('flashQuota', 1, 100)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /zarqa_promo_plans/{planId} {
+      allow read: if isOwner();
       allow write: if false;
     }
 

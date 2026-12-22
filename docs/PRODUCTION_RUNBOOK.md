@@ -20,7 +20,7 @@ Pemilik mengerjakan langkah bertanda (P), karena menyangkut tagihan, kunci, atau
 1. (P) Ubah Environment type `zarqa-webshop` ke Production dan pasang billing dengan batas anggaran.
 2. Buat Firestore `(default)` di `asia-southeast2` dengan delete protection dan PITR. **Lokasi tidak bisa diganti setelah dibuat.**
 3. Buat bucket Storage bawaan di `asia-southeast2`, Web App yang tertaut ke bucket itu, dan App Check. Aktifkan Auth email dan password.
-4. Buat akun layanan terpisah untuk CI, web, dan Functions. Akun Functions harus bernama `zarqa-functions` dan butuh `roles/run.invoker` pada setiap layanan trigger Firestore dan scheduler; tanpa itu trigger gagal dengan 403 walau statusnya `ACTIVE`. Buat juga pool OIDC yang hanya menerima repo ini, branch `main`, dan environment `production`.
+4. Buat akun layanan terpisah untuk CI, web, dan Functions. Akun Functions harus bernama `zarqa-functions` dan butuh `roles/run.invoker` pada setiap layanan trigger Firestore dan scheduler; tanpa itu trigger gagal dengan 403 walau statusnya `ACTIVE`. Untuk notifikasi HP dan bantuan AI, akun itu juga butuh `cloudmessaging.messages.create` dan `aiplatform.endpoints.predict`, dan API FCM serta Vertex AI harus aktif. Buat juga pool OIDC yang hanya menerima repo ini, branch `main`, dan environment `production`.
 5. (P) Buat environment GitHub `production` dengan pemilik sebagai penyetuju wajib, lalu isi:
    - variabel `FIREBASE_PRODUCTION_PROJECT=zarqa-webshop`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, dan `GCP_DEPLOY_SERVICE_ACCOUNT`;
    - secret `ZARQA_PRODUCTION_ORIGIN_CONTACT_NAME`, `ZARQA_PRODUCTION_ORIGIN_CONTACT_PHONE`, `ZARQA_PRODUCTION_ORIGIN_ADDRESS`, dan `ZARQA_PRODUCTION_ORIGIN_DISTRICT_ID`.

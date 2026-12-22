@@ -6,8 +6,8 @@ const runtime = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.co
 
 function inventory() {
   const functions = [], jobs = [], services = [];
-  for (let i = 0; i < 45; i++) {
-    const short = `zarqa-staging-${i < 24 ? 'http' : i < 28 ? 'schedule' : 'event'}_${i}`;
+  for (let i = 0; i < 46; i++) {
+    const short = `zarqa-staging-${i < 25 ? 'http' : i < 29 ? 'schedule' : 'event'}_${i}`;
     const service = short.replaceAll('_', '-');
     const uri = `https://${service}.example.run.app`;
     const fn = {
@@ -16,11 +16,11 @@ function inventory() {
       labels: {'firebase-functions-codebase': 'zarqa-staging'},
       serviceConfig: {serviceAccountEmail: runtime, uri},
     };
-    if (i >= 28) fn.eventTrigger = {
+    if (i >= 29) fn.eventTrigger = {
       eventFilters: [{attribute: 'database', value: 'zarqa-staging'}],
       serviceAccountEmail: runtime,
     };
-    if (i >= 24 && i < 28) {
+    if (i >= 25 && i < 29) {
       fn.labels['deployment-scheduled'] = 'true';
       jobs.push({
         name: `projects/zarqa-erp-system/locations/us-central1/jobs/firebase-schedule-${short}-us-central1`,
@@ -38,7 +38,7 @@ function inventory() {
 test('only ZARQA HTTPS services become public', () => {
   const {functions, jobs, services} = inventory();
   const result = plan(functions, jobs, services);
-  assert.equal(result.public.length, 24);
+  assert.equal(result.public.length, 25);
   assert.equal(result.scheduled.length, 4);
   assert.equal(result.event.length, 17);
   assert.ok(result.public.every(name => name.startsWith('zarqa-staging-http-')));
@@ -53,7 +53,7 @@ test('refuses a scheduler that targets another identity', () => {
 
 test('refuses an event trigger on the default Firestore database', () => {
   const {functions, jobs, services} = inventory();
-  functions[28].eventTrigger.eventFilters[0].value = '(default)';
+  functions[29].eventTrigger.eventFilters[0].value = '(default)';
   assert.throws(() => plan(functions, jobs, services), /Event trigger is not isolated/);
 });
 

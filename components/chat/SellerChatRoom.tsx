@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, NotebookPen, Package, ShoppingBag, TicketPercent } from 'lucide-react';
+import { ChevronRight, NotebookPen, Package, ShoppingBag, Sparkles, TicketPercent } from 'lucide-react';
 import { MESSAGES_PAGE, MESSAGE_MAX_CHARS, sendChatMessage, useBuyerOrders, useBuyerThread, useChatMessages, type Outgoing } from '@/lib/data/shopChat';
 import { learnFromUse, useReplyTemplates } from '@/lib/data/replyTemplates';
+import { aiErrorText, askReplyDraft, useAiEnabled } from '@/lib/data/aiAssist';
 import { useActiveProductsQuery } from '@/lib/data/useProducts';
 import { useActiveVouchers } from '@/lib/data/vouchers';
 import { applyTemplate, insertIntoDraft, sortTemplates, suggestTemplates, templatesWithoutOrder, type ReplyContext, type ReplyTemplate } from '@/lib/chat/replyTemplates';
@@ -31,6 +32,9 @@ export function SellerChatRoom({ buyerId, uid, orderId }: { buyerId: string; uid
   const [draft, setDraft] = useState('');
   const [used, setUsed] = useState<ReplyTemplate | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const { enabled: aiOn } = useAiEnabled();
+  const [drafting, setDrafting] = useState(false);
+  const [aiDraft, setAiDraft] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
   const [now] = useState(() => Date.now());
@@ -44,7 +48,23 @@ export function SellerChatRoom({ buyerId, uid, orderId }: { buyerId: string; uid
   const buyerText = messages?.findLast((m) => m.sender === 'buyer' && !m.card && !m.photo)?.text ?? '';
   const context: ReplyContext = { orderId: order?.id ?? '', buyerText, status: order?.status, waybill: order?.shipping.waybill_number, courier: order?.shipping.courier };
   const waiting = messages?.findLast((m) => !m.auto)?.sender === 'buyer';
+  const canDraft = aiOn === true && waiting && !draft;
   const suggestions = templates && waiting && !draft ? suggestTemplates(templates, context) : [];
+
+  async function draftWithAi() {
+    setSendError('');
+    setDrafting(true);
+    try {
+      const text = await askReplyDraft(buyerId, order?.id);
+      // Staff may have started typing while the draft was on its way.
+      setDraft((current) => current || text.slice(0, MESSAGE_MAX_CHARS));
+      setAiDraft(true);
+    } catch (cause) {
+      setSendError(aiErrorText(cause));
+    } finally {
+      setDrafting(false);
+    }
+  }
 
   function pickTemplate(template: ReplyTemplate) {
     setSheet(null);
@@ -75,6 +95,7 @@ export function SellerChatRoom({ buyerId, uid, orderId }: { buyerId: string; uid
     if (used) learnFromUse(used, context).catch(() => undefined);
     setDraft('');
     setUsed(null);
+    setAiDraft(false);
   }
 
   return (
@@ -96,12 +117,13 @@ export function SellerChatRoom({ buyerId, uid, orderId }: { buyerId: string; uid
       </div>
 
       <div className="sticky bottom-0 z-10">
-        {suggestions.length > 0 && (
+        {(suggestions.length > 0 || canDraft) && (
           <div role="group" aria-label="Saran balasan" className="flex gap-2 overflow-x-auto bg-neutral-100/95 px-3 py-2">
+            {canDraft && <button type="button" onClick={() => void draftWithAi()} disabled={drafting} className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-sm font-medium text-white disabled:opacity-60"><Sparkles size={15} aria-hidden="true" />{drafting ? 'Menyusun…' : 'Buat balasan AI'}</button>}
             {suggestions.map(({ template, reason }) => <button key={template.id} type="button" onClick={() => pickTemplate(template)} title={reason} className="min-h-9 shrink-0 rounded-full border border-accent bg-white px-3 text-sm text-accent">{template.title}</button>)}
           </div>
         )}
-        <ChatComposer draft={draft} onDraft={(next) => { setDraft(next); setSendError(''); if (!next.trim()) setUsed(null); }} disabled={sending} error={sendError}
+        <ChatComposer draft={draft} onDraft={(next) => { setDraft(next); setSendError(''); if (!next.trim()) { setUsed(null); setAiDraft(false); } }} note={aiDraft && draft ? 'Konsep dari AI. Periksa dulu sebelum dikirim.' : undefined} disabled={sending} error={sendError}
           onSend={() => void sendDraft()} onPhoto={(photo) => deliver({ photo })}
           tools={[
             { label: 'Produk', icon: <ShoppingBag size={24} />, onClick: () => setSheet('products') },

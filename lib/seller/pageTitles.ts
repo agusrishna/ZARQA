@@ -29,6 +29,7 @@ const PAGES: Array<[pattern: RegExp, title: string, parent: string]> = [
   [/^\/seller\/vouchers$/, 'Voucher', '/seller/marketing'],
   [/^\/seller\/bundles$/, 'Paket dan kombo hemat', '/seller/marketing'],
   [/^\/seller\/flash-sale$/, 'Flash sale', '/seller/marketing'],
+  [/^\/seller\/promo-ai$/, 'Promo otomatis', '/seller/marketing'],
   [/^\/seller\/discounts$/, 'Diskon toko', '/seller/marketing'],
   [/^\/seller\/broadcasts$/, 'Siaran', '/seller/marketing'],
   [/^\/seller\/articles$/, 'Artikel', '/seller/marketing'],

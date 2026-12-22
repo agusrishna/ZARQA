@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth/AuthProvider';
 import { useRole } from '@/lib/auth/useRole';
 import { useShopCounts } from '@/lib/data/shopCounts';
 import { UNREAD_CAP, useStaffUnreadCount } from '@/lib/data/staffNotices';
+import { PushRefresh } from '@/components/PushRefresh';
 import { SELLER_TABS, sellerPage } from '@/lib/seller/pageTitles';
 import { cn } from '@/lib/cn';
 
@@ -63,6 +64,7 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-neutral-100">
+      <PushRefresh audience="staff" />
       <header className="sticky top-0 z-20 flex min-h-14 items-center gap-2 border-b border-neutral-200 bg-white px-2 lg:gap-4 lg:px-4 print:hidden">
         {!isTab && (
           <Link href={page.parent} aria-label="Kembali" className={cn(iconButton, 'text-accent lg:hidden')}><ArrowLeft size={22} aria-hidden="true" /></Link>

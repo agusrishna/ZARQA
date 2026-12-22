@@ -12,6 +12,8 @@ from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
+from services.push import push_to_staff
+
 COLLECTION = 'zarqa_staff_notices'
 STAFF_NOTICE_SOURCE = 'zarqa_staff'
 RETENTION_DAYS = 90
@@ -95,15 +97,16 @@ def question_notice(order_id, message_id, message):
 
 
 def write_staff_notices(db, notices):
-    created = 0
+    created = []
     for notice_id, fields in notices:
         try:
             db.collection(COLLECTION).document(notice_id).create(
                 {**fields, 'source': STAFF_NOTICE_SOURCE, 'createdAt': firestore.SERVER_TIMESTAMP})
-            created += 1
+            created.append((notice_id, fields))
         except AlreadyExists:
             pass
-    return created
+    push_to_staff(db, created)
+    return len(created)
 
 
 def deliver_staff_order_notices(order_id, before, after):
