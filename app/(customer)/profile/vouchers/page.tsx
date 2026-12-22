@@ -3,6 +3,7 @@
 import { Ticket } from 'lucide-react';
 import { useActiveVouchers } from '@/lib/data/vouchers';
 import { formatRupiah } from '@/lib/format';
+import { scopeLabel } from '@/lib/vouchers/scope';
 
 export default function CustomerVouchersPage() {
   const { vouchers, loading } = useActiveVouchers();
@@ -19,6 +20,7 @@ export default function CustomerVouchersPage() {
             <Ticket size={24} className="text-accent" />
             <div>
               <p className="text-sm font-bold text-neutral-900">{voucher.code}</p>
+              {scopeLabel(voucher) && <p className="text-xs text-neutral-700">{scopeLabel(voucher)}</p>}
               <p className="text-xs text-neutral-500">
                 {voucher.kind === 'shipping' && voucher.discountType === 'percentage' && voucher.discountValue === 100 && !voucher.maxDiscount
                   ? 'Gratis ongkir'

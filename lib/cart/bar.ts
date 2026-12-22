@@ -6,13 +6,13 @@ export function lineKey(item: { productId: string; sku: string }) {
   return JSON.stringify([item.productId, item.sku]);
 }
 
-/** The voucher that saves the most on this subtotal, as Shopee preselects it. */
-export function bestVoucher(vouchers: Voucher[], subtotal: number): Voucher | null {
+/** The voucher that saves the most on what it counts, as Shopee preselects it. */
+export function bestVoucher(vouchers: Voucher[], baseOf: (voucher: Voucher) => number): Voucher | null {
   let best: Voucher | null = null;
   let bestDiscount = 0;
   for (const voucher of vouchers) {
     if (isShippingVoucher(voucher)) continue; // Applied at checkout, once the fee is known.
-    const discount = calcVoucherDiscount(voucher, subtotal);
+    const discount = calcVoucherDiscount(voucher, baseOf(voucher));
     if (discount > bestDiscount) {
       best = voucher;
       bestDiscount = discount;

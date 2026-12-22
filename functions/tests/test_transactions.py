@@ -551,6 +551,58 @@ def test_flash_sale_price_claims_and_returns_quota(shop):
     assert ref.get().get('flashSale')['sold'] == 1
 
 
+def test_variant_flash_sale_and_shop_discount(shop):
+    import datetime
+    ref, buy, _ = shop
+    now = datetime.datetime.now(datetime.timezone.utc)
+    window = {'startsAt': now - datetime.timedelta(hours=1), 'endsAt': now + datetime.timedelta(hours=1)}
+    ref.update({'variants': [{'sku': sku, 'size': sku, 'color': 'blue', 'stock': 5, 'reserved': 0} for sku in 'SML'],
+                'flashSale': {'id': 'fs-var-1', 'price': 70000, **window, 'quota': 1, 'sold': 0,
+                              'variantPrices': {'M': 70000}, 'variantQuotas': {'M': 1}, 'variantSold': {}},
+                'promo': {'id': 'pd-var-1', 'name': 'Diskon', **window, 'prices': {'S': 90000, 'M': 95000}}})
+    first = buy('SML')
+    assert first['total'] == 90000 + 70000 + 100000 + 15000
+    order = db.collection('orders').document(first['order_id']).get().to_dict()
+    assert {i['sku']: (i.get('flash_sale_id'), i.get('promo_id'), i.get('regular_price')) for i in order['items']} == {
+        'S': (None, 'pd-var-1', 100000), 'M': ('fs-var-1', None, 100000), 'L': (None, None, None)}
+    assert ref.get().get('flashSale')['variantSold'] == {'M': 1}
+    # This variant's quota is gone, so the shop discount takes over.
+    assert buy('M')['total'] == 95000 + 15000
+    ledger.apply_webhook(first['order_id'], first['order_id'], 'expire', first['total'])
+    flash = ref.get().get('flashSale')
+    assert (flash['sold'], flash['variantSold']) == (0, {'M': 0})
+    assert buy('M')['total'] == 70000 + 15000
+
+
+def test_voucher_for_one_variant(shop):
+    ref, buy, _ = shop
+    code, voucher = _voucher(scope=[{'productId': ref.id, 'name': 'Baju', 'skus': ['M']}], minSpend=100000)
+    with pytest.raises(checkout.CheckoutError):
+        buy('S', voucher_code=code)
+    assert stock(ref) == [(1, 0), (1, 0)]
+    assert buy('SM', voucher_code=code)['total'] == 200000 - 10000 + 15000
+    voucher.delete()
+
+
+def test_add_on_deal_prices(shop):
+    ref, _, _ = shop
+    other = db.collection('products').document()
+    other.set({'isActive': True, 'name': 'Kerudung', 'price': 50000, 'weight_grams': 200,
+               'variants': [{'sku': sku, 'size': 'All', 'color': sku, 'stock': 5, 'reserved': 0} for sku in 'KP']})
+    deal = db.collection('zarqa_bundles').document()
+    deal.set({'isActive': True, 'kind': 'addon', 'title': 'Kombo', 'productIds': [ref.id, other.id], 'maxAddons': 1,
+              'addonPrices': {other.id: {'K': 30000}}})
+    try:
+        items = [{'productId': ref.id, 'quantity': 1, 'sku': 'S'}, {'productId': other.id, 'quantity': 2, 'sku': 'K'},
+                 {'productId': other.id, 'quantity': 1, 'sku': 'P'}]
+        result = checkout.run_checkout('u', items, shipping, rate, 'A')
+        assert result['bundle_discount'] == 20000
+        assert result['total'] == 100000 + 3 * 50000 - 20000 + 15000
+        assert sum(i['price'] * i['quantity'] for i in checkout.snap_items(result)) == result['total']
+    finally:
+        deal.delete()
+
+
 def test_flash_sale_outside_its_window_is_ignored(shop):
     import datetime
     ref, buy, _ = shop

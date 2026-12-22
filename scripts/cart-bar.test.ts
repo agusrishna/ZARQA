@@ -14,9 +14,9 @@ test('the voucher that saves most on this subtotal is preselected', () => {
     voucher('FLAT', { discountValue: 15000, minSpend: 100000 }),
     voucher('BIG', { discountValue: 50000, minSpend: 500000 }),
   ];
-  assert.equal(bestVoucher(list, 300000)?.code, 'TEN');
-  assert.equal(bestVoucher(list, 120000)?.code, 'FLAT');
-  assert.equal(bestVoucher(list, 0), null);
+  assert.equal(bestVoucher(list, () => 300000)?.code, 'TEN');
+  assert.equal(bestVoucher(list, () => 120000)?.code, 'FLAT');
+  assert.equal(bestVoucher(list, () => 0), null);
 });
 
 test('a shipping voucher lowers only the shipping cost', () => {
@@ -25,7 +25,7 @@ test('a shipping voucher lowers only the shipping cost', () => {
   assert.equal(calcShippingDiscount(voucher, 60000, 8000), 8000);
   assert.equal(calcShippingDiscount(voucher, 40000, 15000), 0);
   // It never takes the goods voucher's place in the cart.
-  assert.equal(bestVoucher([{ ...voucher, isActive: true, expiresAt: Number.MAX_SAFE_INTEGER } as never], 60000), null);
+  assert.equal(bestVoucher([{ ...voucher, isActive: true, expiresAt: Number.MAX_SAFE_INTEGER } as never], () => 60000), null);
 });
 
 test('checkout link carries the voucher and points choice', () => {

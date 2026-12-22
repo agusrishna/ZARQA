@@ -19,6 +19,20 @@ export interface FlashSale {
   endsAt: number | { toMillis(): number };
   quota: number;
   sold: number;
+  // Set per variant: the SKUs that take part, with their own price and quota.
+  // price, quota and sold above are then the lowest price and the totals.
+  variantPrices?: Record<string, number>;
+  variantQuotas?: Record<string, number>;
+  variantSold?: Record<string, number>;
+}
+
+// Scheduled shop discount: a price per SKU that takes part, without a quota.
+export interface ShopPromo {
+  id: string;
+  name: string;
+  startsAt: number | { toMillis(): number };
+  endsAt: number | { toMillis(): number };
+  prices: Record<string, number>;
 }
 
 export interface Product {
@@ -44,6 +58,7 @@ export interface Product {
   // Units one buyer may hold across orders that were not cancelled.
   maxPerBuyer?: number;
   flashSale?: FlashSale;
+  promo?: ShopPromo;
   weight_grams: number;
   // Packed size of one unit; couriers charge the larger of weight and volume.
   dimensions_cm?: ParcelSize;

@@ -4,11 +4,12 @@ import { Ticket } from 'lucide-react';
 import { calcShippingDiscount, calcVoucherDiscount } from '@/lib/data/vouchers';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import type { Voucher } from '@/lib/types/voucher';
+import { scopeLabel } from '@/lib/vouchers/scope';
 import { formatRupiah } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 export function VoucherPicker({
-  subtotal,
+  baseOf,
   shippingFee,
   shipping = false,
   selected,
@@ -17,7 +18,8 @@ export function VoucherPicker({
   open,
   onOpenChange,
 }: {
-  subtotal: number;
+  // Goods total each voucher counts.
+  baseOf: (voucher: Voucher) => number;
   // Shipping vouchers need the chosen courier's fee; null until one is chosen.
   shippingFee?: number | null;
   shipping?: boolean;
@@ -27,7 +29,7 @@ export function VoucherPicker({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const savingOf = (voucher: Voucher) => shipping ? calcShippingDiscount(voucher, subtotal, shippingFee ?? 0) : calcVoucherDiscount(voucher, subtotal);
+  const savingOf = (voucher: Voucher) => shipping ? calcShippingDiscount(voucher, baseOf(voucher), shippingFee ?? 0) : calcVoucherDiscount(voucher, baseOf(voucher));
   const title = shipping ? 'Pilih Voucher Gratis Ongkir' : 'Pilih Voucher Diskon';
   return (
     <>
@@ -46,7 +48,8 @@ export function VoucherPicker({
         <div className="space-y-2">
           {vouchers.length === 0 && <p className="py-6 text-center text-sm text-neutral-400">Belum ada voucher tersedia.</p>}
           {vouchers.map((voucher) => {
-            const eligible = subtotal >= voucher.minSpend;
+            const base = baseOf(voucher);
+            const eligible = base > 0 && base >= voucher.minSpend;
             const discount = savingOf(voucher);
             return (
               <button
@@ -64,10 +67,11 @@ export function VoucherPicker({
               >
                 <div>
                   <p className="font-semibold text-neutral-900">{voucher.code}</p>
+                  {scopeLabel(voucher) && <p className="text-xs text-neutral-700">{scopeLabel(voucher)}</p>}
                   <p className="text-xs text-neutral-500">
                     {eligible
                       ? shipping && shippingFee == null ? 'Potongan dihitung setelah ekspedisi dipilih' : `Hemat ${formatRupiah(discount)}`
-                      : `Min. belanja ${formatRupiah(voucher.minSpend)}`}
+                      : base <= 0 ? 'Tidak ada barang yang memenuhi syarat' : `Min. belanja ${formatRupiah(voucher.minSpend)}`}
                   </p>
                 </div>
               </button>

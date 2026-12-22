@@ -1,10 +1,12 @@
 import 'server-only';
 
 import { adminDb } from '@/lib/firebase/admin';
+import { validBundle } from '@/lib/product/bundles';
 import { preorderDays } from '@/lib/product/preorder';
+import { variantPrice } from '@/lib/product/variantPrice';
 import { cleanAttributes } from '@/lib/product/attributes';
 import { DEFAULT_TOP_PICKS, parseTopPicks } from '@/lib/storefront/topPicks';
-import type { FlashSale, Product } from '@/lib/types/product';
+import type { FlashSale, Product, ShopPromo } from '@/lib/types/product';
 
 // Plain numbers so the product can be passed to client components.
 function toFlashSale(value: unknown): FlashSale | undefined {
@@ -13,7 +15,19 @@ function toFlashSale(value: unknown): FlashSale | undefined {
   const ends = (flash?.endsAt as { toMillis?: () => number } | undefined)?.toMillis?.();
   if (!flash || starts === undefined || ends === undefined) return undefined;
   if (typeof flash.id !== 'string' || typeof flash.price !== 'number' || typeof flash.quota !== 'number' || typeof flash.sold !== 'number') return undefined;
-  return { id: flash.id, price: flash.price, startsAt: starts, endsAt: ends, quota: flash.quota, sold: flash.sold };
+  const map = (value: unknown) => (value && typeof value === 'object' ? { ...(value as Record<string, number>) } : {});
+  return {
+    id: flash.id, price: flash.price, startsAt: starts, endsAt: ends, quota: flash.quota, sold: flash.sold,
+    ...(flash.variantPrices ? { variantPrices: map(flash.variantPrices), variantQuotas: map(flash.variantQuotas), variantSold: map(flash.variantSold) } : {}),
+  };
+}
+
+function toPromo(value: unknown): ShopPromo | undefined {
+  const promo = value as Record<string, unknown> | null;
+  const starts = (promo?.startsAt as { toMillis?: () => number } | undefined)?.toMillis?.();
+  const ends = (promo?.endsAt as { toMillis?: () => number } | undefined)?.toMillis?.();
+  if (!promo || starts === undefined || ends === undefined || typeof promo.id !== 'string' || !promo.prices || typeof promo.prices !== 'object') return undefined;
+  return { id: promo.id, name: String(promo.name ?? ''), startsAt: starts, endsAt: ends, prices: { ...(promo.prices as Record<string, number>) } };
 }
 
 function toProduct(id: string, data: FirebaseFirestore.DocumentData): Product {
@@ -33,6 +47,7 @@ function toProduct(id: string, data: FirebaseFirestore.DocumentData): Product {
     maxPerOrder: data.maxPerOrder ?? undefined,
     maxPerBuyer: data.maxPerBuyer ?? undefined,
     flashSale: toFlashSale(data.flashSale),
+    promo: toPromo(data.promo),
     weight_grams: data.weight_grams,
     variants: data.variants ?? [],
     images: data.images ?? [],
@@ -95,8 +110,12 @@ export async function getProductsByIds(ids: string[]): Promise<Product[]> {
 export interface ProductBundle {
   id: string;
   title: string;
+  // Rupiah saved per set; 0 for an add-on deal.
   discountPerSet: number;
-  products: { id: string; name: string; price: number; image: string }[];
+  // Set for an add-on deal: units each main product unlocks.
+  maxAddons?: number;
+  // variants: the ones that take part, when not all of them do. dealPrice: lowest add-on price.
+  products: { id: string; name: string; price: number; image: string; variants?: string; dealPrice?: number }[];
 }
 
 // Active bundles that include this product, with the other products' cards.
@@ -105,15 +124,28 @@ export async function getBundlesForProduct(productId: string): Promise<ProductBu
     .where('isActive', '==', true).where('productIds', 'array-contains', productId).limit(3).get();
   const bundles: ProductBundle[] = [];
   for (const doc of snap.docs) {
-    const data = doc.data();
-    const ids: string[] = Array.isArray(data.productIds) ? data.productIds : [];
-    if (typeof data.discountPerSet !== 'number' || ids.length < 2) continue;
+    const bundle = validBundle(doc.id, doc.data());
+    if (!bundle) continue;
+    const ids = bundle.productIds;
     const refs = ids.map((id) => adminDb.collection('products').doc(id));
     const products = (await adminDb.getAll(...refs))
       .filter((p) => p.exists && p.data()?.isActive)
-      .map((p) => ({ id: p.id, name: String(p.data()?.name ?? ''), price: Number(p.data()?.price ?? 0), image: String(p.data()?.images?.[0] ?? '') }));
-    // A bundle with an inactive product cannot be completed; leave it out.
-    if (products.length === ids.length) bundles.push({ id: doc.id, title: String(data.title ?? ''), discountPerSet: data.discountPerSet, products });
+      .map((p) => {
+        const product = toProduct(p.id, p.data()!);
+        const prices = bundle.kind === 'addon' ? bundle.addonPrices[p.id] : undefined;
+        const only = bundle.kind === 'addon' ? prices && Object.keys(prices) : bundle.skus?.[p.id];
+        const variants = only && product.variants.filter((v) => only.includes(v.sku));
+        return {
+          id: p.id, name: product.name, image: product.images[0] ?? '',
+          price: variants?.length ? Math.min(...variants.map((v) => variantPrice(product, v))) : product.price,
+          ...(variants && variants.length < product.variants.length ? { variants: variants.map((v) => `${v.color} ${v.size}`).join(', ') } : {}),
+          ...(prices && variants?.length ? { dealPrice: Math.min(...variants.map((v) => prices[v.sku])) } : {}),
+        };
+      });
+    // A set with an inactive product cannot be completed; an add-on deal needs its main product and one add-on.
+    if (bundle.kind === 'addon' ? products.length > 1 && products[0].id === ids[0] : products.length === ids.length) {
+      bundles.push({ id: doc.id, title: bundle.title, products, ...(bundle.kind === 'addon' ? { discountPerSet: 0, maxAddons: bundle.maxAddons } : { discountPerSet: bundle.discountPerSet }) });
+    }
   }
   return bundles;
 }

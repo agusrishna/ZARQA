@@ -14,10 +14,11 @@ import { CartItemRow } from '@/components/customer/CartItemRow';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { formatRupiah } from '@/lib/format';
 import { bestVoucher, checkoutHref, lineKey } from '@/lib/cart/bar';
+import { scopeLabel, voucherBase } from '@/lib/vouchers/scope';
 import type { Voucher } from '@/lib/types/voucher';
 
-function VoucherSheet({ open, onOpenChange, vouchers, subtotal, selected, onSelect }: {
-  open: boolean; onOpenChange: (open: boolean) => void; vouchers: Voucher[]; subtotal: number;
+function VoucherSheet({ open, onOpenChange, vouchers, baseOf, selected, onSelect }: {
+  open: boolean; onOpenChange: (open: boolean) => void; vouchers: Voucher[]; baseOf: (voucher: Voucher) => number;
   selected: string | null; onSelect: (code: string | null) => void;
 }) {
   return (
@@ -25,7 +26,8 @@ function VoucherSheet({ open, onOpenChange, vouchers, subtotal, selected, onSele
       <div className="space-y-2">
         {vouchers.length === 0 && <p className="py-6 text-center text-sm text-neutral-500">Belum ada voucher tersedia.</p>}
         {vouchers.map(voucher => {
-          const eligible = subtotal >= voucher.minSpend;
+          const base = baseOf(voucher);
+          const eligible = base > 0 && base >= voucher.minSpend;
           const active = selected === voucher.code;
           return (
             <button key={voucher.code} type="button" disabled={!eligible}
@@ -40,7 +42,8 @@ function VoucherSheet({ open, onOpenChange, vouchers, subtotal, selected, onSele
                 <span className="block text-xs text-neutral-500">
                   Min. belanja {formatRupiah(voucher.minSpend)} · Kode {voucher.code}
                 </span>
-                {!eligible && <span className="block text-xs text-neutral-500">Belanja {formatRupiah(voucher.minSpend - subtotal)} lagi untuk memakai</span>}
+                {scopeLabel(voucher) && <span className="block text-xs text-neutral-700">{scopeLabel(voucher)}</span>}
+                {!eligible && <span className="block text-xs text-neutral-500">{base > 0 ? `Belanja ${formatRupiah(voucher.minSpend - base)} lagi untuk memakai` : 'Tidak ada barang yang memenuhi syarat'}</span>}
               </span>
               <span className={`h-4 w-4 shrink-0 rounded-full border ${active ? 'border-4 border-accent' : 'border-neutral-400'}`} aria-hidden />
             </button>
@@ -70,11 +73,12 @@ export default function CartPage() {
   const [voucherOpen, setVoucherOpen] = useState(false);
   const [usePoints, setUsePoints] = useState(false);
 
-  const best = useMemo(() => bestVoucher(vouchers, selectedSubtotal), [vouchers, selectedSubtotal]);
+  const baseOf = (candidate: Voucher) => voucherBase(candidate, selectedItems);
+  const best = bestVoucher(vouchers, baseOf);
   // Like Shopee, the best voucher is applied until the buyer picks another or none.
   const voucherCode = voucherChoice === undefined ? best?.code ?? null : voucherChoice;
-  const voucher = vouchers.find(v => v.code === voucherCode && selectedSubtotal >= v.minSpend) ?? null;
-  const voucherDiscount = voucher ? calcVoucherDiscount(voucher, selectedSubtotal) : 0;
+  const voucher = vouchers.find(v => v.code === voucherCode && baseOf(v) > 0 && baseOf(v) >= v.minSpend) ?? null;
+  const voucherDiscount = voucher ? calcVoucherDiscount(voucher, baseOf(voucher)) : 0;
   const pointsEnabled = !!loyalty?.enabled && (balance ?? 0) > 0;
 
   async function changeCart(write: () => Promise<void>) {
@@ -166,7 +170,7 @@ export default function CartPage() {
             <button type="button" onClick={() => setVoucherOpen(true)} className="flex w-full items-center gap-3 border-t border-neutral-100 px-4 py-3 text-left text-sm">
               <Ticket size={18} className="text-accent" aria-hidden />
               <span className="flex-1 text-neutral-800">
-                {voucher ? `Voucher ${voucher.code} dipakai` : best ? `Tersedia Voucher Diskon s/d ${formatRupiah(calcVoucherDiscount(best, selectedSubtotal))}` : 'Pakai voucher ZARQA'}
+                {voucher ? `Voucher ${voucher.code} dipakai` : best ? `Tersedia Voucher Diskon s/d ${formatRupiah(calcVoucherDiscount(best, baseOf(best)))}` : 'Pakai voucher ZARQA'}
               </span>
               <ChevronRight size={16} className="text-neutral-400" aria-hidden />
             </button>
@@ -230,7 +234,7 @@ export default function CartPage() {
         </div>
       )}
 
-      <VoucherSheet open={voucherOpen} onOpenChange={setVoucherOpen} vouchers={vouchers} subtotal={selectedSubtotal}
+      <VoucherSheet open={voucherOpen} onOpenChange={setVoucherOpen} vouchers={vouchers} baseOf={baseOf}
         selected={voucher?.code ?? null} onSelect={setVoucherChoice} />
     </div>
   );

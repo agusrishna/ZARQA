@@ -2,8 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { Product } from '@/lib/types/product';
 import { formatRupiah, formatSoldCount } from '@/lib/format';
-import { priceTag } from '@/lib/product/flashSale';
-import { priceRange } from '@/lib/product/variantPrice';
+import { payRange, priceTag } from '@/lib/product/flashSale';
 import { StarRating } from '@/components/ui/StarRating';
 import { WishlistButton } from '@/components/customer/WishlistButton';
 
@@ -11,10 +10,11 @@ export function ProductCard({ product }: { product: Product }) {
   const totalStock = product.variants.reduce((sum, v) => sum + (v.stock - v.reserved), 0);
   // Rendered per request on the server, so the time is the request time.
   // eslint-disable-next-line react-hooks/purity
-  const tag = priceTag(product, Date.now());
+  const now = Date.now();
+  const tag = priceTag(product, now);
   const discount = tag.discountPct;
-  const range = priceRange(product);
-  const fromPrice = !tag.flash && range.max > range.min;
+  const range = payRange(product, now);
+  const fromPrice = range.max > range.min;
 
   return (
     <div className="group relative flex flex-col overflow-hidden rounded-md bg-white transition hover:shadow-md">

@@ -13,7 +13,7 @@ import time
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
-from services.flash_sale import released_sold
+from services.flash_sale import release_patch
 from services.loyalty import stage_refund
 from services.stock_service import with_restock
 from services.webhook_ledger import confirm_cod_order
@@ -117,9 +117,7 @@ def release_plan(transaction, order, restock):
             patch = {'soldCount': firestore.Increment(-count)}
             if restock:
                 patch['variants'] = product['variants']
-                sold = released_sold(product, [i for i in order['items'] if i['productId'] == pid])
-                if sold is not None:
-                    patch['flashSale.sold'] = sold
+                patch.update(release_patch(product, [i for i in order['items'] if i['productId'] == pid]))
             transaction.update(ref, patch)
         for ref in vouchers:
             transaction.update(ref, {'redeemedCount': firestore.Increment(-1)})
