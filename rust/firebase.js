@@ -4,7 +4,7 @@ import {initializeApp} from 'firebase/app'
 import {getAuth,connectAuthEmulator,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from 'firebase/auth'
 import {getFirestore,connectFirestoreEmulator,getDoc,getDocs,doc,collection,setDoc,deleteDoc,query,where,runTransaction,onSnapshot} from 'firebase/firestore'
 import {getFunctions,connectFunctionsEmulator,httpsCallable} from 'firebase/functions'
-const app=initializeApp(CONFIG), auth=getAuth(app), db=getFirestore(app), fn=getFunctions(app,'us-central1')
+const app=initializeApp(CONFIG), auth=getAuth(app), db=getFirestore(app,DATABASE), fn=getFunctions(app,'us-central1')
 if(LOCAL){
  connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true})
  connectFirestoreEmulator(db,'127.0.0.1',8080)
@@ -151,7 +151,7 @@ window.firebaseRpc=async(op,path,raw)=>{
  }
  tx.set(ref,{...data.patch,updatedAt:Date.now()},{merge:true})})
  case 'call':{
- const call=httpsCallable(fn,path)
+ const call=httpsCallable(fn,FN_PREFIX?`${FN_PREFIX}-${path}`:path)
  const res=path==='checkout_payment'?await submitCheckout(user.uid,data,call):await call(data)
  return res.data}
  case 'pay':if(SNAP_KEY){

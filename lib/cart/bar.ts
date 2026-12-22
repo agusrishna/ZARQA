@@ -1,4 +1,4 @@
-import { calcVoucherDiscount } from '@/lib/vouchers/discount';
+import { calcVoucherDiscount, isShippingVoucher } from '@/lib/vouchers/discount';
 import type { Voucher } from '@/lib/types/voucher';
 
 /** A stable key for one cart line. */
@@ -11,6 +11,7 @@ export function bestVoucher(vouchers: Voucher[], subtotal: number): Voucher | nu
   let best: Voucher | null = null;
   let bestDiscount = 0;
   for (const voucher of vouchers) {
+    if (isShippingVoucher(voucher)) continue; // Applied at checkout, once the fee is known.
     const discount = calcVoucherDiscount(voucher, subtotal);
     if (discount > bestDiscount) {
       best = voucher;

@@ -32,6 +32,18 @@ test('status flips exactly at start and end', () => {
   assert.equal(campaignStatus(x, 200), 'ended');
 });
 
+test('a campaign keeps its own page, picture and products, and drops unsafe ones', () => {
+  const page = { ...base, href: '/promo/a', startsAt: 1, endsAt: 2, story: ' Halo ', productIds: ['p1', 3, 'x/y'] };
+  const parsed = parseCampaign('a', { ...page, image: 'https://firebasestorage.googleapis.com/x.jpg' });
+  assert.deepEqual([parsed?.href, parsed?.image, parsed?.story, parsed?.productIds], ['/promo/a', 'https://firebasestorage.googleapis.com/x.jpg', 'Halo', ['p1']]);
+  assert.equal(parseCampaign('b', page), null);
+  assert.equal(parseCampaign('a', { ...page, image: 'https://evil.example/x.jpg' })?.image, undefined);
+  const input = { ...base, href: '/promo/a', startsAt: 1000, endsAt: 2000 };
+  assert.match(validateCampaign(input, 0, 'a')!, /tulisan atau produk/);
+  assert.equal(validateCampaign({ ...input, story: 'Isi' }, 0, 'a'), null);
+  assert.match(validateCampaign({ ...input, story: 'Isi' }, 0, 'b')!, /Tujuan tombol/);
+});
+
 test('the most recently started live campaign wins', () => {
   const list = [c('long', 100, 1000), c('flash', 300, 400), c('later', 500, 600)];
   assert.equal(activeCampaign(list, 50), null);

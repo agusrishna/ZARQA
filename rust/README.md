@@ -86,7 +86,7 @@ Gunakan `rust/build.ps1 -Release` untuk menyiapkan aset rilis. Perintah ini memb
 
 ## Menyiapkan staging
 
-Staging sekarang direncanakan di project Firebase `zarqa-erp-system` dengan Firestore bernama `zarqa-staging`. Prototipe Rust masih membaca database default pada mode live, sehingga jangan jalankan `ZARQA_LIVE=yes` terhadap project tersebut. Mode emulator `demo-zarqa` tetap aman untuk pengujian lokal. Sebelum mengaktifkan mode live, tambahkan pemilihan database bernama ke Axum dan adaptor web, lalu uji bahwa semua pembacaan menuju `zarqa-staging`.
+Staging sekarang direncanakan di project Firebase `zarqa-erp-system` dengan Firestore bernama `zarqa-staging`. `bundle.cjs` membaca `NEXT_PUBLIC_FIREBASE_DATABASE_ID` dan `NEXT_PUBLIC_FUNCTIONS_PREFIX`, lalu Axum dan adaptor web memakai database yang sama. Build maupun server menolak mode live pada project bersama itu bila database bukan `zarqa-staging`. Mode live belum dijalankan terhadap staging, dan adaptor web masih membaca klaim `role`, bukan `zarqa_staging_role`, sehingga halaman staf belum bisa dipakai di sana.
 
 Axum menggunakan konfigurasi proyek yang sama dengan browser. Untuk katalog dan detail produk, Axum membaca Firestore publik melalui HTTPS dengan Firebase Security Rules dan tanpa akun layanan. Sesi server Seller Center yang memakai emulator tetap khusus lokal. Saat menjalankan Axum di belakang proxy staging kelak, set `ZARQA_LISTEN_ADDR` ke alamat dan port internal yang dipetakan proxy. Tinjau target database dan indeks aktif sebelum verifikasi katalog, filter pesanan, dan status kurir menggunakan akun uji.
 

@@ -7,9 +7,10 @@ export type ProductTab = 'live' | 'sold_out' | 'inactive';
 export const PRODUCT_TABS: { id: ProductTab; label: string }[] = [
   { id: 'live', label: 'Tampil' }, { id: 'sold_out', label: 'Habis' }, { id: 'inactive', label: 'Diarsipkan' },
 ];
-export type ProductChip = 'low' | 'preorder' | 'flash' | 'discount' | 'gaps';
+export type ProductChip = 'scheduled' | 'low' | 'preorder' | 'flash' | 'discount' | 'gaps';
 export const PRODUCT_CHIPS: { id: ProductChip; label: string }[] = [
   { id: 'low', label: 'Stok menipis' }, { id: 'preorder', label: 'Pre-Order' }, { id: 'flash', label: 'Flash sale' }, { id: 'discount', label: 'Harga coret' }, { id: 'gaps', label: 'Perlu dilengkapi' },
+  { id: 'scheduled', label: 'Terjadwal' },
 ];
 export const PRODUCT_SORTS = [
   { id: 'newest', label: 'Terbaru' }, { id: 'best', label: 'Penjualan terbanyak' }, { id: 'stock', label: 'Stok paling sedikit' },
@@ -31,6 +32,7 @@ export const lowVariants = (product: Product, threshold: number) =>
 
 function hasChip(product: Product, chip: ProductChip, threshold: number, nowMs: number) {
   switch (chip) {
+    case 'scheduled': return !product.isActive && Boolean(product.publishAt);
     case 'low': return lowVariants(product, threshold) > 0;
     case 'preorder': return preorderDays(product) > 0;
     case 'flash': return flashState(product, nowMs) !== null;

@@ -9,6 +9,7 @@ import { ref, uploadBytes } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase/client';
 import { PHOTO_TEXT, chatPhotoPath } from '@/lib/chat/photo';
 import { decideBuyerMessage, type LimitState } from '@/lib/chat/messageLimit';
+import { roomPath } from '@/lib/chat/room';
 
 export const MESSAGE_MAX_CHARS = 1000;
 export const MESSAGES_SHOWN = 50;
@@ -34,7 +35,12 @@ export interface OrderChatThread {
   lastSender: MessageSender;
   lastMessageAt?: Timestamp;
   awaitingReply: boolean;
+  // Only on conversations without an order.
+  buyerName?: string;
 }
+
+// Rooms are named by order id, or shop-{buyerId} for questions before buying.
+const messagesRef = (roomId: string) => collection(db, `${roomPath(roomId)}/messages`);
 
 // The latest messages of one order, oldest first for reading.
 export function useOrderMessages(orderId: string, enabled: boolean) {
@@ -42,7 +48,7 @@ export function useOrderMessages(orderId: string, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     return onSnapshot(
-      query(collection(db, 'orders', orderId, 'messages'), orderBy('createdAt', 'desc'), limit(MESSAGES_SHOWN)),
+      query(messagesRef(orderId), orderBy('createdAt', 'desc'), limit(MESSAGES_SHOWN)),
       (snapshot) => setState({
         key: orderId,
         // Pending writes have no server time yet; estimate it so they show now.
@@ -60,7 +66,7 @@ export class MessageLimitError extends Error {
   }
 }
 
-const limitRef = (orderId: string) => doc(db, 'orders', orderId, 'chat_limits', 'buyer');
+const limitRef = (orderId: string) => doc(db, `${roomPath(orderId)}/chat_limits/buyer`);
 
 function toLimitState(data: Record<string, unknown> | undefined): LimitState | null {
   const start = data?.windowStart as Timestamp | undefined;
@@ -80,12 +86,12 @@ export function useBuyerMessageLimit(orderId: string, enabled: boolean) {
 }
 
 export async function sendOrderMessage(orderId: string, sender: MessageSender, authorId: string, text: string) {
-  await writeMessage(doc(collection(db, 'orders', orderId, 'messages')), orderId, sender, { sender, authorId, text, createdAt: serverTimestamp() });
+  await writeMessage(doc(messagesRef(orderId)), orderId, sender, { sender, authorId, text, createdAt: serverTimestamp() });
 }
 
 // The photo is stored first, so a message never points at a missing file.
 export async function sendOrderPhoto(orderId: string, sender: MessageSender, authorId: string, buyerId: string, photo: Blob) {
-  const message = doc(collection(db, 'orders', orderId, 'messages'));
+  const message = doc(messagesRef(orderId));
   const path = chatPhotoPath(buyerId, orderId, message.id);
   await uploadBytes(ref(storage, path), photo, { contentType: 'image/jpeg', cacheControl: 'private, max-age=86400' });
   await writeMessage(message, orderId, sender, { sender, authorId, text: PHOTO_TEXT, photo: path, createdAt: serverTimestamp() });

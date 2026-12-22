@@ -2,24 +2,27 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { collection, deleteField, doc, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore';
-import { BadgePercent, CalendarClock, ChevronRight, CircleAlert, ClipboardCheck, FolderTree, History, Layers, List, MessageSquareText, Ruler, ShoppingBag, Tag, Truck, Wallet, Zap } from 'lucide-react';
+import { Timestamp, collection, deleteField, doc, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { BadgePercent, CalendarClock, CalendarPlus, ChevronRight, CircleAlert, ClipboardCheck, FolderTree, History, Layers, List, MessageSquareText, Ruler, ShoppingBag, Tag, Truck, Wallet, Zap } from 'lucide-react';
 import { db } from '@/lib/firebase/client';
 import type { Product, ProductVariant } from '@/lib/types/product';
 import { useRole } from '@/lib/auth/useRole';
 import { formatRupiah } from '@/lib/format';
+import { formatWib } from '@/lib/storefront/campaigns';
 import { ATTRIBUTES, cleanAttributes } from '@/lib/product/attributes';
 import { setProductActive } from '@/lib/data/sellerProducts';
 import { reconcileVariants } from '@/lib/seller/reconcileVariants';
 import { validateProductForSale } from '@/lib/seller/validateProduct';
-import { DESCRIPTION_MAX, NAME_MAX, draftFrom, listingGaps, splitPrices, stockOf, type ProductDraft } from '@/lib/seller/productDraft';
+import { DESCRIPTION_MAX, NAME_MAX, PARCEL_MAX_CM, draftFrom, listingGaps, parcelSize, splitPrices, stockOf, type ProductDraft } from '@/lib/seller/productDraft';
 import { FieldRow, FormCard, FormScreen, NumberInput, OpenRow, Required, inlineInput } from '@/components/seller/product/FormUi';
 import { MediaCard } from '@/components/seller/product/MediaCard';
-import { AttributesScreen, CategoryScreen, PreorderScreen, ShippingScreen, SizeChartScreen } from '@/components/seller/product/DetailScreens';
+import { AttributesScreen, CategoryScreen, PreorderScreen, ScheduleScreen, ShippingScreen, SizeChartScreen } from '@/components/seller/product/DetailScreens';
 import { VariationsScreen } from '@/components/seller/product/VariationsScreen';
 import { FlashSaleEditor } from '@/components/seller/FlashSaleEditor';
 import { StockCount } from '@/components/seller/StockCount';
 import { StockHistory } from '@/components/seller/StockHistory';
+
+const isPast = (ms: number) => ms <= Date.now();
 
 function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -62,8 +65,9 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
   const filled = Object.keys(cleanAttributes(draft.attributes)).length;
   const gaps = listingGaps(draft);
 
-  async function save(isActive: boolean) {
+  async function save(isActive: boolean, publishAt = 0) {
     if (saving || uploading) return;
+    const size = parcelSize(draft.size);
     const problem = (draft.images.length === 0 && 'Tambahkan paling sedikit satu foto produk.')
       || (draft.variants.length === 0 && 'Isi warna dan ukuran di bagian Variasi.')
       || validateProductForSale({
@@ -73,6 +77,8 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
         ...(draft.preorderDays !== 0 ? { preorderDays: draft.preorderDays } : {}),
         ...(isOwner ? { baseHpp: draft.baseHpp } : {}), variants,
       })
+      || (size === 'invalid' && `Isi panjang, lebar, dan tinggi paket 1 sampai ${PARCEL_MAX_CM} cm, atau kosongkan ketiganya.`)
+      || (publishAt > 0 && isPast(publishAt) && 'Waktu tayang sudah lewat. Pilih waktu yang akan datang.')
       || null;
     if (problem) { setError(problem); return; }
     setSaving(true);
@@ -93,6 +99,8 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
         ...optional('maxPerOrder', draft.maxPerOrder),
         ...optional('maxPerBuyer', draft.maxPerBuyer),
         ...optional('preorderDays', draft.preorderDays),
+        ...optional('dimensions_cm', size),
+        ...optional('publishAt', publishAt ? Timestamp.fromMillis(publishAt) : null),
         updatedAt: serverTimestamp(),
       };
       const productRef = doc(db, 'products', productId);
@@ -142,11 +150,13 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
   const icon = { size: 21, strokeWidth: 1.6 };
   const screen = { draft, change, onClose: close };
   const active = initial?.isActive ?? false;
-  const second = !initial ? { label: 'Simpan & Arsipkan', run: () => save(false) } : active ? { label: 'Arsipkan', run: archive } : { label: 'Perbarui saja', run: () => save(false) };
-  const first = initial && active ? 'Perbarui' : 'Tampilkan di toko';
+  const scheduled = !active && draft.publishAt > 0;
+  const second = !initial ? { label: 'Simpan & Arsipkan', run: () => save(false) } : active ? { label: 'Arsipkan', run: archive } : { label: scheduled ? 'Simpan tanpa jadwal' : 'Perbarui saja', run: () => save(false) };
+  const first = scheduled ? 'Jadwalkan' : active ? 'Perbarui' : 'Tampilkan di toko';
+  const submit = () => (scheduled ? save(false, draft.publishAt) : save(true));
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void save(true); }}
+    <form onSubmit={(e) => { e.preventDefault(); void submit(); }}
       // Enter finishes a field; only the button publishes the product.
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.defaultPrevented && e.target instanceof HTMLInputElement) { e.preventDefault(); e.target.blur(); } }}
       className="-m-3 grid grid-cols-1 gap-2.5 px-2.5 pb-32 lg:mx-auto lg:my-0 lg:max-w-3xl">
@@ -181,9 +191,11 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
       </FormCard>
 
       <FormCard label="Pengiriman">
-        <OpenRow icon={<Truck {...icon} />} title="Ongkos Kirim" required value={Number.isFinite(draft.weight) ? `${draft.weight.toLocaleString('id-ID')} g` : 'Isi berat'} muted={!Number.isFinite(draft.weight)} onClick={() => open('ongkir')} />
+        <OpenRow icon={<Truck {...icon} />} title="Ongkos Kirim" required value={Number.isFinite(draft.weight) ? `${draft.weight.toLocaleString('id-ID')} g${parcelSize(draft.size) && parcelSize(draft.size) !== 'invalid' ? `, ${draft.size.length}×${draft.size.width}×${draft.size.height} cm` : ''}` : 'Isi berat'} muted={!Number.isFinite(draft.weight)} onClick={() => open('ongkir')} />
         <OpenRow icon={<CalendarClock {...icon} />} title="Pre-Order" value={draft.preorderDays === 0 ? 'Tidak' : Number.isFinite(draft.preorderDays) ? `${draft.preorderDays} hari` : 'Isi jumlah hari'} onClick={() => open('preorder')} />
       </FormCard>
+
+      {!active && <FormCard label="Penayangan"><OpenRow icon={<CalendarPlus {...icon} />} title="Jadwal Tayang" value={draft.publishAt ? formatWib(draft.publishAt / 1000) : 'Langsung'} muted={!draft.publishAt} onClick={() => open('jadwal')} /></FormCard>}
 
       {initial && (
         <FormCard label="Promosi dan gudang">
@@ -209,6 +221,7 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
       {step === 'ukuran' && <SizeChartScreen {...screen} productId={productId} />}
       {step === 'ongkir' && <ShippingScreen {...screen} />}
       {step === 'preorder' && <PreorderScreen {...screen} />}
+      {step === 'jadwal' && !active && <ScheduleScreen {...screen} />}
       {step === 'lengkapi' && (
         <FormScreen title="Perlu Dilengkapi" onClose={close}>
           {gaps.length ? <ul className="divide-y divide-neutral-100 bg-white">{gaps.map((gap) => <li key={gap} className="px-4 py-4 text-[15px] text-neutral-900">{gap}</li>)}</ul>

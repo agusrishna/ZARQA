@@ -13,7 +13,7 @@ import { CourierSelector } from '@/components/customer/CourierSelector';
 import { PriceBreakdown } from '@/components/customer/PriceBreakdown';
 import { AddressForm } from '@/components/customer/AddressForm';
 import { VoucherPicker } from '@/components/customer/VoucherPicker';
-import { calcVoucherDiscount, useActiveVouchers } from '@/lib/data/vouchers';
+import { calcShippingDiscount, calcVoucherDiscount, isShippingVoucher, useActiveVouchers } from '@/lib/data/vouchers';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
 import { availableStock } from '@/lib/types/product';
@@ -89,6 +89,8 @@ function CheckoutPageInner() {
   const [voucherCode, setVoucherCode] = useState<string | null>(() => params.get('voucher')?.trim().toUpperCase().slice(0, 40) || null);
   const [usePoints, setUsePoints] = useState(() => params.get('points') === '1');
   const [voucherSheetOpen, setVoucherSheetOpen] = useState(false);
+  const [shippingVoucherCode, setShippingVoucherCode] = useState<string | null | undefined>(undefined);
+  const [shippingVoucherOpen, setShippingVoucherOpen] = useState(false);
   // Like Shopee, start from the method this buyer used last time on this device.
   const [paymentChannelId, setPaymentChannelId] = useState<string | null>(
     () => typeof window === 'undefined' ? null : lastPaymentChannel(window.localStorage));
@@ -157,10 +159,18 @@ function CheckoutPageInner() {
   if (quote !== shipping) setShipping(quote);
 
   const selectedCourier = quote.status === 'ready' ? quote.selected : null;
-  const availableVoucher = vouchers.find(voucher => voucher.code === voucherCode);
+  const availableVoucher = vouchers.find(voucher => voucher.code === voucherCode && !isShippingVoucher(voucher));
   const selectedVoucher = availableVoucher && voucherBase >= availableVoucher.minSpend ? availableVoucher : null;
   // Same order as the server: bundle savings first, then the voucher up to what is left.
   const discount = selectedVoucher ? calcVoucherDiscount(selectedVoucher, voucherBase) : 0;
+  // One shipping voucher may join the goods voucher; the one that saves most is applied until the buyer picks.
+  const shippingFee = selectedCourier?.price ?? null;
+  const shippingVouchers = vouchers.filter(isShippingVoucher);
+  const shippingSaving = (voucher: (typeof vouchers)[number]) => calcShippingDiscount(voucher, voucherBase, shippingFee ?? 0);
+  const bestShipping = shippingVouchers.filter(voucher => shippingSaving(voucher) > 0).sort((a, b) => shippingSaving(b) - shippingSaving(a))[0];
+  const shippingVoucher = shippingVoucherCode === undefined ? bestShipping ?? null
+    : shippingVouchers.find(voucher => voucher.code === shippingVoucherCode && voucherBase >= voucher.minSpend) ?? null;
+  const shippingDiscount = shippingVoucher ? shippingSaving(shippingVoucher) : 0;
   const loyalty = useLoyaltySettings();
   const pointBalance = usePointBalance(user?.uid);
   // Points come last, from what is left of the goods after bundles and the voucher.
@@ -230,8 +240,9 @@ function CheckoutPageInner() {
       return;
     }
 
-    if (selectedVoucher && selectedVoucher.expiresAt <= Date.now()) {
-      setVoucherCode(null);
+    if ([selectedVoucher, shippingVoucher].some(voucher => voucher && voucher.expiresAt <= Date.now())) {
+      if (selectedVoucher && selectedVoucher.expiresAt <= Date.now()) setVoucherCode(null);
+      else setShippingVoucherCode(null);
       setError('Voucher sudah kedaluwarsa. Cek total sebelum membayar.');
       return;
     }
@@ -255,10 +266,11 @@ function CheckoutPageInner() {
           },
         },
         selectedCourier,
-        subtotal + selectedCourier.price - discount - bundleSaving - pointsDiscount,
+        subtotal + selectedCourier.price - shippingDiscount - discount - bundleSaving - pointsDiscount,
         selectedVoucher?.code,
         redeemPoints || undefined,
-        paymentChannelId
+        paymentChannelId,
+        shippingDiscount > 0 ? shippingVoucher?.code : undefined
       );
       rememberPaymentChannel(window.localStorage, paymentChannelId);
       if (mode === 'cart') {
@@ -403,11 +415,22 @@ function CheckoutPageInner() {
         <VoucherPicker
           subtotal={voucherBase}
           selected={selectedVoucher}
-          vouchers={vouchers}
+          vouchers={vouchers.filter(voucher => !isShippingVoucher(voucher))}
           onSelect={voucher => setVoucherCode(voucher?.code ?? null)}
           open={voucherSheetOpen}
           onOpenChange={setVoucherSheetOpen}
         />
+        {shippingVouchers.length > 0 && (
+          <VoucherPicker shipping
+            subtotal={voucherBase}
+            shippingFee={shippingFee}
+            selected={shippingVoucher}
+            vouchers={shippingVouchers}
+            onSelect={voucher => setShippingVoucherCode(voucher?.code ?? null)}
+            open={shippingVoucherOpen}
+            onOpenChange={setShippingVoucherOpen}
+          />
+        )}
         {voucherCode && !selectedVoucher && (
           <p role="status" className="text-sm text-neutral-600">Voucher tidak berlaku untuk pesanan ini.</p>
         )}
@@ -432,6 +455,7 @@ function CheckoutPageInner() {
         subtotal={subtotal}
         shippingFee={selectedCourier?.price ?? null}
         discount={discount}
+        shippingDiscount={shippingDiscount}
         bundleDiscount={bundleSaving}
         pointsDiscount={pointsDiscount}
       />

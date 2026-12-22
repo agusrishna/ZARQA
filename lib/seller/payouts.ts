@@ -5,7 +5,7 @@ export interface PayoutForm { date: string; amount: string; fee: string; referen
 
 export const PAYOUT_MAX = 10_000_000_000;
 
-function rupiah(value: string) {
+export function rupiah(value: string) {
   const text = value.trim();
   // 1500000, 1.500.000 or Rp 1.500.000; anything else is refused, not guessed.
   const digits = text.replace(/^rp\s*/i, '');

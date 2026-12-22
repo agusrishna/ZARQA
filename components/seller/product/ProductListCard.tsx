@@ -8,6 +8,8 @@ import { formatRupiah } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { preorderDays } from '@/lib/product/preorder';
 import { priceRange } from '@/lib/product/variantPrice';
+import { toMs } from '@/lib/product/flashSale';
+import { formatWib } from '@/lib/storefront/campaigns';
 import { reservedOf, stockOf } from '@/lib/seller/productDraft';
 import { flashState, type ProductHint } from '@/lib/seller/productList';
 
@@ -24,6 +26,7 @@ export function ProductListCard({ product, hint, nowMs, picked, canFlash, onPick
   const flash = flashState(product, nowMs);
   const days = preorderDays(product);
   const reserved = reservedOf(product);
+  const publishAt = product.isActive ? undefined : toMs(product.publishAt);
   return (
     <article aria-label={product.name} className="rounded-xl bg-white p-3">
       <div className="flex gap-3">
@@ -31,6 +34,7 @@ export function ProductListCard({ product, hint, nowMs, picked, canFlash, onPick
         <div className="min-w-0 flex-1">
           <Link href={edit} className="line-clamp-2 text-[15px] leading-5 text-neutral-900">{product.name}</Link>
           <p className="mt-1 flex flex-wrap gap-1 empty:hidden">
+            {publishAt && <Tag>Tayang {formatWib(publishAt / 1000)}</Tag>}
             {days > 0 && <Tag>Pre-Order {days} hari</Tag>}
             {flash && <Tag>{flash === 'live' ? 'Flash Sale' : 'Flash Sale terjadwal'}</Tag>}
             {(product.compareAtPrice ?? 0) > product.price && <Tag>Harga coret</Tag>}

@@ -7,9 +7,13 @@ import { FinanceCsvButton } from '@/components/seller/FinanceCsvButton';
 import { useRole } from '@/lib/auth/useRole';
 import { usePaidOrders } from '@/lib/data/finance';
 import { usePaidOrdersInPeriod } from '@/lib/data/paidOrders';
+import { useFinanceEntries } from '@/lib/data/financeEntries';
+import { usePayouts } from '@/lib/data/payouts';
+import { entryTotals } from '@/lib/seller/financeEntries';
+import { payoutTotals } from '@/lib/seller/payouts';
 import { summarizePaidOrders, type FinanceTotals } from '@/lib/seller/financeSummary';
 import { Card, ErrorNote, RowLink } from '@/components/seller/SellerUi';
-import { Banknote, Landmark, ReceiptText, ScrollText, Wallet } from 'lucide-react';
+import { Banknote, Coins, Landmark, ReceiptText, ScrollText, Wallet } from 'lucide-react';
 import { formatRupiah } from '@/lib/format';
 import {
   MAX_DAILY_ROWS,
@@ -30,6 +34,7 @@ function TotalsTable({ title, totals, note }: { title: string; totals: FinanceTo
   const rows: Array<[string, number]> = [
     ['Penjualan barang', totals.subtotal],
     ['Diskon voucher', totals.discount ? -totals.discount : 0],
+    ['Voucher ongkir', totals.shippingDiscount ? -totals.shippingDiscount : 0],
     ['Potongan paket hemat', totals.bundleDiscount ? -totals.bundleDiscount : 0],
     ['Potongan poin', totals.pointsDiscount ? -totals.pointsDiscount : 0],
     ['Ongkir dibayar pembeli', totals.shipping],
@@ -61,6 +66,8 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
   const report = usePaidOrdersInPeriod(period, isOwner);
   const summary = report.orders && summarizePaidOrders(report.orders, period);
   const orders = usePaidOrders(period, isOwner);
+  const entries = useFinanceEntries(period, isOwner);
+  const payouts = usePayouts(period, isOwner);
   const [from, setFrom] = useState(period.from);
   const [to, setTo] = useState(period.to);
   const [rangeError, setRangeError] = useState('');
@@ -80,6 +87,11 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
   }
 
   const net = summary ? summary.paid.total - summary.cancelledAfterPayment.total : 0;
+  const costs = entries.data && payouts.data && entryTotals(entries.data);
+  const costRows: Array<[string, number]> = costs ? [
+    ['Refund ke pembeli', costs.refund], ['Biaya Midtrans', costs.gateway_fee + payoutTotals(payouts.data!).fee],
+    ['Ongkir ke kurir', costs.courier], ['Biaya lain', costs.other],
+  ] : [];
 
   return (
     <section className="mx-auto grid grid-cols-1 max-w-4xl gap-3">
@@ -90,11 +102,20 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
           <Link href="/seller/finance/transactions" className="flex items-center gap-1.5 text-sm text-accent"><ReceiptText size={16} aria-hidden="true" />Riwayat transaksi</Link>
         </div>
         <p className="mt-1 text-3xl font-semibold text-neutral-900">{summary ? formatRupiah(net) : '–'}</p>
-        <p className="mt-1 text-xs text-neutral-600">{formatPeriod(period)}, setelah pembatalan. Belum dikurangi biaya Midtrans, ongkir ke kurir, modal barang, refund retur, dan pajak.</p>
+        <p className="mt-1 text-xs text-neutral-600">{formatPeriod(period)}, setelah pembatalan.</p>
+        {summary && costs && (
+          <dl className="mt-3 grid gap-1 border-t border-neutral-100 pt-3 text-sm">
+            {costRows.map(([label, value]) => <div key={label} className="flex justify-between gap-2"><dt className="text-neutral-700">{label}</dt><dd className="tabular-nums text-neutral-900">{formatRupiah(value ? -value : 0)}</dd></div>)}
+            <div className="flex justify-between gap-2 border-t border-neutral-200 pt-1 font-semibold"><dt>Setelah biaya yang dicatat</dt><dd className="tabular-nums">{formatRupiah(net - costRows.reduce((n, [, value]) => n + value, 0))}</dd></div>
+          </dl>
+        )}
+        {(entries.isError || payouts.isError) && <p role="alert" className="mt-2 text-xs text-red-700">Catatan biaya belum dapat dimuat.</p>}
+        <p className="mt-2 text-xs text-neutral-600">Biaya hanya berisi yang sudah kamu catat. Modal barang dan pajak belum dikurangi.</p>
         <p className="mt-3 rounded-md bg-neutral-100 px-3 py-2 text-xs text-neutral-700">Dana disimpan dan dicairkan oleh Midtrans ke rekening yang terdaftar di sana, bukan oleh ZARQA.</p>
       </Card>
       <Card label="Alat keuangan" className="py-1">
         <RowLink href="/seller/finance/income" icon={<Wallet size={20} />} title="Penghasilan pesanan" detail="Yang masih berjalan dan yang sudah selesai" />
+        <RowLink href="/seller/finance/costs" icon={<Coins size={20} />} title="Refund dan biaya" detail="Catat refund, biaya Midtrans, dan tagihan kurir" />
         <RowLink href="/seller/finance/payouts" icon={<Banknote size={20} />} title="Pencairan dana" detail="Catatan dana Midtrans yang masuk rekening" />
         <RowLink href="/seller/payments" icon={<Landmark size={20} />} title="Rekonsiliasi pembayaran" detail="Catatan pembayaran yang perlu ditinjau" />
         <RowLink href="/seller/orders?tab=cancelled&sub=refund" icon={<ScrollText size={20} />} title="Dana perlu dikembalikan" detail="Pesanan yang dibayar lalu dibatalkan" />
@@ -141,7 +162,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
             <TotalsTable title="Pesanan lunas" totals={summary.paid}
               note="Semua pesanan yang pembayarannya dikonfirmasi pada periode ini, termasuk yang kemudian dibatalkan." />
             <TotalsTable title="Lunas lalu dibatalkan" totals={summary.cancelledAfterPayment}
-              note="Uang yang perlu dikembalikan manual lewat dashboard Midtrans. Refund dari retur tercatat per pengajuan retur." />
+              note="Uang yang perlu dikembalikan manual lewat dashboard Midtrans. Refund dari retur dicatat di Refund dan biaya." />
           </div>
           {periodDays(period) <= MAX_DAILY_ROWS ? (
             <table className="w-full rounded-xl bg-white text-sm">
@@ -196,7 +217,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
                       {paidAt?.toDate ? paidAt.toDate().toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Jakarta' }) : '—'}
                     </td>
                     <td className="p-2 text-right tabular-nums">{formatRupiah(order.financials.subtotal)}</td>
-                    <td className="p-2 text-right tabular-nums">{formatRupiah(-((order.financials.discount ?? 0) + (order.financials.bundle_discount ?? 0) + (order.financials.points_discount ?? 0)))}</td>
+                    <td className="p-2 text-right tabular-nums">{formatRupiah(-((order.financials.discount ?? 0) + (order.financials.shipping_discount ?? 0) + (order.financials.bundle_discount ?? 0) + (order.financials.points_discount ?? 0)))}</td>
                     <td className="p-2 text-right tabular-nums">{formatRupiah(order.financials.shipping_fee)}</td>
                     <td className="p-2 text-right tabular-nums">{formatRupiah(order.financials.total)}</td>
                   </tr>

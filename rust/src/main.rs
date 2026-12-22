@@ -24,6 +24,20 @@ async fn main() {
                 .all(|c| c.is_ascii_alphanumeric() || c == b'-'),
         "Invalid project ID"
     );
+    let database = cfg["database"].as_str().expect("database ID");
+    assert!(
+        database == "(default)"
+            || (!database.is_empty()
+                && database
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-')),
+        "Invalid database ID"
+    );
+    // The project is shared with other apps, so live mode never reads its default database.
+    assert!(
+        local || project != "zarqa-erp-system" || database == "zarqa-staging",
+        "Live mode on the shared project must use zarqa-staging"
+    );
 
     let mut app = Router::new()
         .route("/", get(catalog::page))
@@ -42,7 +56,7 @@ async fn main() {
             .route("/seller", get(sessions::seller))
             .route("/seller/{*rest}", get(sessions::seller));
     }
-    let app = app.with_state(State::new(project, local));
+    let app = app.with_state(State::new(project, database, local));
     let app = app
         .fallback_service(
             ServeDir::new("public")

@@ -43,7 +43,8 @@ from services.payment_attempts import (
     PaymentActionError, cancel_order, change_method, split_provider_id, start_payment,
 )
 from services.buyer_notifications import deliver_order_notices, purge_old_notices
-from services.order_chat import record_message
+from services.order_chat import record_message, record_shop_message
+from services.product_schedule import publish_due_products
 from services.audit_log import purge_old_audit, record_action, record_write
 from services.stock_history import purge_old_stock_history, record_stock_changes, refresh_low_stock
 from services.stock_count import StockCountError, record_stock_count
@@ -167,6 +168,7 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
             req.auth.uid, items, shipping, courier, req.data.get('destination_district_id'), voucher_code,
             req.data.get('requestId'), req.data.get('expectedTotal'), timing=timing,
             points=req.data.get('points') or None,
+            shipping_voucher_code=req.data.get('shippingVoucherCode') or None,
         )
     except InsufficientStockError as exc:
         raise https_fn.HttpsError(
@@ -341,6 +343,12 @@ def on_order_paid_aggregate(event: firestore_fn.Event) -> None:
 def on_order_message_created(event: firestore_fn.Event) -> None:
     message = (event.data.to_dict() if event.data else None) or {}
     record_message(event.params['orderId'], event.params['messageId'], message)
+
+
+@firestore_fn.on_document_created(document='zarqa_shop_chats/{buyerId}/messages/{messageId}', database=database_id)
+def on_shop_message_created(event: firestore_fn.Event) -> None:
+    message = (event.data.to_dict() if event.data else None) or {}
+    record_shop_message(event.params['buyerId'], event.params['messageId'], message)
 
 
 @firestore_fn.on_document_updated(document='orders/{orderId}', database=database_id)
@@ -1040,6 +1048,12 @@ EXPIRED_ORDERS_PER_RUN = 50
 
 @scheduler_fn.on_schedule(schedule='every 15 minutes', timeout_sec=540)
 def release_expired_reservations(event: scheduler_fn.ScheduledEvent) -> None:
+    try:
+        published = publish_due_products(db)
+        if published:
+            logging.info('Published %s scheduled products', published)
+    except Exception:
+        logging.exception('Scheduled publishing failed')
     expired = (db.collection('orders')
                .where(filter=FieldFilter('payment.status', '==', 'pending'))
                .where(filter=FieldFilter('reservation_expires_at', '<', time.time()))

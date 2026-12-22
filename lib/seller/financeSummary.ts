@@ -7,6 +7,7 @@ export interface FinanceTotals {
   subtotal: number;
   shipping: number;
   discount: number;
+  shippingDiscount: number;
   bundleDiscount: number;
   pointsDiscount: number;
   total: number;
@@ -25,7 +26,7 @@ function totals(orders: FinanceOrder[]): FinanceTotals {
   const sum = (pick: (f: Order['financials']) => number | undefined) => orders.reduce((n, o) => n + (pick(o.financials) ?? 0), 0);
   return {
     orders: orders.length,
-    subtotal: sum((f) => f.subtotal), shipping: sum((f) => f.shipping_fee), discount: sum((f) => f.discount),
+    subtotal: sum((f) => f.subtotal), shipping: sum((f) => f.shipping_fee), discount: sum((f) => f.discount), shippingDiscount: sum((f) => f.shipping_discount),
     bundleDiscount: sum((f) => f.bundle_discount), pointsDiscount: sum((f) => f.points_discount), total: sum((f) => f.total),
   };
 }

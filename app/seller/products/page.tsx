@@ -59,7 +59,7 @@ function ProductList() {
   const toggleActive = (product: Product) => run(product.id, async () => {
     setMore(null);
     await setProductActive(product.id, !product.isActive);
-    patch(product.id, { isActive: !product.isActive });
+    patch(product.id, { isActive: !product.isActive, publishAt: undefined });
     return product.isActive ? 'Produk diarsipkan dan tidak tampil di toko.' : 'Produk tampil lagi di toko.';
   });
 
@@ -139,7 +139,7 @@ function ProductList() {
             <Link href={`/seller/products/${encodeURIComponent(more.id)}/edit?bagian=variasi`} className={sheetRow}>Variasi, harga, dan stok</Link>
             <Link href={`/seller/products/${encodeURIComponent(more.id)}/edit?bagian=preorder`} className={sheetRow}>Atur Pre-Order</Link>
             <Link href={`/seller/products/${encodeURIComponent(more.id)}/edit?bagian=riwayat`} className={sheetRow}>Riwayat stok</Link>
-            <button type="button" disabled={busy === more.id} onClick={() => void toggleActive(more)} className={sheetRow}>{more.isActive ? 'Arsipkan produk' : 'Tampilkan lagi di toko'}</button>
+            <button type="button" disabled={busy === more.id} onClick={() => void toggleActive(more)} className={sheetRow}>{more.isActive ? 'Arsipkan produk' : more.publishAt ? 'Tampilkan sekarang' : 'Tampilkan lagi di toko'}</button>
           </>
         )}
       </BottomSheet>

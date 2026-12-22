@@ -44,6 +44,7 @@ export interface Order {
   items: OrderItem[];
   // Upper-case code of the voucher used at checkout, if any.
   voucherCode?: string;
+  shippingVoucherCode?: string;
   productIds: string[];
   // Set when an item is pre-order; days is the longest period among the items.
   preorder?: true;
@@ -52,6 +53,8 @@ export interface Order {
     subtotal: number;
     shipping_fee: number;
     discount?: number;
+    // Shipping voucher, taken off the shipping fee.
+    shipping_discount?: number;
     // Bundle savings, taken before the voucher.
     bundle_discount?: number;
     // Loyalty points redeemed, in rupiah, taken after the voucher.

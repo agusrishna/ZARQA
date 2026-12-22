@@ -75,8 +75,12 @@ def order_staff_notices(order_id, before, after):
 
 def question_notice(order_id, message_id, message):
     """A buyer message that starts a wait for staff."""
-    return _notice(order_id, f'ask-{message_id}', 'chat', 'Pertanyaan pembeli',
-                   _preview(message.get('text')) or f'Pembeli bertanya soal pesanan {order_id}.')
+    notice_id, fields = _notice(order_id, f'ask-{message_id}', 'chat', 'Pertanyaan pembeli',
+                                _preview(message.get('text')) or 'Pembeli mengirim pesan baru.')
+    # A question to the shop has no order page to open.
+    if order_id.startswith('shop-'):
+        fields['link'] = f'/seller/messages/{order_id}'
+    return notice_id, fields
 
 
 def write_staff_notices(db, notices):

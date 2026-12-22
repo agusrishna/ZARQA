@@ -10,6 +10,7 @@ import { uploadProductPhoto } from '@/lib/data/productMedia';
 import { useRole } from '@/lib/auth/useRole';
 import { ATTRIBUTES, ATTRIBUTE_MAX_LENGTH, cleanAttributes } from '@/lib/product/attributes';
 import { PREORDER_DEFAULT_DAYS, PREORDER_MAX_DAYS, PREORDER_MIN_DAYS } from '@/lib/product/preorder';
+import { fromWibInput, toWibInput } from '@/lib/storefront/campaigns';
 import { SIZE_GUIDE_MAX_LENGTH } from '@/lib/product/sizeGuide';
 import { PhotoError } from '@/lib/photos/prepare';
 import { sizesOf, type ProductDraft } from '@/lib/seller/productDraft';
@@ -151,13 +152,34 @@ export function ShippingScreen({ draft, change, onClose }: ScreenProps) {
         ))}
       </div>
       <div className="mt-2.5 divide-y divide-neutral-100 bg-white">
+        <h3 className="px-3 pb-3 pt-4 text-[15px] font-semibold text-neutral-900">Ukuran paket<span className="block pt-1 text-xs font-normal text-neutral-600">Opsional. Ukuran satu produk setelah dikemas, supaya ongkir barang besar lebih tepat.</span></h3>
+        {([['length', 'Panjang'], ['width', 'Lebar'], ['height', 'Tinggi']] as const).map(([side, label]) => (
+          <FieldRow key={side} title={label}><NumberInput value={draft.size[side]} onChange={(value) => change({ size: { ...draft.size, [side]: value } })} placeholder="0" className={inlineInput} /> cm</FieldRow>
+        ))}
+      </div>
+      <div className="mt-2.5 divide-y divide-neutral-100 bg-white">
         <h3 className="px-3 py-4 text-[15px] font-semibold text-neutral-900">Kurir toko</h3>
         {couriers === undefined && <p role="status" className="p-3 text-sm text-neutral-600">Memuat kurir…</p>}
         {couriers === null && <p role="alert" className="p-3 text-sm text-red-700">Daftar kurir belum dapat dimuat.</p>}
         {couriers && COURIERS.filter(({ code }) => couriers.includes(code)).map(({ code, name }) => <p key={code} className="flex justify-between px-3 py-3.5 text-[15px] text-neutral-700">{name}<span className="text-accent">Aktif</span></p>)}
         {isOwner && <p className="px-3 py-3.5 text-sm"><Link href="/seller/settings/shipping" target="_blank" className="text-accent underline">Ubah kurir dan gudang</Link></p>}
       </div>
-      <p className="p-4 text-xs text-neutral-600">Tarif dihitung kurir saat checkout dari berat ini dan alamat pembeli. Kurir berlaku untuk semua produk.</p>
+      <p className="p-4 text-xs text-neutral-600">Tarif dihitung kurir saat checkout dari berat, ukuran paket, dan alamat pembeli. Kurir berlaku untuk semua produk.</p>
+    </FormScreen>
+  );
+}
+
+export function ScheduleScreen({ draft, change, onClose }: ScreenProps) {
+  const on = draft.publishAt > 0;
+  // The first suggestion is the next full hour, a day from now.
+  const start = () => (Math.ceil(Date.now() / 3600_000) + 24) * 3600_000;
+  return (
+    <FormScreen title="Jadwal Tayang" onClose={onClose}>
+      <div className="divide-y divide-neutral-100 bg-white">
+        <SwitchRow title="Tayangkan otomatis" detail="Produk disimpan dulu dan belum terlihat pembeli." checked={on} onChange={(next) => change({ publishAt: next ? start() : 0 })} />
+        {on && <FieldRow title="Waktu tayang (WIB)" required><input type="datetime-local" value={toWibInput(draft.publishAt / 1000)} onChange={(e) => { const at = fromWibInput(e.target.value); if (Number.isFinite(at)) change({ publishAt: at * 1000 }); }} className={inlineInput} /></FieldRow>}
+      </div>
+      <p className="p-4 text-xs text-neutral-600">Produk muncul di toko paling lama 15 menit setelah waktu ini. Kamu tetap bisa menampilkannya lebih awal.</p>
     </FormScreen>
   );
 }

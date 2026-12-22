@@ -12,6 +12,10 @@ export interface HomeCampaign {
   href: string;
   startsAt: number; // epoch seconds
   endsAt: number;
+  image?: string;
+  // Shown on the campaign's own page, /promo/{id}.
+  story?: string;
+  productIds?: string[];
 }
 
 export type CampaignInput = Omit<HomeCampaign, 'id'>;
@@ -19,6 +23,13 @@ export type CampaignStatus = 'scheduled' | 'live' | 'ended';
 
 // Same-site links only: all categories, one category, or search with an optional query.
 export const CAMPAIGN_HREF = /^\/(kategori(\/[a-z0-9-]{1,60})?|search(\?q=[a-z0-9+%-]{1,60})?)$/;
+
+export const STORY_MAX = 2000;
+export const MAX_CAMPAIGN_PRODUCTS = 12;
+export const promoPath = (id: string) => `/promo/${id}`;
+
+// Only hosts next/image may load; anything else would break the home page.
+const IMAGE_URL = /^(https:\/\/(firebasestorage|storage)\.googleapis\.com|https:\/\/picsum\.photos|http:\/\/(127\.0\.0\.1|localhost):\d+)\/\S+$/;
 
 const text = (value: unknown, max: number) =>
   typeof value === 'string' && value.trim() && value.length <= max ? value.trim() : null;
@@ -29,11 +40,15 @@ export function parseCampaign(id: string, value: unknown): HomeCampaign | null {
   const title = text(data.title, 80);
   const body = text(data.body, 180);
   const cta = text(data.cta, 36);
-  const href = typeof data.href === 'string' && CAMPAIGN_HREF.test(data.href) ? data.href : null;
+  const href = typeof data.href === 'string' && (CAMPAIGN_HREF.test(data.href) || data.href === promoPath(id)) ? data.href : null;
   const startsAt = toEpochSeconds(data.startsAt);
   const endsAt = toEpochSeconds(data.endsAt);
   if (!title || !body || !cta || !href || !startsAt || !endsAt || endsAt <= startsAt) return null;
-  return { id, title, body, cta, href, startsAt, endsAt };
+  const image = typeof data.image === 'string' && IMAGE_URL.test(data.image) ? data.image : null;
+  const story = text(data.story, STORY_MAX);
+  const productIds = (Array.isArray(data.productIds) ? data.productIds : [])
+    .filter((p): p is string => typeof p === 'string' && p !== '' && !p.includes('/')).slice(0, MAX_CAMPAIGN_PRODUCTS);
+  return { id, title, body, cta, href, startsAt, endsAt, ...(image ? { image } : {}), ...(story ? { story } : {}), ...(productIds.length ? { productIds } : {}) };
 }
 
 export function campaignStatus(campaign: Pick<HomeCampaign, 'startsAt' | 'endsAt'>, now: number): CampaignStatus {
@@ -59,11 +74,13 @@ export function sortForManagement(campaigns: HomeCampaign[], now: number) {
   });
 }
 
-export function validateCampaign(input: CampaignInput, now: number): string | null {
+export function validateCampaign(input: CampaignInput, now: number, id = ''): string | null {
   if (!input.title.trim() || input.title.length > 80) return 'Judul wajib diisi, maksimal 80 karakter.';
   if (!input.body.trim() || input.body.length > 180) return 'Deskripsi wajib diisi, maksimal 180 karakter.';
   if (!input.cta.trim() || input.cta.length > 36) return 'Teks tombol wajib diisi, maksimal 36 karakter.';
-  if (!CAMPAIGN_HREF.test(input.href)) return 'Tujuan tombol harus halaman kategori atau pencarian di toko ini.';
+  if (!CAMPAIGN_HREF.test(input.href) && !(id && input.href === promoPath(id))) return 'Tujuan tombol harus halaman kategori atau pencarian di toko ini.';
+  if ((input.story ?? '').length > STORY_MAX) return `Isi halaman promo maksimal ${STORY_MAX} karakter.`;
+  if (id && input.href === promoPath(id) && !input.productIds?.length && !input.story?.trim()) return 'Isi halaman promo dengan tulisan atau produk.';
   if (!Number.isFinite(input.startsAt) || !Number.isFinite(input.endsAt)) return 'Isi waktu mulai dan selesai.';
   if (input.endsAt <= input.startsAt) return 'Waktu selesai harus setelah waktu mulai.';
   if (input.endsAt <= now) return 'Waktu selesai sudah lewat.';

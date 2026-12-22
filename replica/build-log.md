@@ -28,3 +28,16 @@ Diperiksa di emulator pada lebar 390 px sebagai owner dan pembeli. Belum diperik
 - Butuh Firestore Rules dan Functions baru sebelum web dirilis. Tidak ada indeks baru.
 
 Diperiksa di emulator pada lebar 390 px dan desktop sebagai owner. Checkout Pre-Order diuji lewat tes otomatis. Belum diperiksa di staging atau dengan kamera HP.
+
+## 22 Desember 2026: voucher ongkir, jadwal tayang, chat toko, biaya, halaman promo
+
+- Voucher ongkir: memotong ongkir dan bisa digabung dengan satu voucher barang. Checkout memilih yang paling hemat sampai pembeli memilih sendiri; server menghitung ulang keduanya.
+- Ukuran paket: panjang, lebar, tinggi per produk (1 sampai 200 cm, opsional), ikut dikirim ke Biteship untuk ongkir dan pickup.
+- Jadwal tayang: produk disimpan tersembunyi lalu ditampilkan oleh scheduler 15 menit yang sudah ada.
+- Chat toko: pembeli bisa bertanya sebelum membeli dari halaman produk, lengkap dengan kartu produknya. Satu ruang per pembeli di `zarqa_shop_chats`.
+- Refund dan biaya: catatan manual untuk refund, biaya Midtrans, ongkir ke kurir, dan biaya lain. Catatan hanya bisa dibatalkan sekali. ZARQA tidak mengirim uang.
+- Kampanye: gambar sendiri dan halaman `/promo/{id}` berisi cerita dan sampai 12 produk.
+- Butuh Firestore Rules dan Functions baru sebelum web dirilis. Ada satu Function baru (`on_shop_message_created`, total 45), jadi workflow rekonsiliasi invoker juga perlu dijalankan. Tidak ada indeks baru.
+- Belum dibuat: kondisi barang, kategori bertingkat, indeks pencarian, notifikasi push.
+
+Diperiksa di emulator pada lebar 390 px sebagai pembeli dan owner. Tarif ongkir di checkout memakai jawaban tiruan lokal dan trigger chat dijalankan lewat skrip, karena emulator Functions tidak menyala. Pembuatan pesanan, tarif Biteship asli, dan staging belum diperiksa.

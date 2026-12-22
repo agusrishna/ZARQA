@@ -41,6 +41,17 @@ export function productIds(text: string): string[] {
   return [...new Set(ids)].slice(0, 3);
 }
 
+/** Message text without the product links that are shown as cards. */
+export function stripProductLinks(text: string) {
+  return text.replace(/https?:\/\/\S+\/product\/[A-Za-z0-9_-]+/g, '').trim();
+}
+
+/** A buyer's one conversation with the shop that is not about an order. */
+export const shopRoomId = (buyerId: string) => `shop-${buyerId}`;
+export const isShopRoom = (roomId: string) => roomId.startsWith('shop-');
+/** Where a room's messages live. */
+export const roomPath = (roomId: string) => (isShopRoom(roomId) ? `zarqa_shop_chats/${roomId.slice(5)}` : `orders/${roomId}`);
+
 export function productShareText(name: string, origin: string, productId: string): string {
   return `Halo kak, mau tanya produk ini:\n${name}\n${origin}/product/${productId}`;
 }

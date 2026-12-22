@@ -9,6 +9,7 @@ import { useActiveProductsQuery } from '@/lib/data/useProducts';
 import type { FinancePeriod } from '@/lib/seller/financePeriod';
 import { change, previousPeriod, productSales, salesFigures, salesSeries, shopRating, shortDay, type SalesFigures } from '@/lib/seller/performance';
 import { CHANNEL_LABELS, formatRate, rate } from '@/lib/seller/traffic';
+import { SpeedCard } from '@/components/seller/SpeedCard';
 import { orderTabHref } from '@/lib/seller/orderTabs';
 import { formatRupiah } from '@/lib/format';
 import { Card, CardTitle, ErrorNote, Loading, RowLink, Thumb, figure } from '@/components/seller/SellerUi';
@@ -110,6 +111,8 @@ export function PerformanceSales({ period }: { period: FinancePeriod }) {
           )}
         </Card>
       )}
+
+      {traffic.data && <SpeedCard vitals={traffic.data.vitals} />}
 
       <Card label="Data performa toko">
         <CardTitle>Data performa toko</CardTitle>

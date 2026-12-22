@@ -13,6 +13,7 @@ import { VoucherMarginCheck } from '@/components/seller/VoucherMarginCheck';
 
 const emptyForm = {
   code: '',
+  kind: 'goods' as 'goods' | 'shipping',
   discountType: 'percentage' as 'percentage' | 'fixed',
   discountValue: 0,
   minSpend: 0,
@@ -82,7 +83,8 @@ export default function SellerVouchersPage() {
   // The acknowledgement holds only for the exact terms the owner saw.
   const terms = { discountType: form.discountType, discountValue: form.discountValue, minSpend: form.minSpend, maxDiscount: form.maxDiscount };
   const termsKey = JSON.stringify(terms);
-  const risk = margins.products ? voucherRisk(terms, margins.products) : { losses: [], missingCost: [] };
+  // A shipping voucher never lowers the goods price, so it has no HPP check.
+  const risk = margins.products && form.kind === 'goods' ? voucherRisk(terms, margins.products) : { losses: [], missingCost: [] };
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -109,7 +111,7 @@ export default function SellerVouchersPage() {
     const now = Date.now();
     try {
       await createVoucher(db, {
-        code, discountType: form.discountType,
+        code, ...(form.kind === 'shipping' ? { kind: form.kind } : {}), discountType: form.discountType,
         discountValue: Number(form.discountValue), minSpend: Number(form.minSpend),
         ...(form.maxDiscount ? { maxDiscount: Number(form.maxDiscount) } : {}),
         ...(form.usageLimit ? { usageLimit: Number(form.usageLimit) } : {}),
@@ -152,17 +154,27 @@ export default function SellerVouchersPage() {
         {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
         <form onSubmit={handleSubmit} className="grid max-w-xl grid-cols-2 gap-2">
           <input required placeholder="Kode Voucher" className="col-span-2 rounded-md border border-neutral-300 p-2 text-sm" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
-          <select className="rounded-md border border-neutral-300 p-2 text-sm" value={form.discountType} onChange={(e) => setForm({ ...form, discountType: e.target.value as 'percentage' | 'fixed' })}>
+          <select aria-label="Jenis voucher" className="col-span-2 rounded-md border border-neutral-300 p-2 text-sm" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as 'goods' | 'shipping' })}>
+            <option value="goods">Potongan harga barang</option>
+            <option value="shipping">Gratis ongkir / potongan ongkir</option>
+          </select>
+          <select aria-label="Bentuk potongan" className="self-end rounded-md border border-neutral-300 p-2 text-sm" value={form.discountType} onChange={(e) => setForm({ ...form, discountType: e.target.value as 'percentage' | 'fixed' })}>
             <option value="percentage">Persentase (%)</option>
             <option value="fixed">Nominal (Rp)</option>
           </select>
-          <input required type="number" min="1" max={form.discountType === 'percentage' ? 100 : undefined} step="1" placeholder="Nilai Diskon" className="rounded-md border border-neutral-300 p-2 text-sm" value={form.discountValue} onChange={(e) => setForm({ ...form, discountValue: Number(e.target.value) })} />
-          <input type="number" min="0" step="1" placeholder="Min. Belanja" className="rounded-md border border-neutral-300 p-2 text-sm" value={form.minSpend} onChange={(e) => setForm({ ...form, minSpend: Number(e.target.value) })} />
-          <input type="number" min="0" step="1" placeholder="Maks. Diskon (opsional)" className="rounded-md border border-neutral-300 p-2 text-sm" value={form.maxDiscount} onChange={(e) => setForm({ ...form, maxDiscount: Number(e.target.value) })} />
-          <input type="number" min="0" step="1" placeholder="Kuota pemakaian (0 = tanpa batas)" className="col-span-2 rounded-md border border-neutral-300 p-2 text-sm" value={form.usageLimit} onChange={(e) => setForm({ ...form, usageLimit: Number(e.target.value) })} />
-          <input required type="date" className="col-span-2 rounded-md border border-neutral-300 p-2 text-sm" value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} />
+          <label className="grid min-w-0 content-end gap-1 text-xs text-neutral-700">{form.discountType === 'percentage' ? 'Potongan (%)' : 'Potongan (Rp)'}
+            <input required type="number" min="1" max={form.discountType === 'percentage' ? 100 : undefined} step="1" className="w-full min-w-0 rounded-md border border-neutral-300 p-2 text-sm" value={form.discountValue} onChange={(e) => setForm({ ...form, discountValue: Number(e.target.value) })} /></label>
+          <label className="grid min-w-0 content-end gap-1 text-xs text-neutral-700">Minimal belanja (Rp)
+            <input type="number" min="0" step="1" className="w-full min-w-0 rounded-md border border-neutral-300 p-2 text-sm" value={form.minSpend} onChange={(e) => setForm({ ...form, minSpend: Number(e.target.value) })} /></label>
+          <label className="grid min-w-0 content-end gap-1 text-xs text-neutral-700">Maksimal potongan (Rp), 0 = tanpa batas
+            <input type="number" min="0" step="1" className="w-full min-w-0 rounded-md border border-neutral-300 p-2 text-sm" value={form.maxDiscount} onChange={(e) => setForm({ ...form, maxDiscount: Number(e.target.value) })} /></label>
+          <label className="col-span-2 grid min-w-0 content-end gap-1 text-xs text-neutral-700">Kuota pemakaian, 0 = tanpa batas
+            <input type="number" min="0" step="1" className="w-full min-w-0 rounded-md border border-neutral-300 p-2 text-sm" value={form.usageLimit} onChange={(e) => setForm({ ...form, usageLimit: Number(e.target.value) })} /></label>
+          <label className="col-span-2 grid min-w-0 content-end gap-1 text-xs text-neutral-700">Berlaku sampai
+            <input required type="date" className="w-full min-w-0 rounded-md border border-neutral-300 p-2 text-sm" value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} /></label>
           <p className="col-span-2 text-xs text-neutral-500">Berlaku sampai 23.59 WIB pada tanggal yang dipilih.</p>
-          {canReviewMargin && form.discountValue > 0 && (
+          {form.kind === 'shipping' && <p className="col-span-2 text-xs text-neutral-600">Untuk gratis ongkir penuh pilih Persentase dan isi 100. Pembeli bisa menggabungkan satu voucher ongkir dengan satu voucher barang. Potongannya ditanggung toko.</p>}
+          {canReviewMargin && form.kind === 'goods' && form.discountValue > 0 && (
             <VoucherMarginCheck products={margins.products} losses={risk.losses} missingCost={risk.missingCost} error={margins.error}
               acknowledged={acknowledged === termsKey} onAcknowledge={(value) => setAcknowledged(value ? termsKey : null)} />
           )}
@@ -193,13 +205,13 @@ export default function SellerVouchersPage() {
             {vouchers.map((v) => (
               <tr key={v.code} className="border-t border-neutral-100">
                 <td className="p-3 font-semibold">{v.code}</td>
-                <td className="p-3">{v.discountType === 'percentage' ? `${v.discountValue}%` : formatRupiah(v.discountValue)}</td>
+                <td className="p-3">{v.kind === 'shipping' ? 'Ongkir ' : ''}{v.discountType === 'percentage' ? `${v.discountValue}%` : formatRupiah(v.discountValue)}</td>
                 <td className="p-3">{formatRupiah(v.minSpend)}</td>
                 <td className="p-3">{v.usageLimit ? `${Math.max(0, v.usageLimit - (v.reservedCount ?? 0) - (v.redeemedCount ?? 0))} tersisa · ${v.redeemedCount ?? 0} terpakai · ${v.reservedCount ?? 0} dipesan` : 'Tanpa batas'}</td>
                 <td className="p-3">{new Date(v.expiresAt).toLocaleDateString('id-ID')}</td>
                 <td className="p-3">
                   {v.isActive ? 'Aktif' : 'Nonaktif'}
-                  {margins.products && voucherRisk(v, margins.products).losses.length > 0 && (
+                  {margins.products && v.kind !== 'shipping' && voucherRisk(v, margins.products).losses.length > 0 && (
                     <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-900" title="Bisa membuat produk terjual di bawah HPP">Bisa rugi</span>
                   )}
                 </td>

@@ -33,7 +33,8 @@ export interface ReplyTemplate {
 
 export interface ReplyContext {
   orderId: string;
-  status: OrderStatus;
+  // Absent in a chat that is not about an order.
+  status?: OrderStatus;
   waybill?: string;
   courier?: string;
   buyerText: string; // the buyer's latest message, empty when staff writes first
@@ -117,10 +118,10 @@ export function suggestTemplates(templates: ReplyTemplate[], context: ReplyConte
       if (seen) learned.push(word);
       if (own.has(word)) { score += 1.5; matched.push(word); }
     }
-    const inStatus = template.statuses[context.status] ?? 0;
-    score += Math.log((inStatus + 1) / (template.uses + statusCount)) - Math.log(1 / statusCount);
+    const inStatus = context.status ? template.statuses[context.status] ?? 0 : 0;
+    if (context.status) score += Math.log((inStatus + 1) / (template.uses + statusCount)) - Math.log(1 / statusCount);
 
-    const status = ORDER_STATUS_LABEL[context.status];
+    const status = context.status && ORDER_STATUS_LABEL[context.status];
     const reason = learned.length
       ? `Sering dipakai untuk “${learned.slice(0, 2).join('”, “')}”`
       : matched.length
@@ -142,11 +143,14 @@ export function sortTemplates(templates: ReplyTemplate[]) {
   return [...templates].sort((a, b) => b.uses - a.uses || a.title.localeCompare(b.title, 'id'));
 }
 
+export const templatesWithoutOrder = (templates: ReplyTemplate[]) =>
+  templates.filter((template) => !PLACEHOLDERS.some((key) => template.text.includes(key)));
+
 // Fills placeholders from the order. A missing waybill or courier gets a neutral phrase.
 export function applyTemplate(text: string, context: ReplyContext) {
   const values: Record<(typeof PLACEHOLDERS)[number], string> = {
     '{pesanan}': context.orderId,
-    '{status}': ORDER_STATUS_LABEL[context.status],
+    '{status}': context.status ? ORDER_STATUS_LABEL[context.status] : '',
     '{resi}': context.waybill?.trim() || 'belum tersedia',
     '{kurir}': context.courier?.trim().toUpperCase() || 'kurir',
   };

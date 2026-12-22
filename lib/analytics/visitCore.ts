@@ -3,7 +3,20 @@ export type VisitEvent =
   | { type: 'visit' }
   | { type: 'product_view'; productId: string }
   | { type: 'add_to_cart'; productId: string }
-  | { type: 'begin_checkout' };
+  | { type: 'begin_checkout' }
+  | { type: 'vital'; name: VitalName; value: number; device: 'mobile' | 'desktop' };
+
+export type VitalName = 'LCP' | 'INP' | 'CLS';
+const VITAL_NAMES: readonly string[] = ['LCP', 'INP', 'CLS'];
+
+// A page speed sample from the browser, or null for metrics the shop does not keep.
+export function vitalEvent(metric: { name: string; value: number }, viewport: number): VisitEvent | null {
+  if (!VITAL_NAMES.includes(metric.name) || !Number.isFinite(metric.value) || metric.value < 0) return null;
+  return {
+    type: 'vital', name: metric.name as VitalName, device: viewport < 768 ? 'mobile' : 'desktop',
+    value: metric.name === 'CLS' ? Math.round(metric.value * 1000) / 1000 : Math.round(metric.value),
+  };
+}
 
 const SESSION_KEY = 'zarqa_visit_session';
 
@@ -32,5 +45,6 @@ export function sessionSource(referrer: string, search: string, ownHost: string)
 }
 
 export function eventKey(event: VisitEvent) {
+  if (event.type === 'vital') return `vital:${event.name}`;
   return 'productId' in event ? `${event.type}:${event.productId}` : event.type;
 }

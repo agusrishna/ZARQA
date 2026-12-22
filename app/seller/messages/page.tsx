@@ -6,6 +6,7 @@ import { ChevronDown, NotebookPen } from 'lucide-react';
 import { useRole } from '@/lib/auth/useRole';
 import { useOrderChatThreads } from '@/lib/data/orderChat';
 import { useOrdersById } from '@/lib/data/orderLookup';
+import { isShopRoom } from '@/lib/chat/room';
 import { Avatar, EmptyState, ErrorNote, Loading } from '@/components/seller/SellerUi';
 
 // Today shows the time, older conversations the date.
@@ -30,7 +31,7 @@ function Inbox({ onlyAwaiting, pages, onFilter, onMore }: {
   onlyAwaiting: boolean; pages: number; onFilter: (value: boolean) => void; onMore: () => void;
 }) {
   const { threads, more, error } = useOrderChatThreads(onlyAwaiting, pages);
-  const orders = useOrdersById(threads?.map((thread) => thread.orderId) ?? []);
+  const orders = useOrdersById(threads?.map((thread) => thread.orderId).filter((id) => !isShopRoom(id)) ?? []);
 
   return (
     <section className="mx-auto grid grid-cols-1 max-w-3xl gap-3">
@@ -46,12 +47,12 @@ function Inbox({ onlyAwaiting, pages, onFilter, onMore }: {
         <Link href="/seller/messages/templates" className="flex items-center gap-1.5 text-sm text-accent"><NotebookPen size={16} aria-hidden="true" />Template balasan</Link>
       </div>
       {error ? <ErrorNote>{error}</ErrorNote> : !threads ? <Loading>Memuat chat…</Loading> : threads.length === 0 ? (
-        <EmptyState title={onlyAwaiting ? 'Semua chat sudah dibalas' : 'Belum ada chat'}>Pertanyaan pembeli tentang pesanannya muncul di sini.</EmptyState>
+        <EmptyState title={onlyAwaiting ? 'Semua chat sudah dibalas' : 'Belum ada chat'}>Pertanyaan pembeli tentang produk dan pesanannya muncul di sini.</EmptyState>
       ) : (
         <ul aria-label="Daftar percakapan" className="-mx-3 bg-white lg:mx-0 lg:rounded-xl">
           {threads.map((thread) => {
             const order = orders[thread.orderId];
-            const name = order?.shipping.customer_name ?? 'Pembeli';
+            const name = order?.shipping.customer_name ?? thread.buyerName ?? 'Pembeli';
             return (
               <li key={thread.id}>
                 <Link href={`/seller/messages/${encodeURIComponent(thread.orderId)}`} className="flex items-center gap-3 pl-4">
@@ -65,7 +66,7 @@ function Inbox({ onlyAwaiting, pages, onFilter, onMore }: {
                       <span className="truncate">{thread.lastSender === 'staff' && 'Anda: '}{thread.lastText}</span>
                       {thread.awaitingReply && <span className="size-2.5 shrink-0 rounded-full bg-red-600"><span className="sr-only">Belum dibalas</span></span>}
                     </span>
-                    <span className="block truncate text-xs text-neutral-500">{order?.items[0]?.name ?? thread.orderId}</span>
+                    <span className="block truncate text-xs text-neutral-500">{isShopRoom(thread.orderId) ? 'Tanya sebelum membeli' : order?.items[0]?.name ?? thread.orderId}</span>
                   </span>
                 </Link>
               </li>

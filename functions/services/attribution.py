@@ -105,7 +105,7 @@ def attribution_increments(order, total, increment):
     out = {'channels': {ch: cell()}, 'orders': increment(1), 'revenue': increment(total)}
     if touch.get('campaign'):
         out['campaigns'] = {touch['campaign']: cell()}
-    voucher = key(order.get('voucherCode'), 40)
-    if voucher:
-        out['vouchers'] = {voucher: cell()}
+    vouchers = [v for v in (key(order.get(f), 40) for f in ('voucherCode', 'shippingVoucherCode')) if v]
+    if vouchers:
+        out['vouchers'] = {voucher: cell() for voucher in vouchers}
     return out

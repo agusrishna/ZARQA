@@ -78,13 +78,18 @@ export async function getTopPicks(currentId: string): Promise<{ title: string; p
   try {
     const picks = parseTopPicks((await adminDb.collection('zarqa_storefront').doc('top_picks').get()).data());
     const ids = picks.productIds.filter((id) => id !== currentId);
-    if (ids.length === 0) return { title: picks.title, products: [] };
-    const docs = await adminDb.getAll(...ids.map((id) => adminDb.collection('products').doc(id)));
-    return { title: picks.title, products: docs.filter((d) => d.exists && d.data()?.isActive === true).map((d) => toProduct(d.id, d.data()!)) };
+    return { title: picks.title, products: await getProductsByIds(ids) };
   } catch {
     // An extra on the page; the product itself must still open.
     return { title: DEFAULT_TOP_PICKS.title, products: [] };
   }
+}
+
+/** Active products by id, in the given order. */
+export async function getProductsByIds(ids: string[]): Promise<Product[]> {
+  if (ids.length === 0) return [];
+  const docs = await adminDb.getAll(...ids.map((id) => adminDb.collection('products').doc(id)));
+  return docs.filter((d) => d.exists && d.data()?.isActive === true).map((d) => toProduct(d.id, d.data()!));
 }
 
 export interface ProductBundle {

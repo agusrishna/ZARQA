@@ -40,7 +40,7 @@ export function deleteTemplate(id: string) {
 export function learnFromUse(template: ReplyTemplate, context: ReplyContext) {
   const update: Record<string, ReturnType<typeof increment>> = {
     uses: increment(1),
-    [`statuses.${context.status}`]: increment(1),
+    ...(context.status ? { [`statuses.${context.status}`]: increment(1) } : {}),
   };
   for (const word of wordsToLearn(template, context.buyerText)) update[`words.${word}`] = increment(1);
   return updateDoc(doc(templatesRef, template.id), update);
