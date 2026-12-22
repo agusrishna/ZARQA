@@ -102,11 +102,15 @@ def _claim(transaction, ref, limit):
     return True
 
 
+def count_usage(db, now, limit=DAILY_LIMIT):
+    """False once the day's requests are used up."""
+    return transact(_claim, db.collection('zarqa_ai_usage').document(now.astimezone(WIB).date().isoformat()), limit)
+
+
 def check_allowed(db, now, limit=DAILY_LIMIT):
     if (db.collection('zarqa_settings').document('ai').get().to_dict() or {}).get('enabled') is not True:
         raise AssistError('Bantuan AI belum dinyalakan owner.')
-    day = now.astimezone(WIB).date().isoformat()
-    if not transact(_claim, db.collection('zarqa_ai_usage').document(day), limit):
+    if not count_usage(db, now, limit):
         raise AssistError('Batas bantuan AI hari ini sudah tercapai. Coba lagi besok.')
 
 

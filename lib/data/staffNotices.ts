@@ -11,7 +11,7 @@ import { db } from '@/lib/firebase/client';
 export const STAFF_NOTICES_PAGE = 25;
 export const UNREAD_CAP = 99;
 
-export const STAFF_NOTICE_KINDS = ['order', 'chat', 'return', 'shipping', 'stock'] as const;
+export const STAFF_NOTICE_KINDS = ['order', 'chat', 'return', 'shipping', 'stock', 'promo'] as const;
 export type StaffNoticeKind = (typeof STAFF_NOTICE_KINDS)[number];
 
 export interface StaffNotice {

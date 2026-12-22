@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Bell, Boxes, ChevronRight, MessageCircle, PackageCheck, RotateCcw, Truck, X } from 'lucide-react';
+import { BadgePercent, Bell, Boxes, ChevronRight, MessageCircle, PackageCheck, RotateCcw, Truck, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import {
   STAFF_NOTICE_KINDS, UNREAD_CAP, markStaffNoticesSeen, useNoticeCategories, useStaffNotices, useStaffSeenAt, useStaffUnreadCount, type StaffNoticeKind,
@@ -11,10 +11,10 @@ import {
 import { PushSwitch } from '@/components/PushSwitch';
 import { EmptyState, ErrorNote, Loading } from '@/components/seller/SellerUi';
 
-const ICONS: Record<StaffNoticeKind, typeof Bell> = { order: PackageCheck, chat: MessageCircle, return: RotateCcw, shipping: Truck, stock: Boxes };
-const KIND_LABEL: Record<StaffNoticeKind, string> = { order: 'Pesanan', chat: 'Chat pembeli', return: 'Retur', shipping: 'Pengiriman', stock: 'Stok' };
+const ICONS: Record<StaffNoticeKind, typeof Bell> = { order: PackageCheck, chat: MessageCircle, return: RotateCcw, shipping: Truck, stock: Boxes, promo: BadgePercent };
+const KIND_LABEL: Record<StaffNoticeKind, string> = { order: 'Pesanan', chat: 'Chat pembeli', return: 'Retur', shipping: 'Pengiriman', stock: 'Stok', promo: 'Promo' };
 const EMPTY: Record<StaffNoticeKind, string> = {
-  order: 'Belum ada pesanan dibayar', chat: 'Belum ada pertanyaan pembeli', return: 'Belum ada pengajuan retur', shipping: 'Belum ada masalah pengiriman', stock: 'Belum ada kabar stok',
+  order: 'Belum ada pesanan dibayar', chat: 'Belum ada pertanyaan pembeli', return: 'Belum ada pengajuan retur', shipping: 'Belum ada masalah pengiriman', stock: 'Belum ada kabar stok', promo: 'Belum ada rancangan promo',
 };
 
 function Notifications() {

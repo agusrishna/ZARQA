@@ -639,6 +639,28 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Routine promotions: the owner's limits. Functions plan and set prices within them.
+    match /zarqa_settings/ai_promo {
+      function whole(key, low, high) {
+        return request.resource.data[key] is int && request.resource.data[key] >= low && request.resource.data[key] <= high;
+      }
+      allow read: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['daily', 'weekly', 'monthly', 'auto', 'maxPercent', 'minMargin', 'maxProducts', 'flashHour', 'flashHours', 'flashQuota', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['daily', 'weekly', 'monthly', 'auto', 'maxPercent', 'minMargin', 'maxProducts', 'flashHour', 'flashHours', 'flashQuota', 'updatedAt'])
+        && request.resource.data.daily is bool && request.resource.data.weekly is bool
+        && request.resource.data.monthly is bool && request.resource.data.auto is bool
+        && whole('maxPercent', 5, 50) && whole('minMargin', 0, 100) && whole('maxProducts', 1, 10)
+        && whole('flashHour', 0, 23) && whole('flashHours', 1, 24) && whole('flashQuota', 1, 100)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /zarqa_promo_plans/{planId} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
     match /zarqa_settings/broadcast_state {
       allow read: if isOwner();
       allow write: if false;

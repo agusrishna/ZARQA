@@ -625,6 +625,15 @@ async function main() {
     await assertSucceeds(setDoc(doc(staffPhone, push('support-push', true).id), push('support-push', true).data));
     await assertSucceeds(deleteDoc(doc(fresh, mine.id)));
   })().then(() => true, (e) => { console.error(e); return false; }));
+  check('only the owner sets promotion limits, and nobody writes a plan', await (async () => {
+    const limits = { daily: true, weekly: false, monthly: false, auto: false, maxPercent: 20, minMargin: 15, maxProducts: 5, flashHour: 18, flashHours: 6, flashQuota: 5, updatedAt: serverTimestamp() };
+    await assertSucceeds(setDoc(doc(ownerDb, 'zarqa_settings/ai_promo'), limits));
+    await assertFails(setDoc(doc(ownerDb, 'zarqa_settings/ai_promo'), { ...limits, maxPercent: 90 }));
+    await assertFails(setDoc(doc(staffPhone, 'zarqa_settings/ai_promo'), limits));
+    await assertSucceeds(getDoc(doc(ownerDb, 'zarqa_promo_plans/daily-2026-12-24')));
+    await assertFails(getDoc(doc(staffPhone, 'zarqa_promo_plans/daily-2026-12-24')));
+    await assertFails(setDoc(doc(ownerDb, 'zarqa_promo_plans/daily-2026-12-24'), { status: 'live' }));
+  })().then(() => true, (e) => { console.error(e); return false; }));
   check('only the owner switches AI help, and only staff see it', await (async () => {
     const on = { enabled: true, updatedAt: serverTimestamp() };
     await assertFails(setDoc(doc(staffPhone, 'zarqa_settings/ai'), on));

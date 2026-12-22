@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
-import { BadgePercent, BarChart3, Boxes, Coins, Newspaper, Palette, Send, TicketPercent, Zap } from 'lucide-react';
+import { BadgePercent, BarChart3, Boxes, Coins, Newspaper, Palette, Send, Sparkles, TicketPercent, Zap } from 'lucide-react';
 import { db } from '@/lib/firebase/client';
 import { useRole } from '@/lib/auth/useRole';
 import { MAX_CAMPAIGNS_SHOWN, campaignStatus, formatWib, parseCampaign, sortForManagement, type CampaignStatus, type HomeCampaign } from '@/lib/storefront/campaigns';
@@ -28,6 +28,7 @@ export default function SellerMarketingPage() {
 
   if (loading) return <Loading />;
   const tools = [
+    { href: '/seller/promo-ai', label: 'Promo Otomatis', icon: Sparkles, show: isOwner },
     { href: '/seller/vouchers', label: 'Voucher', icon: TicketPercent, show: hasRole('marketing') },
     { href: '/seller/flash-sale', label: 'Flash Sale', icon: Zap, show: isOwner },
     { href: '/seller/discounts', label: 'Diskon Toko', icon: BadgePercent, show: isOwner },

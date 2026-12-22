@@ -1,3 +1,4 @@
+import datetime
 import hmac
 import time
 import logging
@@ -51,6 +52,7 @@ from services.buyer_notifications import deliver_order_notices, purge_old_notice
 from services.order_chat import record_message, record_shop_message
 from services.product_schedule import publish_due_products
 from services.push import forget_devices
+from services.promo_planner import KINDS as PROMO_KINDS, apply_plan, dismiss_plan, plan_now, run_promo_rounds
 from services.ai_assist import AssistError, answer_question, draft_reply
 from services.audit_log import purge_old_audit, record_action, record_write
 from services.stock_history import purge_old_stock_history, record_stock_changes, refresh_low_stock
@@ -1132,6 +1134,17 @@ def ai_assist(req: https_fn.CallableRequest) -> dict:
         if kind == 'guide':
             require_role(req, set(STAFF_ROLES))
             return answer_question(db, data.get('question'), data.get('guides'))
+        if kind in ('promo_plan', 'promo_apply', 'promo_dismiss'):
+            require_role(req, {'owner'})
+            if kind == 'promo_plan' and data.get('round') in PROMO_KINDS:
+                return {'planId': plan_now(db, data['round'])}
+            plan_id, skip = data.get('planId'), data.get('skip') or []
+            if not isinstance(plan_id, str) or not re.fullmatch(r'(daily|weekly|monthly)-\d{4}-\d\d-\d\d', plan_id) or not isinstance(skip, list):
+                raise AssistError('Rancangan promo tidak ditemukan.')
+            if kind == 'promo_apply':
+                return {'products': apply_plan(db, plan_id, datetime.datetime.now(datetime.timezone.utc), req.auth.uid, skip)}
+            dismiss_plan(db, plan_id, req.auth.uid)
+            return {'ok': True}
     except AssistError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(exc)) from exc
     except vertex.AiError as exc:
@@ -1189,6 +1202,12 @@ def release_expired_reservations(event: scheduler_fn.ScheduledEvent) -> None:
 
 @scheduler_fn.on_schedule(schedule='every 60 minutes', timeout_sec=300)
 def remind_idle_carts(event: scheduler_fn.ScheduledEvent) -> None:
+    try:
+        rounds = run_promo_rounds(db)
+        if any(rounds.values()):
+            logging.info('Promotion rounds %s', rounds)
+    except Exception:
+        logging.exception('Promotion rounds failed')
     sent = send_cart_reminders(db)
     if sent:
         logging.info('Sent %s cart reminders', sent)

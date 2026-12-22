@@ -29,7 +29,7 @@ export async function askGuide(question: string) {
 }
 
 /** The server's own words for a refusal staff can act on. */
-export function aiErrorText(cause: unknown) {
+export function aiErrorText(cause: unknown, fallback = 'Konsep belum bisa dibuat. Coba lagi.') {
   const { code, message } = (cause ?? {}) as { code?: string; message?: string };
-  return (code === 'functions/failed-precondition' || code === 'functions/unavailable') && message ? message : 'Konsep belum bisa dibuat. Coba lagi.';
+  return (code === 'functions/failed-precondition' || code === 'functions/unavailable') && message ? message : fallback;
 }
