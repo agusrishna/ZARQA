@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/Button';
 import { availableStock } from '@/lib/types/product';
 import { formatRupiah } from '@/lib/format';
 import { liveFlash } from '@/lib/product/flashSale';
+import { preorderDays } from '@/lib/product/preorder';
 import { variantPrice } from '@/lib/product/variantPrice';
 import { useActiveBundles } from '@/lib/data/bundles';
 import { FLASH_NOT_IN_BUNDLES, bundleQuantitiesOf, bundleSavings, quantitiesOf } from '@/lib/product/bundles';
@@ -93,6 +94,7 @@ function CheckoutPageInner() {
     () => typeof window === 'undefined' ? null : lastPaymentChannel(window.localStorage));
 
   const flashClaims = new Map<string, number>();
+  const unitsOf = (id: string) => selection.reduce((sum, item) => sum + (item.productId === id ? item.quantity : 0), 0);
   const lineItems = selection.map(item => {
     const product = catalog.products.get(item.productId);
     const variant = product?.variants?.find(option => option.sku === item.sku);
@@ -111,6 +113,7 @@ function CheckoutPageInner() {
     } else if (!Number.isSafeInteger(item.quantity) || item.quantity < 1) issue = 'Jumlah produk tidak valid.';
     else if (!Number.isFinite(stock) || stock <= 0) issue = 'Stok habis.';
     else if (stock < item.quantity) issue = 'Stok tersisa ' + stock + ' unit.';
+    else if (unitsOf(item.productId) < (product.minPerOrder ?? 1)) issue = `Minimal beli ${product.minPerOrder} barang untuk produk ini.`;
 
     return {
       ...item,
@@ -119,11 +122,13 @@ function CheckoutPageInner() {
       color: variant?.color ?? item.color ?? '',
       price,
       flashApplied,
+      preorderDays: preorderDays(product),
       weight,
       issue,
       priceChanged: item.price !== undefined && item.price !== price,
     };
   });
+  const orderPreorderDays = Math.max(0, ...lineItems.map(item => item.preorderDays));
   const canOrder = !tooManyItems && lineItems.length > 0 && lineItems.every(item => !item.issue);
   const subtotal = lineItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const { bundles } = useActiveBundles();
@@ -353,12 +358,19 @@ function CheckoutPageInner() {
               <p className="font-medium text-neutral-900">{item.name}</p>
               <p className="text-neutral-500">{item.color}, {item.size} · x{item.quantity}</p>
               {item.price > 0 && <p className="font-semibold">{formatRupiah(item.price)}</p>}
+              {item.preorderDays > 0 && <p className="text-xs text-accent">Pre-Order · dikirim dalam {item.preorderDays} hari</p>}
               {item.issue && <p className="text-sm text-red-700">{item.issue}</p>}
               {!item.issue && item.priceChanged && <p className="text-xs text-neutral-600">Harga di keranjang telah diperbarui untuk pesanan ini.</p>}
             </div>
           </div>
         ))}
       </div>
+
+      {orderPreorderDays > 0 && (
+        <p className="rounded-md bg-accent-soft p-3 text-sm text-neutral-800">
+          Pesanan ini berisi produk Pre-Order. Semua barang dikirim bersama, paling lambat {orderPreorderDays} hari setelah pembayaran diterima.
+        </p>
+      )}
 
       {!canOrder && (
         <p role="alert" className="text-sm text-red-700">

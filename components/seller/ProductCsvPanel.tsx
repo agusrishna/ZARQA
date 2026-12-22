@@ -21,7 +21,7 @@ function lineLabel(lines: number[]) {
   return lines.length === 1 ? `Baris ${lines[0]}` : `Baris ${lines[0]}–${lines.at(-1)}`;
 }
 
-export function ProductCsvPanel({ onImported }: { onImported: () => void }) {
+export function ProductCsvPanel({ onImported }: { onImported?: () => void }) {
   const [exporting, setExporting] = useState(false);
   const [exportNote, setExportNote] = useState('');
   const [fileName, setFileName] = useState('');
@@ -140,7 +140,7 @@ export function ProductCsvPanel({ onImported }: { onImported: () => void }) {
       }
     }
     setApplying(false);
-    if (saved) onImported();
+    if (saved) onImported?.();
   }
 
   const pending = plan?.filter((p) => (p.action === 'create' || p.action === 'update') && !results[p.group.key]?.ok) ?? [];

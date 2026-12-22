@@ -6,8 +6,9 @@ import { Timestamp, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firest
 import { db } from '@/lib/firebase/client';
 import { useRole } from '@/lib/auth/useRole';
 import { DEFAULT_STOREFRONT_HOME, parseStorefrontHome, type StorefrontHome } from '@/lib/storefront/home';
-import { CalendarClock, LayoutTemplate, Shapes } from 'lucide-react';
+import { CalendarClock, LayoutTemplate, Shapes, Star } from 'lucide-react';
 import { RowLink } from '@/components/seller/SellerUi';
+import { TopPicksEditor } from '@/components/seller/TopPicksEditor';
 import { HomeCampaigns } from '@/components/seller/HomeCampaigns';
 
 const homeRef = doc(db, 'zarqa_storefront', 'home');
@@ -76,6 +77,7 @@ export default function SellerStorefrontPage() {
       <div className="rounded-xl bg-white px-4 py-1">
         <RowLink href="#beranda" icon={<LayoutTemplate size={20} />} title="Beranda toko" detail={savedAt ? `Terakhir disimpan ${savedAt.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })}` : 'Masih memakai pesan bawaan'} />
         <RowLink href="#kampanye" icon={<CalendarClock size={20} />} title="Kampanye terjadwal" detail="Menggantikan pesan utama pada waktu yang kamu pilih" />
+        <RowLink href="#top-picks" icon={<Star size={20} />} title="Top Picks" detail="Produk pilihan di setiap halaman produk" />
         <RowLink href="/seller/products" icon={<Shapes size={20} />} title="Kategori toko" detail="Mengikuti kategori pada produk aktif" />
       </div>
       <form id="beranda" onSubmit={save} className="scroll-mt-20 space-y-4 rounded-xl bg-white p-4 sm:p-6">
@@ -107,6 +109,7 @@ export default function SellerStorefrontPage() {
           {saving ? 'Menyimpan...' : 'Simpan beranda'}
         </button>
       </form>
+      <div id="top-picks" className="scroll-mt-20"><TopPicksEditor /></div>
       <div id="kampanye" className="scroll-mt-20"><HomeCampaigns /></div>
       <Link href="/" className="inline-block text-sm text-accent underline">Lihat beranda pembeli</Link>
     </section>

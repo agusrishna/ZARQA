@@ -26,9 +26,17 @@ export interface Product {
   description: string;
   // Free text shown as the size guide; empty means show how to measure.
   sizeGuide?: string;
+  // Picture of the size table, shown with the guide.
+  sizeChartUrl?: string;
+  // Filled-in details by field id, see lib/product/attributes.ts.
+  attributes?: Record<string, string>;
   category: string;
   price: number;
   compareAtPrice?: number;
+  // Set for a pre-order product: days to ship after payment.
+  preorderDays?: number;
+  // Fewest units of this product, all variants together, in one order.
+  minPerOrder?: number;
   // Most units of this product, all variants together, in one order.
   maxPerOrder?: number;
   // Units one buyer may hold across orders that were not cancelled.

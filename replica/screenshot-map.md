@@ -63,11 +63,11 @@ Keputusan pemilik: kerjakan seller dulu dari 22 screenshot Shopee Seller baru, l
 | Asisten penjual | `/seller/assistant` | Panduan tertulis; AI menunggu API pemilik |
 | Pesanan, pembatalan, gagal kirim | `/seller/orders` | Desktop tetap memakai tabel |
 | Retur | `/seller/returns` | Refund dijalankan pemilik di Midtrans |
-| Chat | `/seller/messages` | Satu ruang per pesanan; kirim foto belum ada |
+| Chat | `/seller/messages` | Satu ruang per pesanan; foto hanya terlihat oleh pembeli itu dan staf chat |
 | R01, R04, R13, R22 Performa | `/seller/performance` | Kunjungan per tanggal UTC, penjualan per WIB |
 | R02 Marketing Centre | `/seller/marketing` | Iklan Shopee diganti laporan hasil promosi |
-| R03 My Finance | `/seller/finance` | Tanpa saldo dan tombol tarik: pencairan ada di Midtrans |
+| R03 My Finance | `/seller/finance` | Tanpa saldo dan tombol tarik: pencairan ada di Midtrans, dicatat manual di `/seller/finance/payouts` |
 | R11 My Income | `/seller/finance/income` | "Sudah selesai" mencakup pesanan yang dibayar 30 hari terakhir |
 | R20 Riwayat transaksi | `/seller/finance/transactions` | Hanya pembayaran masuk; refund belum tercatat |
 | R19 Notifikasi | `/seller/notifications` | Kategori mengikuti lima jenis kabar ZARQA |
-| R15 Dekorasi toko | `/seller/storefront` | Top Picks belum dibuat |
+| R15 Dekorasi toko | `/seller/storefront` | Top Picks tampil di halaman produk, sampai 8 produk |

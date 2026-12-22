@@ -4,11 +4,12 @@ import { useRef, useState } from 'react';
 import Image from 'next/image';
 import { cn } from '@/lib/cn';
 
-export function ProductGallery({ images, name }: { images: string[]; name: string }) {
+export function ProductGallery({ images, name, videoUrl }: { images: string[]; name: string; videoUrl?: string }) {
   const [active, setActive] = useState(0);
   const scrollerRef = useRef<HTMLDivElement>(null);
 
-  const slides = images.length > 0 ? images : [''];
+  // The video comes right after the main photo.
+  const slides = images.length > 0 ? [images[0], ...(videoUrl ? [videoUrl] : []), ...images.slice(1)] : [videoUrl ?? ''];
 
   function handleScroll() {
     const el = scrollerRef.current;
@@ -32,7 +33,8 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
       >
         {slides.map((src, i) => (
           <div key={i} className="relative w-full shrink-0 snap-center">
-            {src && <Image src={src} alt={`${name} ${i + 1}`} fill sizes="100vw" className="object-cover" priority={i === 0} />}
+            {src && src === videoUrl ? <video src={src} controls playsInline preload="metadata" aria-label={`Video ${name}`} className="h-full w-full bg-black object-contain" />
+              : src && <Image src={src} alt={`${name} ${i + 1}`} fill sizes="100vw" className="object-cover" priority={i === 0} />}
           </div>
         ))}
       </div>

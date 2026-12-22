@@ -99,7 +99,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
       </div>
 
       {canChat && user && (
-        <OrderChat orderId={order.id} viewer="staff" uid={user.uid}
+        <OrderChat orderId={order.id} buyerId={order.userId} viewer="staff" uid={user.uid}
           reply={{ status: order.status, waybill: order.shipping.waybill_number, courier: order.shipping.courier }} />
       )}
     </div>

@@ -1,6 +1,9 @@
 import 'server-only';
 
 import { adminDb } from '@/lib/firebase/admin';
+import { preorderDays } from '@/lib/product/preorder';
+import { cleanAttributes } from '@/lib/product/attributes';
+import { DEFAULT_TOP_PICKS, parseTopPicks } from '@/lib/storefront/topPicks';
 import type { FlashSale, Product } from '@/lib/types/product';
 
 // Plain numbers so the product can be passed to client components.
@@ -20,9 +23,15 @@ function toProduct(id: string, data: FirebaseFirestore.DocumentData): Product {
     slug: data.slug,
     description: data.description,
     sizeGuide: typeof data.sizeGuide === 'string' ? data.sizeGuide : undefined,
+    sizeChartUrl: typeof data.sizeChartUrl === 'string' ? data.sizeChartUrl : undefined,
+    attributes: cleanAttributes(data.attributes),
     category: data.category,
     price: data.price,
     compareAtPrice: data.compareAtPrice ?? undefined,
+    preorderDays: preorderDays(data) || undefined,
+    minPerOrder: data.minPerOrder ?? undefined,
+    maxPerOrder: data.maxPerOrder ?? undefined,
+    maxPerBuyer: data.maxPerBuyer ?? undefined,
     flashSale: toFlashSale(data.flashSale),
     weight_grams: data.weight_grams,
     variants: data.variants ?? [],
@@ -62,6 +71,20 @@ export async function getRelatedProducts(product: Product): Promise<Product[]> {
     .filter((doc) => doc.id !== product.id)
     .slice(0, relatedCount)
     .map((doc) => toProduct(doc.id, doc.data()));
+}
+
+// The shop's chosen products, in the chosen order, without the open product.
+export async function getTopPicks(currentId: string): Promise<{ title: string; products: Product[] }> {
+  try {
+    const picks = parseTopPicks((await adminDb.collection('zarqa_storefront').doc('top_picks').get()).data());
+    const ids = picks.productIds.filter((id) => id !== currentId);
+    if (ids.length === 0) return { title: picks.title, products: [] };
+    const docs = await adminDb.getAll(...ids.map((id) => adminDb.collection('products').doc(id)));
+    return { title: picks.title, products: docs.filter((d) => d.exists && d.data()?.isActive === true).map((d) => toProduct(d.id, d.data()!)) };
+  } catch {
+    // An extra on the page; the product itself must still open.
+    return { title: DEFAULT_TOP_PICKS.title, products: [] };
+  }
 }
 
 export interface ProductBundle {

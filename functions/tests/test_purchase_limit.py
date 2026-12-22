@@ -35,3 +35,13 @@ def test_buyer_limit_adds_earlier_orders_and_skips_cancelled():
         check_buyer_limits([{'productId': 'p', 'quantity': 2}], products, {'p': 2})
     with pytest.raises(PurchaseLimitError, match='sudah mencapai batas 3'):
         check_buyer_limits([{'productId': 'p', 'quantity': 1}], products, {'p': 3})
+
+
+def test_minimum_counts_all_variants():
+    from services.purchase_limit import minimum_units
+    for bad in (0, 100, '2', True, None):
+        assert minimum_units({'minPerOrder': bad}) == 1
+    products = {'p': {'name': 'Gamis', 'minPerOrder': 2}}
+    check_purchase_limits([{'productId': 'p', 'quantity': 1}, {'productId': 'p', 'quantity': 1}], products)
+    with pytest.raises(PurchaseLimitError, match='Minimal 2 barang per pesanan untuk Gamis'):
+        check_purchase_limits([{'productId': 'p', 'quantity': 1}], products)

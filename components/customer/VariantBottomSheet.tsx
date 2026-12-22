@@ -8,6 +8,7 @@ import { availableStock, type Product } from '@/lib/types/product';
 import { useCart } from '@/lib/data/cart';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { RestockAlerts } from '@/components/customer/RestockAlerts';
+import { preorderDays } from '@/lib/product/preorder';
 import { formatRupiah } from '@/lib/format';
 
 export function VariantBottomSheet({
@@ -26,7 +27,7 @@ export function VariantBottomSheet({
   const { user, loading: authLoading } = useAuth();
   const [size, setSize] = useState<string | null>(null);
   const [color, setColor] = useState<string | null>(null);
-  const [qty, setQty] = useState(1);
+  const [qty, setQty] = useState(product.minPerOrder ?? 1);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState(false);
   // The time the sheet was rendered first; the server sets the final price.
@@ -45,11 +46,13 @@ export function VariantBottomSheet({
     return v ? availableStock(v) : 0;
   };
 
+  const least = product.minPerOrder ?? 1;
+  const preorder = preorderDays(product);
   // The owner may cap units per order; the server checks it again at checkout.
   // The server also counts what this buyer already ordered against maxPerBuyer.
   const cap = Math.min(product.maxPerOrder && product.maxPerOrder > 0 ? product.maxPerOrder : Infinity,
     product.maxPerBuyer && product.maxPerBuyer > 0 ? product.maxPerBuyer : Infinity);
-  const canConfirm = selectedVariant !== null && availableStock(selectedVariant) >= qty && qty <= cap;
+  const canConfirm = selectedVariant !== null && availableStock(selectedVariant) >= qty && qty <= cap && (mode === 'cart' || qty >= least);
 
   async function handleConfirm() {
     if (!selectedVariant) return;
@@ -166,6 +169,8 @@ export function VariantBottomSheet({
             {selectedVariant && (
               <p className="text-xs text-neutral-500">Stok tersedia: {availableStock(selectedVariant)}{cap !== Infinity && ` · Maks. ${cap} per ${product.maxPerBuyer && product.maxPerBuyer <= (product.maxPerOrder || Infinity) ? 'pembeli' : 'pesanan'}`}</p>
             )}
+            {least > 1 && <p className="text-xs text-neutral-500">Minimal beli {least} barang per pesanan</p>}
+            {preorder > 0 && <p className="mt-2 rounded-md bg-accent-soft p-2 text-xs text-neutral-800">Pre-Order: dikirim paling lambat {preorder} hari setelah pembayaran diterima.</p>}
           </div>
 
           {error && <p role="alert" className="mt-2 text-sm text-neutral-800">Produk belum masuk keranjang. Coba lagi.</p>}

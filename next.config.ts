@@ -60,6 +60,8 @@ const nextConfig: NextConfig = {
   ...(process.env.ZARQA_APP_ENVIRONMENT === 'staging' ? { env: stagingEnvironment() } : {}),
 
   images: {
+    // Photos uploaded to the local Storage emulator are not on an allowed host.
+    unoptimized: process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_USE_EMULATOR === 'true',
     remotePatterns: [
       { protocol: "https", hostname: "picsum.photos" },
       { protocol: "https", hostname: "firebasestorage.googleapis.com" },

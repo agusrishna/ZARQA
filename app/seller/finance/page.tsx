@@ -9,7 +9,7 @@ import { usePaidOrders } from '@/lib/data/finance';
 import { usePaidOrdersInPeriod } from '@/lib/data/paidOrders';
 import { summarizePaidOrders, type FinanceTotals } from '@/lib/seller/financeSummary';
 import { Card, ErrorNote, RowLink } from '@/components/seller/SellerUi';
-import { Landmark, ReceiptText, ScrollText, Wallet } from 'lucide-react';
+import { Banknote, Landmark, ReceiptText, ScrollText, Wallet } from 'lucide-react';
 import { formatRupiah } from '@/lib/format';
 import {
   MAX_DAILY_ROWS,
@@ -95,6 +95,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
       </Card>
       <Card label="Alat keuangan" className="py-1">
         <RowLink href="/seller/finance/income" icon={<Wallet size={20} />} title="Penghasilan pesanan" detail="Yang masih berjalan dan yang sudah selesai" />
+        <RowLink href="/seller/finance/payouts" icon={<Banknote size={20} />} title="Pencairan dana" detail="Catatan dana Midtrans yang masuk rekening" />
         <RowLink href="/seller/payments" icon={<Landmark size={20} />} title="Rekonsiliasi pembayaran" detail="Catatan pembayaran yang perlu ditinjau" />
         <RowLink href="/seller/orders?tab=cancelled&sub=refund" icon={<ScrollText size={20} />} title="Dana perlu dikembalikan" detail="Pesanan yang dibayar lalu dibatalkan" />
       </Card>

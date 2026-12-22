@@ -10,6 +10,7 @@ import type { CartItem } from '@/lib/types/cart';
 import type { Product, ProductVariant } from '@/lib/types/product';
 import { availableStock } from '@/lib/types/product';
 import { effectivePrice } from '@/lib/product/flashSale';
+import { preorderDays } from '@/lib/product/preorder';
 import { formatRupiah } from '@/lib/format';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { Button } from '@/components/ui/Button';
@@ -131,6 +132,7 @@ export function CartItemRow({
         ) : (
           <p className="text-xs text-neutral-500">{item.color}, {item.size}</p>
         )}
+        {preorderDays(product) > 0 && <p className="text-xs text-accent">Pre-Order · dikirim dalam {preorderDays(product)} hari</p>}
         {outOfStock ? (
           <div className="mt-auto flex items-center justify-between gap-2">
             <p className="text-xs text-neutral-500">Variasi yang dipilih tidak tersedia</p>

@@ -10,7 +10,8 @@
     "dev:emulators": "firebase emulators:start --import=./.emulator-data --export-on-exit",
     "dev:all": "node scripts/dev-all.cjs",
     "seed": "tsx scripts/seed_emulator.ts",
-    "test:rules": "tsx scripts/test_rules.ts"
+    "test:rules": "tsx scripts/test_rules.ts",
+    "test:storage-rules": "tsx scripts/test_storage_rules.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.2",

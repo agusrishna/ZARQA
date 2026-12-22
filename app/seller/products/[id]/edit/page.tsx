@@ -1,27 +1,27 @@
 'use client';
 
-import { use, useEffect, useState } from 'react';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import { useRole } from '@/lib/auth/useRole';
-import { ProductForm } from '@/components/seller/ProductForm';
-import { FlashSaleEditor } from '@/components/seller/FlashSaleEditor';
-import { StockCount } from '@/components/seller/StockCount';
-import { StockHistory } from '@/components/seller/StockHistory';
+import { ProductForm, ProductTools } from '@/components/seller/ProductForm';
+import { ErrorNote, Loading } from '@/components/seller/SellerUi';
 import type { Product } from '@/lib/types/product';
 
 export default function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { isOwner, hasRole } = useRole();
-  const canCount = hasRole('warehouse_manager');
+  const { isOwner } = useRole();
   const [product, setProduct] = useState<(Product & { base_hpp?: number }) | null>(null);
   // Bumped after a stock count so the form shows the counted stock, not what it loaded.
   const [loaded, setLoaded] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const dirty = useRef(false);
+  const onDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
 
   useEffect(() => {
     (async () => {
       const snap = await getDoc(doc(db, 'products', id));
-      if (!snap.exists()) return;
+      if (!snap.exists()) { setFailed(true); return; }
       const data = { id: snap.id, ...(snap.data() as Omit<Product, 'id'>) };
 
       let base_hpp = 0;
@@ -31,18 +31,17 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
       }
 
       setProduct({ ...data, base_hpp });
-    })();
+    })().catch(() => setFailed(true));
   }, [id, isOwner, loaded]);
 
-  if (!product) return <p className="text-neutral-500">Memuat produk...</p>;
+  if (!product) return failed ? <ErrorNote>Produk tidak ditemukan atau belum dapat dimuat.</ErrorNote> : <Loading>Memuat produk…</Loading>;
 
   return (
-    <div className="space-y-3">
-      <h1 className="text-lg font-semibold text-neutral-900 max-lg:sr-only">Edit Produk</h1>
-      <ProductForm key={loaded} initial={product} />
-      {isOwner && <FlashSaleEditor product={product} hpp={product.base_hpp ?? 0} />}
-      {canCount && <StockCount productId={product.id} onCounted={() => setLoaded((n) => n + 1)} />}
-      <StockHistory productId={product.id} />
+    <div>
+      <h1 className="sr-only">Ubah produk</h1>
+      <ProductForm key={loaded} initial={product} onDirty={onDirty} />
+      {/* Unsaved edits stay; saving keeps the counted stock anyway unless it was edited here. */}
+      <ProductTools product={product} onChanged={() => { if (!dirty.current) setLoaded((n) => n + 1); }} />
     </div>
   );
 }

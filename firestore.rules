@@ -38,12 +38,14 @@ service cloud.firestore {
     // Free-text size guide on a product; the store page shows how to measure when it is absent.
     // Scheduled flash price. Only the owner may change it; the same sale
     // (same id) keeps the quota Functions used, a new sale starts at zero.
-    // Optional caps on units of one product, per order and per buyer; checkout enforces them.
+    // Optional limits on units of one product, per order and per buyer; checkout enforces them.
     function validPurchaseLimit() {
       let cap = request.resource.data.get('maxPerOrder', null);
       let buyerCap = request.resource.data.get('maxPerBuyer', null);
+      let least = request.resource.data.get('minPerOrder', null);
       return (cap == null || (cap is int && cap >= 1 && cap <= 99))
-        && (buyerCap == null || (buyerCap is int && buyerCap >= 1 && buyerCap <= 99));
+        && (buyerCap == null || (buyerCap is int && buyerCap >= 1 && buyerCap <= 99))
+        && (least == null || (least is int && least >= 1 && least <= 99 && (cap == null || least <= cap) && (buyerCap == null || least <= buyerCap)));
     }
 
     function validFlashSale() {
@@ -67,6 +69,17 @@ service cloud.firestore {
     function validSizeGuide() {
       return !('sizeGuide' in request.resource.data)
         || (request.resource.data.sizeGuide is string && request.resource.data.sizeGuide.size() <= 2000);
+    }
+
+    // Optional details shown on the product page.
+    function validProductDetails() {
+      let attributes = request.resource.data.get('attributes', null);
+      let chart = request.resource.data.get('sizeChartUrl', null);
+      let preorder = request.resource.data.get('preorderDays', null);
+      return (attributes == null || (attributes is map && attributes.size() <= 30))
+        // Days to ship a pre-order product; checkout copies them to the order.
+        && (preorder == null || (preorder is int && preorder >= 3 && preorder <= 30))
+        && (chart == null || (chart is string && chart.size() <= 1000));
     }
 
     function isWarehouse() {
@@ -138,6 +151,51 @@ service cloud.firestore {
         && request.resource.data.heroCta.size() <= 36
         && request.resource.data.heroHref in ['/kategori', '/search']
         && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Products the shop recommends on every product page.
+    match /zarqa_storefront/top_picks {
+      allow read: if true;
+      allow create, update: if (isOwner() || hasRole('catalog_manager') || hasRole('marketing'))
+        && request.resource.data.keys().hasAll(['title', 'productIds', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['title', 'productIds', 'updatedAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 40
+        && request.resource.data.productIds is list
+        && request.resource.data.productIds.size() <= 8
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Payouts to the shop's bank account, written down by finance staff. An
+    // entry is never edited or deleted, only cancelled once.
+    match /zarqa_payouts/{payoutId} {
+      allow read: if isOwner() || hasRole('finance');
+      allow create: if (isOwner() || hasRole('finance'))
+        && request.resource.data.keys().hasAll(['date', 'amount', 'fee', 'reference', 'note', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['date', 'amount', 'fee', 'reference', 'note', 'createdBy', 'createdAt'])
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.amount is int
+        && request.resource.data.amount > 0
+        && request.resource.data.amount <= 10000000000
+        && request.resource.data.fee is int
+        && request.resource.data.fee >= 0
+        && request.resource.data.fee <= 10000000000
+        && request.resource.data.reference is string
+        && request.resource.data.reference.size() > 0
+        && request.resource.data.reference.size() <= 60
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 200
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if (isOwner() || hasRole('finance'))
+        && !('voidedAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voidedAt', 'voidedBy'])
+        && request.resource.data.voidedAt == request.time
+        && request.resource.data.voidedBy == request.auth.uid;
       allow delete: if false;
     }
 
@@ -256,7 +314,7 @@ service cloud.firestore {
     match /products/{productId} {
       allow read: if true;
       allow update, create: if (isOwner() || hasRole('catalog_manager') || isWarehouse())
-        && validSizeGuide() && validFlashSale() && validPurchaseLimit()
+        && validSizeGuide() && validProductDetails() && validFlashSale() && validPurchaseLimit()
         // Only the stock count callable sets this; it labels the change in the stock history.
         && request.resource.data.get('lastStockCount', null) == (resource == null ? null : resource.data.get('lastStockCount', null));
       allow delete: if isOwner();
@@ -325,7 +383,9 @@ service cloud.firestore {
         }
         allow read: if isSignedIn() && (isOwner() || hasRole('customer_support') || hasRole('operations') || orderBuyer() == request.auth.uid);
         allow create: if isSignedIn()
-                      && request.resource.data.keys().hasOnly(['sender', 'authorId', 'text', 'createdAt'])
+                      && request.resource.data.keys().hasOnly(['sender', 'authorId', 'text', 'photo', 'createdAt'])
+                      && (!('photo' in request.resource.data)
+                          || request.resource.data.photo == 'chat_photos/' + orderBuyer() + '/' + orderId + '/' + messageId + '.jpg')
                       && request.resource.data.authorId == request.auth.uid
                       && request.resource.data.text is string
                       && request.resource.data.text.trim().size() > 0
