@@ -7,10 +7,13 @@ import { doc, getDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '@/lib/firebase/client';
 import { functionName } from '@/lib/functions/name';
+import { Card } from '@/components/seller/SellerUi';
+import { LabelPreview, LabelSettings } from '@/components/seller/LabelSettings';
 import type { Order } from '@/lib/types/order';
 import {
-  RESI_PAPER_SIZES, RESI_TEMPLATES, buildResiDocument, openResiPrintWindow, paperMm, writeResiPrintWindow, type ResiDesign,
+  buildResiDocument, paperLabel, type ResiDesign,
 } from '@/lib/seller/resiLabel';
+import { printLabels, printPickingList } from '@/lib/seller/printDocuments';
 import { ZARQA_WATERMARK, loadResiDesign, orderToResiView, saveResiDesign, type ResiSender } from '@/lib/seller/orderResiLabel';
 
 type Paper = 'a4' | '8x10cm' | '10x15cm';
@@ -85,21 +88,9 @@ function SelectedLabels({selection}: {selection:string}) {
     saveResiDesign(window.localStorage,next);
   }
   async function printZarqaLabels(){
-    if(!orders?.length)return;
     setPrintError('');
-    // Opened inside the click so popup blockers allow it.
-    const win=openResiPrintWindow();
-    if(!win){setPrintError('Jendela cetak diblokir browser. Izinkan pop-up lalu coba lagi.');return;}
-    try{
-      const html=await buildResiDocument(orders.map(order=>orderToResiView(order,sender)),design,
-        {origin:window.location.origin,autoPrint:true,printedAt:new Date(),title:'Resi ZARQA',watermark:ZARQA_WATERMARK});
-      writeResiPrintWindow(win,html);
-    }catch{
-      win.close();
-      setPrintError('Resi belum bisa dicetak. Coba lagi.');
-    }
+    setPrintError(await printLabels(orders ?? [],sender,design));
   }
-  const sheet=paperMm(design);
 
   const eligible=orders?.map(order=>order.id) ?? [];
   const linked=orders?.every(order=>Boolean(order.shipping.biteship_order_id)) ?? false;
@@ -134,7 +125,7 @@ function SelectedLabels({selection}: {selection:string}) {
     preview:'Simulasi PDF gabungan selesai.',
   };
   return (
-    <section className="mx-auto max-w-3xl space-y-4 p-4 print:p-0">
+    <section className="mx-auto max-w-3xl space-y-4 print:p-0">
       <div className="grid gap-2 print:hidden">
         <Link href="/seller/orders" className="underline">Kembali ke pesanan</Link>
         <h1 className="text-lg font-semibold max-lg:sr-only">Label pengiriman</h1>
@@ -143,41 +134,35 @@ function SelectedLabels({selection}: {selection:string}) {
         {ids && !orders && !error && <p role="status">Memuat label…</p>}
         {orders && !orders.length && !error && <p>Belum ada label yang siap dicetak.</p>}
         {!!orders?.length && <>
-          <p>{orders.length} pesanan siap dicetak. Pratinjau untuk pemeriksaan internal.</p>
-          {linked && <form onSubmit={requestLabel} className="flex flex-wrap items-end gap-2">
-            <label>Ukuran kertas<select key={paper} name="paperSize" defaultValue={paper} className="block rounded border p-2">
-              <option value="10x15cm">10 × 15 cm</option><option value="8x10cm">8 × 10 cm</option><option value="a4">A4</option>
-            </select></label>
-            <button disabled={busy}>{eligible.length===1?'Siapkan PDF resmi':'Siapkan PDF resmi gabungan'}</button>
-          </form>}
-          {/^[0-9a-f]{64}$/.test(job) && eligible.length>1 && <form onSubmit={event=>requestLabel(event,true)}>
-            <button disabled={busy}>Cek PDF gabungan</button>
-          </form>}
-          {result?.mode==='preview' && <p role="status">Kiriman ini memakai label simulasi.</p>}
-          {result?.status && statusMessages[result.status] && <p role="status">{statusMessages[result.status]}</p>}
-          {result?.partial && <p role="status">{result.count} dari {result.total} label siap. Periksa sisanya.</p>}
-          {result?.url?.startsWith('https://') && <a href={result.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="underline">Buka PDF resmi</a>}
-          <div className="grid gap-2 rounded border p-3">
-            <p className="font-medium">Resi ZARQA (desain Order List)</p>
-            <div className="flex flex-wrap gap-3 text-sm">
-              <label>Template<select value={design.template} onChange={event=>changeDesign({template:event.target.value as ResiDesign['template']})} className="block rounded border p-2">
-                {RESI_TEMPLATES.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}
-              </select></label>
-              <label>Isi paket<select value={design.posisiIsi} onChange={event=>changeDesign({posisiIsi:event.target.value as ResiDesign['posisiIsi']})} className="block rounded border p-2">
-                <option value="atas">Di atas penerima</option><option value="bawah">Di bawah penerima</option>
-              </select></label>
-              <label className="flex items-end gap-1"><input type="checkbox" checked={design.showWatermark} onChange={event=>changeDesign({showWatermark:event.target.checked})}/>Watermark ZARQA</label>
-              <label>Kertas<select value={design.ukuran} onChange={event=>changeDesign({ukuran:event.target.value as ResiDesign['ukuran']})} className="block rounded border p-2">
-                {RESI_PAPER_SIZES.filter(p=>p.id!=='custom').map(p=>(<option key={p.id} value={p.id}>{p.label} mm</option>))}
-              </select></label>
+          <p>{orders.length} pesanan siap dicetak.</p>
+          <Card label="Cetak resi ZARQA">
+            <LabelSettings design={design} onChange={changeDesign}/>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button onClick={printZarqaLabels} className="min-h-12 flex-1 rounded-md bg-accent px-4 text-sm font-semibold text-white">Cetak resi {paperLabel(design)}</button>
+              <button onClick={()=>setPrintError(printPickingList(orders))} className="min-h-12 flex-1 rounded-md border border-accent px-4 text-sm font-semibold text-accent">Picking list A4</button>
             </div>
-            <button onClick={printZarqaLabels} className="justify-self-start rounded bg-neutral-900 px-4 py-2 text-white">Cetak resi ZARQA</button>
-            {printError && <p role="alert">{printError}</p>}
-          </div>
+            {printError && <p role="alert" className="mt-2 text-sm text-red-700">{printError}</p>}
+          </Card>
+          {preview && <Card label="Pratinjau resi"><LabelPreview html={preview} design={design}/></Card>}
+          <Card label="PDF resmi dari kurir" className="grid gap-2 text-sm">
+            <h2 className="font-medium text-neutral-900">PDF resmi dari kurir</h2>
+            {!linked && <p className="text-neutral-600">Belum tersedia untuk pesanan ini.</p>}
+            {linked && <form onSubmit={requestLabel} className="flex flex-wrap items-end gap-2">
+              <label>Ukuran kertas<select key={paper} name="paperSize" defaultValue={paper} className="block rounded border p-2">
+                <option value="10x15cm">10 × 15 cm</option><option value="8x10cm">8 × 10 cm</option><option value="a4">A4</option>
+              </select></label>
+              <button disabled={busy}>{eligible.length===1?'Siapkan PDF resmi':'Siapkan PDF resmi gabungan'}</button>
+            </form>}
+            {/^[0-9a-f]{64}$/.test(job) && eligible.length>1 && <form onSubmit={event=>requestLabel(event,true)}>
+              <button disabled={busy}>Cek PDF gabungan</button>
+            </form>}
+            {result?.mode==='preview' && <p role="status">Kiriman ini memakai label simulasi.</p>}
+            {result?.status && statusMessages[result.status] && <p role="status">{statusMessages[result.status]}</p>}
+            {result?.partial && <p role="status">{result.count} dari {result.total} label siap. Periksa sisanya.</p>}
+            {result?.url?.startsWith('https://') && <a href={result.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="underline">Buka PDF resmi</a>}
+          </Card>
         </>}
       </div>
-      {preview && <iframe title="Pratinjau resi ZARQA" srcDoc={preview} className="w-full rounded border bg-white print:hidden"
-        style={{height:`calc(${sheet.h}mm * ${Math.min(orders?.length ?? 1,3)} + 24px)`,maxWidth:`calc(${sheet.w}mm + 24px)`}}/>}
     </section>
   );
 }

@@ -2,7 +2,7 @@ import type { Order } from '@/lib/types/order';
 import { COURIERS } from '@/lib/seller/shippingSettings';
 import { kurirFromNama } from '@/lib/seller/resiKurir';
 import {
-  DEFAULT_RESI_DESIGN, RESI_PAPER_SIZES, RESI_TEMPLATES, buildItemQrPayload, groupLabelItems,
+  DEFAULT_RESI_DESIGN, PAPER_LIMITS, RESI_PAPER_SIZES, RESI_TEMPLATES, buildItemQrPayload, groupLabelItems,
   type ResiDesign, type ResiLabelView, type WatermarkConfig,
 } from '@/lib/seller/resiLabel';
 
@@ -78,6 +78,16 @@ export function orderToResiView(order: Order, sender: ResiSender | null): ResiLa
   };
 }
 
+/** Made-up order for the label settings preview. */
+export const SAMPLE_LABEL_ORDER = {
+  id: 'ORD-00000000000000000000000000CONTOH',
+  items: [{ productId: 'contoh', sku: 'CONTOH', name: 'Contoh Abaya', color: 'Hitam', size: 'L', quantity: 1, price_at_purchase: 0, image: '' }],
+  shipping: {
+    courier: 'sicepat', courier_service: 'reg', waybill_number: 'CONTOH-000000001', customer_name: 'Nama Penerima', phone: '081200000000',
+    address: { detail: 'Jl. Contoh No. 1 RT 01 RW 02', district: 'Coblong', city: 'Bandung', province: 'Jawa Barat', postalCode: '40131' },
+  },
+} as unknown as Order;
+
 const DESIGN_KEY = 'zarqa:resi-design';
 
 /** The seller's label design on this device; unknown or broken values fall back to the default. */
@@ -88,7 +98,10 @@ export function loadResiDesign(storage: Pick<Storage, 'getItem'> | undefined): R
     const design = { ...ZARQA_RESI_DESIGN };
     if (RESI_TEMPLATES.some(t => t.id === saved.template)) design.template = saved.template!;
     if (saved.posisiIsi === 'atas' || saved.posisiIsi === 'bawah') design.posisiIsi = saved.posisiIsi;
-    if (RESI_PAPER_SIZES.some(p => p.id === saved.ukuran) && saved.ukuran !== 'custom') design.ukuran = saved.ukuran!;
+    if (RESI_PAPER_SIZES.some(p => p.id === saved.ukuran)) design.ukuran = saved.ukuran!;
+    const within = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && v >= min && v <= max;
+    if (within(saved.customW, PAPER_LIMITS.minW, PAPER_LIMITS.maxW)) design.customW = saved.customW;
+    if (within(saved.customH, PAPER_LIMITS.minH, PAPER_LIMITS.maxH)) design.customH = saved.customH;
     if (typeof saved.fontScale === 'number' && saved.fontScale >= 90 && saved.fontScale <= 120) design.fontScale = saved.fontScale;
     if (typeof saved.showWatermark === 'boolean') design.showWatermark = saved.showWatermark;
     return design;

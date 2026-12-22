@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowUpDown, BellRing, ListFilter, X } from 'lucide-react';
+import { ArrowUpDown, BellRing, ListFilter, Printer, X } from 'lucide-react';
 import { SELLER_ORDER_PAGE_SIZE, filterConstraint, tabConstraints, useSellerOrders } from '@/lib/data/orders';
 import { useShopCounts } from '@/lib/data/shopCounts';
 import { ALL_ORDERS, describeOrderQueue, orderQueueKey, parseOrderQueue, sameOrderQueue, withOrderQueue, type OrderQueueFilter } from '@/lib/seller/orderFilters';
@@ -18,6 +18,8 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import { useRole } from '@/lib/auth/useRole';
 import { biteshipRequestPickup } from '@/lib/functions/callable';
 import { canPrintLabel, canRequestPickup } from '@/lib/seller/bulkActions';
+import { byCourier, canPick } from '@/lib/seller/pickingList';
+import { printPickingList } from '@/lib/seller/printDocuments';
 import { PickupBatchFeedback } from '@/components/seller/PickupBatchFeedback';
 import type { PickupBatchOutcome } from '@/lib/shipping/pickupBatch';
 import type { Order } from '@/lib/types/order';
@@ -52,6 +54,8 @@ function SellerOrdersContent({ filter, state }: { filter: OrderQueueFilter | nul
   const selected = new Set((loading || loadError ? [] : eligibleOrders).filter((order) => selectedIds.has(order.id)).map((order) => order.id));
   const pickupIds = eligibleOrders.filter((order) => selected.has(order.id) && canRequestPickup(order)).map((order) => order.id);
   const labelIds = eligibleOrders.filter((order) => selected.has(order.id) && canPrintLabel(order)).map((order) => order.id);
+
+  const pickOrders = byCourier(eligibleOrders.filter((order) => selected.has(order.id) && canPick(order)));
 
   function changeFilter(next: OrderQueueFilter) {
     setFilterOpen(false);
@@ -138,7 +142,13 @@ function SellerOrdersContent({ filter, state }: { filter: OrderQueueFilter | nul
         <button type="button" onClick={() => setFilterOpen(true)} disabled={processing} className={box}><span>Filter</span><ListFilter size={16} aria-hidden="true" /></button>
       </div>
 
-      <BulkActionBar count={selected.size} pickupCount={pickupIds.length} labelCount={labelIds.length} onMarkReady={() => setConfirming(pickupIds)} onPrintAwb={handlePrintAwb} processing={processing} />
+      {!filter && state.tab === 'to_ship' && (
+        <Link href="/seller/orders/bulk-print" className="flex items-center justify-between gap-3 rounded-md bg-white px-3 py-2.5 text-sm font-medium text-accent">
+          <span className="flex items-center gap-2"><Printer size={18} aria-hidden="true" />Cetak massal resi dan picking list</span><span aria-hidden="true">›</span>
+        </Link>
+      )}
+
+      <BulkActionBar count={selected.size} pickupCount={pickupIds.length} labelCount={labelIds.length} pickCount={pickOrders.length} onPrintPicks={() => setError(printPickingList(pickOrders) || null)} onMarkReady={() => setConfirming(pickupIds)} onPrintAwb={handlePrintAwb} processing={processing} />
       {error && <ErrorNote>{error}</ErrorNote>}
       {pickupOutcome && <PickupBatchFeedback outcome={pickupOutcome} />}
       {loadError && <ErrorNote onRetry={reload}>{loadError}</ErrorNote>}

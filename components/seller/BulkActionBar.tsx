@@ -4,15 +4,19 @@ export function BulkActionBar({
   count,
   pickupCount,
   labelCount,
+  pickCount,
   onMarkReady,
   onPrintAwb,
+  onPrintPicks,
   processing,
 }: {
   count: number;
   pickupCount: number;
   labelCount: number;
+  pickCount: number;
   onMarkReady: () => void;
   onPrintAwb: () => void;
+  onPrintPicks: () => void;
   processing: boolean;
 }) {
   if (count === 0) return null;
@@ -37,6 +41,13 @@ export function BulkActionBar({
           className="rounded-md border border-white px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
         >
           Cetak Label ({labelCount})
+        </button>
+        <button
+          onClick={onPrintPicks}
+          disabled={processing || pickCount === 0}
+          className="rounded-md border border-white px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+        >
+          Picking List ({pickCount})
         </button>
       </div>
     </div>
