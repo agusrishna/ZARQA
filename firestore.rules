@@ -657,6 +657,25 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // A buyer asks to delete their account; Functions do the work. The sign-in
+    // must be recent, so an unlocked phone alone is not enough.
+    match /zarqa_account_deletions/{uid} {
+      function mine() {
+        return isSignedIn() && request.auth.uid == uid;
+      }
+      function asks() {
+        return mine()
+          && request.auth.token.auth_time > request.time.toMillis() / 1000 - 600
+          && request.resource.data.keys().hasOnly(['status', 'updatedAt'])
+          && request.resource.data.status == 'pending'
+          && request.resource.data.updatedAt == request.time;
+      }
+      allow get: if mine();
+      allow create: if asks();
+      allow update: if asks() && resource.data.status in ['blocked', 'done'];
+      allow delete: if mine() && resource.data.status in ['pending', 'blocked'];
+    }
+
     // Persistent shopping cart — client-authored (not a financial record;
     // checkout re-validates stock/price server-side regardless).
     match /carts/{uid} {

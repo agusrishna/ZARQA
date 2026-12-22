@@ -17,6 +17,8 @@ const ACCOUNT = [
 const HELP = [
   { href: '/bantuan', label: 'Pusat Bantuan' },
   { href: '/bantuan#kebijakan', label: 'Kebijakan Pengembalian' },
+  { href: '/privasi', label: 'Kebijakan Privasi' },
+  { href: '/syarat-ketentuan', label: 'Syarat dan Ketentuan' },
 ];
 
 function Group({ title, items }: { title: string; items: Array<{ href: string; label: string }> }) {
@@ -68,6 +70,7 @@ export default function AccountSettingsPage() {
         <button type="button" onClick={handleSignOut} className="w-full rounded-md border border-neutral-300 bg-white py-3 text-sm font-semibold text-neutral-900">
           Keluar
         </button>
+        <Link href="/profile/settings/hapus-akun" className="mt-4 block text-center text-sm text-neutral-500 underline">Hapus akun</Link>
       </div>
     </div>
   );

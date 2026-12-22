@@ -1,0 +1,92 @@
+name: Deploy ZARQA production database
+
+# Stops at the first deploy step until the owner creates the GitHub
+# environment `production`. See docs/PRODUCTION_RUNBOOK.md.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Indexes first; Rules once every index is READY
+        type: choice
+        options: [indexes, rules]
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zarqa-firebase-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Require successful main CI for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/verify.yml/runs" \
+            -f branch="$GITHUB_REF_NAME" -f head_sha="$GITHUB_SHA" \
+            -f event=push -f status=success -f per_page=1 --jq '.total_count')
+          test "$passed" -gt 0
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT: ${{ vars.FIREBASE_PRODUCTION_PROJECT }}
+      TARGET: ${{ inputs.target }}
+    steps:
+      - name: Check the production environment
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+        run: |
+          test "$PROJECT" = zarqa-webshop
+          : "${GCP_WORKLOAD_IDENTITY_PROVIDER:?Set GCP_WORKLOAD_IDENTITY_PROVIDER in the production environment}"
+          : "${GCP_DEPLOY_SERVICE_ACCOUNT:?Set GCP_DEPLOY_SERVICE_ACCOUNT in the production environment}"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install locked Firebase CLI
+        run: npm ci
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.FIREBASE_PRODUCTION_PROJECT }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      # Firebase CLI would otherwise create a missing database in a default region.
+      - name: Confirm the production database exists
+        run: |
+          location=$(gcloud firestore databases describe --database '(default)' --project "$PROJECT" --format 'value(locationId)')
+          test "$location" = asia-southeast2
+
+      - name: Deploy
+        run: |
+          case "$TARGET" in
+            indexes) only=firestore:indexes ;;
+            rules) only=firestore:rules,storage ;;
+            *) exit 1 ;;
+          esac
+          ./node_modules/.bin/firebase deploy --non-interactive --project "$PROJECT" --only "$only"

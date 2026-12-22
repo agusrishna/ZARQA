@@ -34,6 +34,7 @@ const TOPICS: Array<{ id: string; title: string; faqs: Array<{ q: string; a: str
   },
   {
     id: 'akun', title: 'Akun', faqs: [
+      { q: 'Bagaimana menghapus akun?', a: 'Buka Saya › Pengaturan Akun › Hapus akun. Akun bisa dihapus kalau tidak ada lagi pesanan, retur, refund, atau pembayaran yang belum selesai, dan masa pengajuan retur sudah lewat.' },
       { q: 'Bagaimana mengubah alamat pengiriman?', a: 'Buka Saya › Alamat Saya untuk menambah atau mengubah alamat. Alamat utama dipilih otomatis saat checkout.' },
       { q: 'Bagaimana menanyakan pesanan ke ZARQA?', a: 'Buka detail pesanan, lalu tulis pertanyaanmu di bagian Pesan. Tim ZARQA membalas pada jam kerja.' },
     ],

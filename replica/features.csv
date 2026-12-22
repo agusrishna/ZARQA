@@ -51,7 +51,10 @@ Seller assistant,seller settings,could,yes,partial,Written guide assistant with 
 Newsletter opt in,buyer retention,could,yes,no,Requires consent record unsubscribe and delivery provider
 Staff roles and audit,seller settings,must,yes,partial,Owner assigns multiple roles and audit log records staff writes and actions; owners cannot be demoted from the staff page and a dry-run owner transfer tool exists; removing a role ends the staff member's sessions at once; live transfer verification remains a release gate
 Warehouse and courier settings,seller settings,should,yes,yes,Owner sets warehouse contact address origin area and enabled couriers; rates checkout and pickups use them with the server config as fallback; multiple warehouses remain open
-Shopee wallet and seller balance,seller finance,could,yes,skip,Shopee financial account cannot be reproduced
+Shopee wallet and seller balance,seller finance,could,yes,partial,One estimated balance over Midtrans and Biteship counted from an owner starting amount; withdrawal stays in the provider dashboards
 Shopee buyer seller network,platform,could,yes,skip,Single ZARQA store by owner decision
 Pre-order products,seller catalog,must,yes,partial,Days to ship from 3 to 30 set per product shown to buyers before payment stored on the order and used for the late-order count; staging validation pending
 Cash on delivery,checkout and orders,must,yes,partial,Owner switch with order limit buyer fee and pause after undelivered parcels; courier collects through Biteship; staging and Biteship COD activation pending
+Per-service courier switches,seller settings,should,yes,partial,Switch per service in five groups with an instant pause COD per group and automatic driver calls; real Biteship services and instant orders unproven
+Account deletion,platform,must,yes,partial,Buyer asks with their password; personal data photos and login go and orders stay anonymous; staging proof and storage permission pending
+Privacy policy and terms,platform,must,yes,partial,Draft pages describe what the app stores; owner and legal approval pending

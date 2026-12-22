@@ -2,8 +2,12 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth/AuthProvider";
 import { QueryProvider } from "@/lib/query-provider";
+import { siteUrl } from "@/lib/site";
+
+const url = siteUrl();
 
 export const metadata: Metadata = {
+  ...(url ? { metadataBase: new URL(url) } : {}),
   title: "ZARQA Fashion",
   description: "Toko fashion online — cepat, praktis, terpercaya.",
 };

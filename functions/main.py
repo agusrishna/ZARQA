@@ -35,6 +35,7 @@ from services.shipment_followup import FollowupError, never_collected, resolve_r
 from services.refunds import RefundError, confirm_manual, retry_refund, try_refund
 from services.return_settings import load_return_settings
 from services.order_automation import run_order_automation
+from services.account_deletion import deletion_requested, process_deletions
 from services.parcel_return import ParcelError, record_parcel_stock
 from services.bulk_labels import check_labels, provider_label_id, start_labels
 from services.shipment_sync import (
@@ -158,6 +159,10 @@ def checkout_payment(req: https_fn.CallableRequest) -> dict:
             code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
             message='items, shipping and courier are required',
         )
+
+    if deletion_requested(req.auth.uid):
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION,
+                                  'Akun ini sedang diproses untuk dihapus. Batalkan dulu di Pengaturan Akun sebelum belanja.')
 
     timing = CheckoutTiming(os.getenv('ZARQA_CHECKOUT_TIMINGS') == 'true')
 
@@ -1130,6 +1135,9 @@ def release_expired_reservations(event: scheduler_fn.ScheduledEvent) -> None:
     automated = run_order_automation()
     if automated:
         logging.info('Order automation %s', automated)
+    deletions = process_deletions()
+    if deletions:
+        logging.info('Account deletions %s', deletions)
     expired = (db.collection('orders')
                .where(filter=FieldFilter('payment.status', '==', 'pending'))
                .where(filter=FieldFilter('reservation_expires_at', '<', time.time()))
