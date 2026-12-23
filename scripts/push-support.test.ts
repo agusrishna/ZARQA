@@ -54,3 +54,23 @@ test('tapping a notice opens this site only, in the open tab when there is one',
   await none.fire('notificationclick', click('//jahat.test/x'));
   assert.deepEqual(none.opened, ['https://toko.test']);
 });
+
+test('offline: pages fall back to the offline screen, and data is never served from a cache', async () => {
+  const handlers: Record<string, (event: unknown) => void> = {};
+  const self = { addEventListener: (name: string, handler: (event: unknown) => void) => { handlers[name] = handler; }, location: { origin: 'https://toko.test', hostname: 'toko.test' } };
+  const offline = { offline: true };
+  vm.runInNewContext(readFileSync('public/sw.js', 'utf8'), {
+    self, URL, Response,
+    caches: { match: async () => offline, open: async () => ({ match: async () => undefined, put: async () => {}, keys: async () => [] }) },
+    fetch: async () => { throw new Error('offline'); },
+  });
+  const ask = (url: string, mode = 'cors', method = 'GET') => {
+    let answer: Promise<unknown> | undefined;
+    handlers.fetch({ request: { url, mode, method }, respondWith: (value: Promise<unknown>) => { answer = value; } });
+    return answer;
+  };
+  assert.equal(await ask('https://toko.test/cart', 'navigate'), offline);
+  assert.equal(ask('https://toko.test/api/catalog'), undefined);
+  assert.equal(ask('https://toko.test/api/x', 'cors', 'POST'), undefined);
+  assert.equal(ask('https://firestore.googleapis.com/v1/x'), undefined);
+});

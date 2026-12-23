@@ -37,7 +37,7 @@ export function BottomNav() {
             key={href}
             href={href}
             className={cn(
-              'relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px]',
+              'relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px]',
               active ? 'font-semibold text-accent' : 'text-neutral-600'
             )}
           >
@@ -56,7 +56,7 @@ export function BottomNav() {
       <Link
         href={profileHref}
         className={cn(
-          'flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px]',
+          'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px]',
           profileActive ? 'font-semibold text-accent' : 'text-neutral-600'
         )}
       >

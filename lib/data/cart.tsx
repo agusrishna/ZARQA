@@ -47,6 +47,15 @@ function useCartState() {
   const items = current?.items ?? EMPTY_ITEMS;
   const selectedItems = items.filter(item => item.selected);
 
+  /** Shows the change at once; if saving fails, the saved cart is read again. */
+  function optimistic(change: (items: CartItem[]) => CartItem[]) {
+    setSnapshot(previous => previous && previous.uid === uid ? { ...previous, items: change(previous.items) } : previous);
+    return updateCart(uid, change).catch((error: unknown) => {
+      setAttempt(value => value + 1);
+      throw error;
+    });
+  }
+
   return {
     items,
     selectedItems,
@@ -75,7 +84,7 @@ function useCartState() {
       });
     },
     adjustQuantity(line: CartLine, delta: -1 | 1, maxQuantity: number) {
-      return updateCart(uid, existing => existing.map(item => {
+      return optimistic(existing => existing.map(item => {
         if (!sameLine(item, line)) return item;
         const quantity = delta < 0
           ? Math.max(1, item.quantity - 1)
@@ -84,10 +93,10 @@ function useCartState() {
       }));
     },
     removeItem(line: CartLine) {
-      return updateCart(uid, existing => existing.filter(item => !sameLine(item, line)));
+      return optimistic(existing => existing.filter(item => !sameLine(item, line)));
     },
     removeItems(lines: CartLine[]) {
-      return updateCart(uid, existing => existing.filter(item => !lines.some(line => sameLine(item, line))));
+      return optimistic(existing => existing.filter(item => !lines.some(line => sameLine(item, line))));
     },
     /** Swap a line to another size or colour, merging into a line that already has it. */
     changeVariant(line: CartLine, next: Pick<CartItem, 'sku' | 'size' | 'color' | 'price'>) {
@@ -111,10 +120,10 @@ function useCartState() {
       }));
     },
     setSelected(line: CartLine, selected: boolean) {
-      return updateCart(uid, existing => existing.map(item => sameLine(item, line) ? { ...item, selected } : item));
+      return optimistic(existing => existing.map(item => sameLine(item, line) ? { ...item, selected } : item));
     },
     toggleSelectAll(selected: boolean) {
-      return updateCart(uid, existing => existing.map(item => ({ ...item, selected })));
+      return optimistic(existing => existing.map(item => ({ ...item, selected })));
     },
   };
 }
