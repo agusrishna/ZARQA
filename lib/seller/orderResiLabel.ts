@@ -65,8 +65,8 @@ export function orderToResiView(order: Order, sender: ResiSender | null): ResiLa
       wilayah: [address.city, address.district, address.province].map(tidy).filter(Boolean),
     },
     pengirim: {
-      nama: tidy(sender?.originName) || 'ZARQA',
-      detail: [sender?.originPhone, sender?.originAreaLabel].map(tidy).filter(Boolean),
+      nama: tidy((shipping.origin ?? sender)?.originName) || 'ZARQA',
+      detail: [(shipping.origin ?? sender)?.originPhone, (shipping.origin ?? sender)?.originAreaLabel].map(tidy).filter(Boolean),
     },
     meta: [
       { label: 'Kurir', value: [courierName, tidy(shipping.courier_service).toUpperCase()].filter(Boolean).join(' ') },

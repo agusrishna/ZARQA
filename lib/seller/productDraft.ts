@@ -61,6 +61,9 @@ export function splitPrices(variants: DraftVariant[]): { price: number; variants
     variants: variants.map((draft) => {
       const variant: ProductVariant & { isNew?: boolean } = { ...draft };
       delete variant.isNew;
+      // A copied variant starts in the main warehouse; a saved one keeps its own split.
+      delete variant.at;
+      delete variant.held;
       if (draft.price === price) delete variant.price;
       return variant;
     }),

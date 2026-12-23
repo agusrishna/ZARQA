@@ -709,6 +709,16 @@ service cloud.firestore {
 
     // Warehouse origin and enabled couriers. Functions read it for rates and
     // pickups; until it exists they use the server configuration.
+    // Extra warehouses the owner ships from; services/warehouses.py reads them.
+    match /zarqa_settings/warehouses {
+      allow read: if isStaff();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['list', 'updatedAt'])
+        && request.resource.data.list is list && request.resource.data.list.size() <= 5
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /zarqa_settings/shipping {
       allow read: if isStaff();
       allow create, update: if isOwner()

@@ -7,6 +7,9 @@ export interface ProductVariant {
   weight_grams?: number;
   // Own unit price when it differs from the product price (the lowest).
   price?: number;
+  // Units of stock, and of them reserved, in each extra warehouse (services/warehouses.py).
+  at?: Record<string, number>;
+  held?: Record<string, number>;
 }
 
 export interface ParcelSize { length: number; width: number; height: number }
