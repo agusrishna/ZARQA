@@ -16,7 +16,7 @@ const params = (query: string) => new URLSearchParams(query);
 
 test('parses filters from the URL and drops bad values', () => {
   assert.deepEqual(parseFilters(params('size=M,L,M&color=Hitam&min=100000&max=200000&stok=1')),
-    { sizes: ['M', 'L'], colors: ['Hitam'], min: 100000, max: 200000, inStock: true });
+    { sizes: ['M', 'L'], colors: ['Hitam'], min: 100000, max: 200000, inStock: true, subs: [] });
   assert.deepEqual(parseFilters(params('min=-5&max=abc&stok=yes')), NO_FILTERS);
   assert.deepEqual(parseFilters(params('min=300000&max=100000')).min, 100000);
   assert.equal(parseFilters(params(`size=${'x'.repeat(41)}`)).sizes.length, 0);
@@ -47,7 +47,7 @@ test('lists sizes in wearing order with product counts', () => {
 });
 
 test('builds shareable links and counts active filters', () => {
-  const f = { sizes: ['M', 'L'], colors: ['Hitam'], min: 100000, max: null, inStock: true };
+  const f = { sizes: ['M', 'L'], colors: ['Hitam'], min: 100000, max: null, inStock: true, subs: [] as string[] };
   assert.equal(catalogHref('/kategori/kemeja', f, 'price_asc', 2),
     '/kategori/kemeja?size=M%2CL&color=Hitam&min=100000&stok=1&sort=price_asc&page=2');
   assert.equal(catalogHref('/kategori/kemeja', NO_FILTERS, 'newest'), '/kategori/kemeja');
@@ -63,4 +63,12 @@ test('keeps the search query with filters, and relevance as its default sort', (
   assert.equal(catalogHref('/search', f, 'newest', 1, 'kemeja'), '/search?q=kemeja&color=Hitam&sort=newest');
   assert.equal(catalogHref('/search', NO_FILTERS, 'newest', 2), '/search?page=2');
   assert.equal(catalogHref('/search', f, 'price_asc', 1, '   '), '/search?color=Hitam&sort=price_asc');
+});
+
+test('a sub-category narrows a category and stays in the address', () => {
+  const item = (subcategory?: string) => ({ price: 100000, variants: [], subcategory }) as never;
+  const only = { ...NO_FILTERS, subs: ['Pashmina'] };
+  assert.deepEqual([item('Pashmina'), item('Segi Empat'), item()].map((p) => matchesFilters(p, only)), [true, false, false]);
+  assert.equal(catalogHref('/kategori/kerudung', only, 'newest'), '/kategori/kerudung?sub=Pashmina');
+  assert.deepEqual(parseFilters(new URLSearchParams('sub=Pashmina')).subs, ['Pashmina']);
 });

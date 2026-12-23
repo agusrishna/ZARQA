@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
-import { useActiveProductsQuery } from '@/lib/data/useProducts';
+import { useCatalogQuery } from '@/lib/data/useProducts';
 import { cn } from '@/lib/cn';
 import { formatRupiah } from '@/lib/format';
 import { homeCategories } from '@/lib/storefront/homeView';
@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 
 /** Two panes: categories on the left, the chosen category's products on the right. */
 export default function CategoryListPage() {
-  const { data: products, isLoading, isError, refetch } = useActiveProductsQuery();
+  const { data: products, isLoading, isError, refetch } = useCatalogQuery();
   const [picked, setPicked] = useState<string>();
   const categories = homeCategories(products ?? []);
   const current = categories.find((c) => c.name === picked) ?? categories[0];
@@ -41,6 +41,13 @@ export default function CategoryListPage() {
         <Link href={current.href} className="flex items-center justify-between border-b border-neutral-100 pb-3 text-sm font-semibold text-neutral-900">
           {current.name}<span className="flex items-center text-xs font-normal text-accent">Lihat semua ({rows.length})<ChevronRight size={14} aria-hidden="true" /></span>
         </Link>
+        {rows.some((p) => p.subcategory) && (
+          <ul aria-label="Sub-kategori" className="mt-3 flex flex-wrap gap-2">
+            {[...new Set(rows.map((p) => p.subcategory ?? '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id')).map((name) => (
+              <li key={name}><Link href={`${current.href}?sub=${encodeURIComponent(name)}`} className="flex min-h-9 items-center rounded-full border border-neutral-200 px-3 text-xs text-neutral-800">{name}</Link></li>
+            ))}
+          </ul>
+        )}
         <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-4 min-[420px]:grid-cols-3 lg:grid-cols-6">
           {rows.slice(0, 12).map((product) => (
             <li key={product.id}><Link href={`/product/${encodeURIComponent(product.id)}`} className="block text-center text-xs text-neutral-800">

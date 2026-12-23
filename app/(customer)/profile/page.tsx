@@ -12,7 +12,7 @@ import { usePointBalance } from '@/lib/data/loyalty';
 import { useActiveVouchers } from '@/lib/data/vouchers';
 import { useWishlistIds } from '@/lib/data/wishlist';
 import { useOrderCounts } from '@/lib/data/orderCounts';
-import { useActiveProductsQuery } from '@/lib/data/useProducts';
+import { useCatalogQuery } from '@/lib/data/useProducts';
 import { ProductGrid } from '@/components/customer/ProductGrid';
 
 function Badge({ count }: { count?: number }) {
@@ -75,7 +75,7 @@ function BoxLink({ href, icon: Icon, label, hint }: { href: string; icon: Lucide
 }
 
 function Recommendations() {
-  const { data } = useActiveProductsQuery();
+  const { data } = useCatalogQuery();
   if (!data?.length) return null;
   const picks = [...data].sort((a, b) => (b.soldCount ?? 0) - (a.soldCount ?? 0)).slice(0, 20);
   return (

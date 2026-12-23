@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Suspense, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useActiveProductsQuery } from '@/lib/data/useProducts';
+import { useCatalogQuery } from '@/lib/data/useProducts';
 import { ProductGrid } from '@/components/customer/ProductGrid';
 import { SearchBar } from '@/components/customer/SearchBar';
 import { CatalogToolbar } from '@/components/customer/CatalogToolbar';
@@ -32,7 +32,7 @@ function SearchPageInner() {
   const page = parseSearchPage(params.get('page'));
   const query = params.toString();
   const filters = useMemo(() => parseFilters(new URLSearchParams(query)), [query]);
-  const { data: products, isLoading, isError } = useActiveProductsQuery();
+  const { data: products, isLoading, isError } = useCatalogQuery();
 
   // Facets come from the query's matches before filtering, so a choice never hides the others.
   const matches = useMemo(() => (products ? searchProducts(products, q, sort) : []), [products, q, sort]);

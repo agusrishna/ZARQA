@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Timestamp, collection, deleteField, doc, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore';
-import { BadgePercent, CalendarClock, CalendarPlus, ChevronRight, CircleAlert, ClipboardCheck, FolderTree, History, Layers, List, MessageSquareText, Ruler, ShoppingBag, Tag, Truck, Wallet, Zap } from 'lucide-react';
+import { BadgePercent, CalendarClock, CalendarPlus, ChevronRight, CircleAlert, ClipboardCheck, FolderTree, History, Layers, List, MessageSquareText, Ruler, ListTree, Recycle, ShoppingBag, Tag, Truck, Wallet, Zap } from 'lucide-react';
 import { db } from '@/lib/firebase/client';
 import type { Product, ProductVariant } from '@/lib/types/product';
 import { useRole } from '@/lib/auth/useRole';
@@ -14,9 +14,9 @@ import { setProductActive } from '@/lib/data/sellerProducts';
 import { reconcileVariants } from '@/lib/seller/reconcileVariants';
 import { validateProductForSale } from '@/lib/seller/validateProduct';
 import { DESCRIPTION_MAX, NAME_MAX, PARCEL_MAX_CM, draftFrom, listingGaps, parcelSize, splitPrices, stockOf, type ProductDraft } from '@/lib/seller/productDraft';
-import { FieldRow, FormCard, FormScreen, NumberInput, OpenRow, Required, inlineInput } from '@/components/seller/product/FormUi';
+import { FieldRow, FormCard, FormScreen, NumberInput, OpenRow, Required, SwitchRow, inlineInput } from '@/components/seller/product/FormUi';
 import { MediaCard } from '@/components/seller/product/MediaCard';
-import { AttributesScreen, CategoryScreen, PreorderScreen, ScheduleScreen, ShippingScreen, SizeChartScreen } from '@/components/seller/product/DetailScreens';
+import { AttributesScreen, CategoryScreen, PreorderScreen, ScheduleScreen, ShippingScreen, SizeChartScreen, SubcategoryScreen } from '@/components/seller/product/DetailScreens';
 import { VariationsScreen } from '@/components/seller/product/VariationsScreen';
 import { ProductFlashSale } from '@/components/seller/promo/ProductFlashSale';
 import { StockCount } from '@/components/seller/StockCount';
@@ -89,6 +89,8 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
       const attributes = cleanAttributes(draft.attributes);
       const payload = {
         name: draft.name.trim(), slug: slugify(draft.name), description: draft.description, category: draft.category.trim(),
+        ...optional('subcategory', draft.subcategory.trim()),
+        ...optional('condition', draft.used ? 'used' : null),
         price, weight_grams: draft.weight, images: draft.images, isActive, variants,
         ...optional('videoUrl', draft.videoUrl),
         ...optional('attributes', filled ? attributes : null),
@@ -175,7 +177,9 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
         <textarea value={draft.description} rows={8} maxLength={Math.max(DESCRIPTION_MAX, initial?.description?.length ?? 0)} onChange={(e) => change({ description: e.target.value })} placeholder="Bahan, model, isi paket, dan cara perawatan" className="w-full resize-y bg-transparent text-base focus:outline-none" />
       </label>
 
-      <FormCard><OpenRow icon={<List {...icon} />} title="Kategori" required value={draft.category || 'Pilih'} muted={!draft.category} onClick={() => open('kategori')} /></FormCard>
+      <FormCard><OpenRow icon={<List {...icon} />} title="Kategori" required value={draft.category || 'Pilih'} muted={!draft.category} onClick={() => open('kategori')} />
+        <OpenRow icon={<ListTree {...icon} />} title="Sub-kategori" value={draft.subcategory || 'Tidak ada'} muted={!draft.subcategory} onClick={() => open('subkategori')} /></FormCard>
+      <FormCard><SwitchRow icon={<Recycle {...icon} />} title="Barang bekas" detail="Matikan untuk barang baru. Pembeli melihat label Bekas." checked={draft.used} onChange={(used) => change({ used })} /></FormCard>
       <FormCard><OpenRow icon={<MessageSquareText {...icon} />} title="Atribut" value={`Terisi ${filled}/${ATTRIBUTES.length}`} muted onClick={() => open('atribut')} /></FormCard>
 
       <FormCard label="Penjualan">
@@ -216,6 +220,7 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
       </div>
 
       {step === 'kategori' && <CategoryScreen {...screen} />}
+      {step === 'subkategori' && <SubcategoryScreen {...screen} />}
       {step === 'atribut' && <AttributesScreen {...screen} />}
       {step === 'variasi' && <VariationsScreen {...screen} image={draft.images[0]} />}
       {step === 'ukuran' && <SizeChartScreen {...screen} productId={productId} />}

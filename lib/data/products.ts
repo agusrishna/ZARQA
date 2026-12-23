@@ -40,6 +40,8 @@ function toProduct(id: string, data: FirebaseFirestore.DocumentData): Product {
     sizeChartUrl: typeof data.sizeChartUrl === 'string' ? data.sizeChartUrl : undefined,
     attributes: cleanAttributes(data.attributes),
     category: data.category,
+    subcategory: typeof data.subcategory === 'string' ? data.subcategory : undefined,
+    condition: data.condition === 'used' ? 'used' : undefined,
     price: data.price,
     compareAtPrice: data.compareAtPrice ?? undefined,
     preorderDays: preorderDays(data) || undefined,

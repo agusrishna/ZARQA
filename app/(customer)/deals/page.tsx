@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ChevronRight, Star, Zap } from 'lucide-react';
-import { useActiveProductsQuery } from '@/lib/data/useProducts';
+import { useCatalogQuery } from '@/lib/data/useProducts';
 import { DEAL_TABS, dealItem, hematBlock, soldLabel, tabItems, type DealItem } from '@/lib/deals/sections';
 import { formatRupiah } from '@/lib/format';
 import { formatCountdown } from '@/lib/payment/channels';
@@ -67,7 +67,7 @@ function DealRow({ item }: { item: DealItem }) {
 
 /** Shopee-style Deals tab: a timed "ZARQA Hemat" block, then deal lists by tab. */
 export default function DealsPage() {
-  const { data, isLoading, isError, refetch } = useActiveProductsQuery();
+  const { data, isLoading, isError, refetch } = useCatalogQuery();
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [tab, setTab] = useState('rekomendasi');
 

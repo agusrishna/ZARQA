@@ -76,7 +76,7 @@ function fields(product: Product) {
   const variants = product.variants ?? [];
   return {
     name: normalize(product.name ?? '').split(' '),
-    category: normalize(product.category ?? '').split(' '),
+    category: normalize(`${product.category ?? ''} ${product.subcategory ?? ''}`).split(' '),
     variant: normalize(variants.map((v) => `${v.color} ${v.size}`).join(' ')).split(' '),
     description: normalize(product.description ?? '').split(' '),
   };

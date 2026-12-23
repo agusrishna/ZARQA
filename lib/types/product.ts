@@ -47,6 +47,9 @@ export interface Product {
   // Filled-in details by field id, see lib/product/attributes.ts.
   attributes?: Record<string, string>;
   category: string;
+  subcategory?: string;
+  // Absent for a new item.
+  condition?: 'used';
   price: number;
   compareAtPrice?: number;
   // Set for a pre-order product: days to ship after payment.

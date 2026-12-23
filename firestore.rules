@@ -107,9 +107,13 @@ service cloud.firestore {
       let attributes = request.resource.data.get('attributes', null);
       let chart = request.resource.data.get('sizeChartUrl', null);
       let preorder = request.resource.data.get('preorderDays', null);
+      let subcategory = request.resource.data.get('subcategory', null);
+      let condition = request.resource.data.get('condition', null);
       let size = request.resource.data.get('dimensions_cm', null);
       let publishAt = request.resource.data.get('publishAt', null);
       return (attributes == null || (attributes is map && attributes.size() <= 30))
+        && (subcategory == null || (subcategory is string && subcategory.size() >= 1 && subcategory.size() <= 40))
+        && (condition == null || condition == 'used')
         // Days to ship a pre-order product; checkout copies them to the order.
         && (preorder == null || (preorder is int && preorder >= 3 && preorder <= 30))
         // Packed size of one unit, for couriers that charge by volume.

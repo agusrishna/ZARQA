@@ -10,6 +10,21 @@ async function fetchActiveProducts(): Promise<Product[]> {
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) }));
 }
 
+// Buyers browse the shared copy the server keeps; the database itself is the fallback.
+async function fetchCatalog(): Promise<Product[]> {
+  try {
+    const response = await fetch('/api/catalog');
+    if (response.ok) return (await response.json()) as Product[];
+  } catch {
+    // Read the database below.
+  }
+  return fetchActiveProducts();
+}
+
+export function useCatalogQuery() {
+  return useQuery({ queryKey: ['products', 'catalog'], queryFn: fetchCatalog, staleTime: 60_000 });
+}
+
 export function useActiveProductsQuery() {
   return useQuery({ queryKey: ['products', 'active'], queryFn: fetchActiveProducts });
 }
