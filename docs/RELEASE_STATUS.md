@@ -12,6 +12,17 @@ Dokumen ini mendampingi [Grandplan 1 · Foundation](GRANDPLAN.md). Status di sin
 | 5 Peralihan | CI `main` lulus pada `f2a8b21`; Rules, 45 Functions (`ACTIVE`), dan web staging terbit dari commit itu, 30 indeks dari `801f985`; rollback web sudah dilatih; App Check terpasang di klien staging; katalog staging berisi 18 produk (22 Desember 2026) | Regresi 74 rute untuk pembeli, owner, dan kepala gudang serta menu tujuh peran lain lulus di emulator; layar Seller Center baru belum dibuka dengan akun staf di staging; webhook Biteship testing dan ID area gudang belum dikonfirmasi lewat provider; alur pesanan sandbox end-to-end belum diuji penuh; alert dan observabilitas belum siap; izin rilis CI masih grant sementara |
 | 6 Optimasi | Ada pengukuran lokal katalog dan checkout untuk pembanding; LCP, INP, dan CLS pengunjung nyata dicatat anonim per perangkat dan p75-nya tampil di Performa toko | Baseline trafik nyata, p75 Core Web Vitals, biaya per order, hipotesis dan eksperimen |
 
+## Belum dirilis: cabang `zarqa-remaining` (23 Desember 2026)
+
+Sudah lulus di komputer lokal (semua tes, 13 alur Foundation, semua rute, dan cek layar), **belum di staging**:
+
+- Kondisi produk baru atau bekas, sub-kategori, dan salinan katalog bersama (`/api/catalog`) untuk halaman pembeli.
+- Retur: satu tawaran refund sebagian yang diterima atau ditolak pembeli, dan satu banding pembeli yang diputuskan owner.
+- Ongkir Biteship tercatat otomatis; biaya Midtrans diperkirakan dari tarif yang diisi owner di Refund dan biaya; isi saldo Biteship bisa dicatat.
+- Sampai lima gudang tambahan dengan stok per varian. Satu pesanan dikirim utuh dari satu gudang; total stok tetap yang membatasi penjualan.
+
+Rilisnya memakai Rules dan Functions baru; tidak ada Function baru, jadi rencana invoker tetap. Yang belum bisa dibuktikan tanpa provider asli: harga kurir pada jawaban pembuatan pesanan Biteship.
+
 ## Uji Foundation di emulator
 
 `npm run test:foundation` membuat build web, menyalakan emulator Auth, Firestore, Functions, Storage, dan Pub/Sub, lalu menjalankan dua bagian. Butuh `functions/venv`, Chrome, dan `playwright-core` di `.rust-local` (atau `ZARQA_PLAYWRIGHT_DIR`). Selesai dalam sekitar 90 detik.

@@ -488,6 +488,25 @@ async function main() {
   check('finance entry CAN be cancelled once', await assertSucceeds(updateDoc(doc(finance, 'zarqa_finance_entries/x1'), { voidedAt: serverTimestamp(), voidedBy: 'finance-uid' })).then(() => true, () => false));
   check('finance entry CANNOT be cancelled twice', await assertFails(updateDoc(doc(owner, 'zarqa_finance_entries/x1'), { voidedAt: serverTimestamp(), voidedBy: 'owner-uid' })).then(() => true, () => false));
 
+  const fees = { rates: { qris: { flat: 0, percent: 70 } }, updatedAt: serverTimestamp() };
+  check('only the owner sets Midtrans fee rates', await Promise.all([
+    assertFails(setDoc(doc(finance, 'zarqa_settings/fees'), fees)),
+    assertSucceeds(setDoc(doc(owner, 'zarqa_settings/fees'), fees)),
+    assertSucceeds(getDoc(doc(finance, 'zarqa_settings/fees'))),
+    assertFails(getDoc(doc(customer, 'zarqa_settings/fees'))),
+  ]).then(() => true, () => false));
+  const places = (list: unknown[]) => ({ list, updatedAt: serverTimestamp() });
+  check('only the owner keeps up to five extra warehouses', await Promise.all([
+    assertFails(setDoc(doc(finance, 'zarqa_settings/warehouses'), places([]))),
+    assertFails(setDoc(doc(owner, 'zarqa_settings/warehouses'), places([1, 2, 3, 4, 5, 6]))),
+    assertSucceeds(setDoc(doc(owner, 'zarqa_settings/warehouses'), places([{ id: 'w1' }]))),
+    assertFails(getDoc(doc(customer, 'zarqa_settings/warehouses'))),
+  ]).then(() => true, () => false));
+  check('finance records a top-up but never an automatic entry', await Promise.all([
+    assertSucceeds(setDoc(doc(finance, 'zarqa_finance_entries/top1'), cost('finance-uid', { kind: 'topup' }))),
+    assertFails(setDoc(doc(finance, 'zarqa_finance_entries/top2'), cost('finance-uid', { auto: true }))),
+  ]).then(() => true, () => false));
+
   // Questions to the shop: same promises as order messages.
   const shopChat = 'zarqa_shop_chats/customer-uid';
   const words = (sender: string, authorId: string, extra = {}) => ({ sender, authorId, text: 'Ukuran L ada?', createdAt: serverTimestamp(), ...extra });
