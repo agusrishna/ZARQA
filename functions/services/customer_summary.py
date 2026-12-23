@@ -22,7 +22,8 @@ def customer_events(before, after):
     events = []
     if _get(after, 'payment', 'status') == 'paid' and _get(before, 'payment', 'status') != 'paid':
         events.append('paid')
-    if _get(after, 'return_request', 'status') == 'submitted' and _get(before, 'return_request', 'status') != 'submitted':
+    # A declined offer puts the same request back under review; it is not another return.
+    if _get(after, 'return_request', 'status') == 'submitted' and _get(before, 'return_request', 'status') not in ('submitted', 'offered'):
         events.append('return')
     return events
 

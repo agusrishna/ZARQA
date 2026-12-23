@@ -29,7 +29,7 @@ from services.stock_service import InsufficientStockError
 from services.stats_service import apply_paid_order_stats
 from services.review_service import apply_review_created
 from services.return_inventory import record_inventory
-from services.returns_service import ReturnError, advance_return, clean_claim, request_return, resolve_return, review_return
+from services.returns_service import BUYER_STEPS, ReturnError, advance_return, clean_appeal, clean_claim, request_return, resolve_return, review_return
 from services.pickup_service import call_due_drivers, request_order_pickup
 from services.cod import CodError, cancel_cod, confirm_cod
 from services.shipment_followup import FollowupError, never_collected, resolve_returned_shipment
@@ -574,7 +574,7 @@ def review_return_request(req: https_fn.CallableRequest) -> dict:
     data = req.data if isinstance(req.data, dict) else {}
     order_id, note = _return_details(data, 'decisionNote')
     decision = data.get('decision')
-    if decision not in ('approved', 'declined'):
+    if decision not in ('approved', 'declined', 'offered'):
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Keputusan retur tidak valid.')
     try:
@@ -594,11 +594,11 @@ def advance_return_request(req: https_fn.CallableRequest) -> dict:
                                   message='Silakan masuk terlebih dahulu.')
     data = req.data if isinstance(req.data, dict) else {}
     action = data.get('action')
-    if action not in ('ship', 'receive', 'inspect'):
+    if action not in ('ship', 'receive', 'inspect', 'accept_offer', 'decline_offer', 'appeal'):
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Langkah retur tidak valid.')
 
-    actor = req.auth.uid if action == 'ship' else require_role(req, {'returns_manager', 'warehouse_manager', 'warehouse_staff'})
+    actor = req.auth.uid if action in BUYER_STEPS else require_role(req, {'returns_manager', 'warehouse_manager', 'warehouse_staff'})
     order_id = _return_order_id(data)
     details = {}
     if action == 'ship':
@@ -616,16 +616,20 @@ def advance_return_request(req: https_fn.CallableRequest) -> dict:
             raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                       message='Pilih hasil pemeriksaan.')
         details = {'result': result, 'note': note}
-    else:
+    elif action == 'receive':
         details = {'inspect_days': load_return_settings(db)['autoApproveDays']}
+    elif action == 'decline_offer':
+        details = {'respond_days': load_return_settings(db)['autoApproveDays']}
 
     try:
+        if action == 'appeal':
+            details = clean_appeal(actor, order_id, data.get('note'), data.get('photos'))
         status = advance_return(order_id, actor, action, details)
     except ReturnError as error:
         raise _return_failure(error) from None
     if status == 'refund_processing':
         try_refund(order_id)
-    if action != 'ship':
+    if action not in BUYER_STEPS:
         record_action(actor, f'return_{action}', 'order', order_id, f'Retur {order_id}', details)
     return {'status': status}
 
@@ -648,7 +652,10 @@ def resolve_return_request(req: https_fn.CallableRequest) -> dict:
         record_action(actor, action, 'order', order_id, f'Refund {order_id}',
                       {'referensi': reference.strip()} if action == 'refund_sent' else {})
         return {'status': status}
-    if action in ('draft', 'refund'):
+    if action in ('appeal_grant', 'appeal_reject'):
+        # The owner settles a dispute over a staff decision.
+        require_role(req, {'owner'})
+    if action in ('draft', 'refund', 'appeal_grant'):
         _, note = _return_details(data, 'note')
         amount = data.get('amount')
         if type(amount) is not int or amount < 1:
@@ -661,7 +668,7 @@ def resolve_return_request(req: https_fn.CallableRequest) -> dict:
             raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                       message='Versi draf tidak valid. Muat ulang halaman.')
         details = {'revision': revision}
-    elif action == 'close':
+    elif action in ('close', 'appeal_reject'):
         _, note = _return_details(data, 'note')
         details = {'note': note}
     else:

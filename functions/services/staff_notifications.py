@@ -68,10 +68,17 @@ def order_staff_notices(order_id, before, after):
                                f'Pesanan {order_id} sudah dibayar dan siap disiapkan.'))
 
     if (_get(after, 'return_request', 'status') == 'submitted'
-            and _get(before, 'return_request', 'status') != 'submitted'):
+            and _get(before, 'return_request', 'status') not in ('submitted', 'offered')):
         reason = _preview(_get(after, 'return_request', 'reason'))
         body = f'Pembeli mengajukan retur untuk pesanan {order_id}.' + (f' Alasan: {reason}' if reason else '')
         notices.append(_notice(order_id, 'return-submitted', 'return', 'Pengajuan retur baru', body))
+
+    if _get(before, 'return_request', 'status') == 'offered' and _get(after, 'return_request', 'status') == 'submitted':
+        notices.append(_notice(order_id, 'return-offer-back', 'return', 'Tawaran refund tidak diterima',
+                               f'Putuskan lagi pengajuan retur pesanan {order_id}.'))
+    if _get(after, 'return_request', 'status') == 'appealed' and _get(before, 'return_request', 'status') != 'appealed':
+        notices.append(_notice(order_id, 'return-appeal', 'return', 'Pembeli mengajukan banding',
+                               f'Banding retur pesanan {order_id} menunggu keputusan owner.'))
 
     # A reship starts a new shipment, so problems are numbered by attempt.
     problem = _get(after, 'shipping', 'provider_status')
