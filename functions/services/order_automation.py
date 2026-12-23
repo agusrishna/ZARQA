@@ -6,7 +6,7 @@ from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from services.refunds import process_due_refunds, try_refund
-from services.return_settings import DAY
+from services.return_settings import DAY, load_return_settings
 from services.returns_service import CLOSED_STATES, ReturnError, advance_return, review_return
 from shared.firestore_client import db
 from shared.transactions import transact
@@ -57,6 +57,20 @@ def approve_unanswered_returns(now):
     return approved
 
 
+def lapse_unanswered_offers(now):
+    due = (db.collection('return_requests').where(filter=FieldFilter('offer_due_at', '<=', now))
+           .order_by('offer_due_at').limit(BATCH))
+    lapsed = 0
+    for snapshot in due.get():
+        try:
+            advance_return(snapshot.id, 'system', 'lapse_offer', {'respond_days': load_return_settings(db)['autoApproveDays']})
+            lapsed += 1
+        except ReturnError as error:
+            logging.warning('Offer lapse skipped for %s: %s', snapshot.id, error)
+            snapshot.reference.update({'offer_due_at': firestore.DELETE_FIELD})
+    return lapsed
+
+
 def finish_unchecked_returns(now):
     """The shop has the goods but recorded no inspection in time: the buyer gets the refund."""
     due = (db.collection('return_requests').where(filter=FieldFilter('inspect_due_at', '<=', now))
@@ -77,7 +91,8 @@ def run_order_automation(now=None):
     now = time.time() if now is None else now
     results = {}
     for name, step in (('refunds', process_due_refunds), ('completed', complete_delivered_orders),
-                       ('approved', approve_unanswered_returns), ('checked', finish_unchecked_returns)):
+                       ('approved', approve_unanswered_returns), ('offers', lapse_unanswered_offers),
+                       ('checked', finish_unchecked_returns)):
         try:
             results[name] = step(now)
         except Exception:

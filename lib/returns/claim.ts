@@ -27,6 +27,8 @@ export function refundEstimate(order: Pick<Order, 'items' | 'financials'>, items
   return Math.max(0, Math.min(amount, total));
 }
 
+export const APPEAL_DAYS = 3; // APPEAL_DAYS in returns_service.py.
+
 /** Last second a return can be requested, or undefined when the arrival time is unknown. */
 export function returnDeadline(order: Pick<Order, 'shipping'>, days: number) {
   const { delivered_at, history } = order.shipping;

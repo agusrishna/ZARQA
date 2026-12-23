@@ -10,6 +10,7 @@ import {
 } from '@/lib/seller/shippingSettings';
 import { cleanPoint, type Point } from '@/lib/shipping/point';
 import { PointPicker } from '@/components/ui/PointPicker';
+import { ExtraWarehouses } from '@/components/seller/ExtraWarehouses';
 
 const EMPTY_AREA: SelectedArea = { district_id: '', province: '', city: '', district: '', postalCode: '' };
 const settingsRef = doc(db, 'zarqa_settings', 'shipping');
@@ -78,7 +79,8 @@ export default function WarehouseSettingsPage() {
   }
 
   return (
-    <form onSubmit={save} className="mx-auto grid grid-cols-1 max-w-xl gap-4">
+    <div className="grid grid-cols-1 gap-4">
+    <form onSubmit={save} className="mx-auto grid w-full grid-cols-1 max-w-xl gap-4">
       <div>
         <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Alamat gudang</h1>
         <p className="text-sm text-neutral-600">
@@ -104,5 +106,7 @@ export default function WarehouseSettingsPage() {
       {message && <p role={message.ok ? 'status' : 'alert'} className={`text-sm ${message.ok ? 'text-emerald-700' : 'text-red-700'}`}>{message.text}</p>}
       <button type="submit" disabled={busy} className="justify-self-start rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Simpan pengaturan</button>
     </form>
+    <ExtraWarehouses />
+    </div>
   );
 }

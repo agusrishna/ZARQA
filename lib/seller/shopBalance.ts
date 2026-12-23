@@ -10,7 +10,7 @@ export interface BalanceStart { date: string; amount: number }
 
 export interface BalanceRow {
   id: string;
-  kind: 'order' | 'cancelled' | 'refund' | 'fee' | 'payout';
+  kind: 'order' | 'cancelled' | 'refund' | 'fee' | 'payout' | 'topup';
   title: string;
   detail: string;
   amount: number;
@@ -62,6 +62,11 @@ export function balanceRows(orders: Order[], entries: StoredEntry[], payouts: Pa
       rows.push({ id: entry.id, kind: 'refund', title: 'Refund ke pembeli', detail: entry.orderId, amount: -entry.amount, at: noon(entry.date), href: `/seller/orders/${encodeURIComponent(entry.orderId)}` });
     } else if (entry.kind === 'gateway_fee') {
       rows.push({ id: entry.id, kind: 'fee', title: 'Biaya Midtrans', detail: entry.note, amount: -entry.amount, at: noon(entry.date) });
+    } else if (entry.kind === 'courier' && entry.auto) {
+      // Booked through Biteship, so it came out of the Biteship deposit.
+      rows.push({ id: entry.id, kind: 'fee', title: 'Ongkir kurir', detail: entry.orderId, amount: -entry.amount, at: noon(entry.date) });
+    } else if (entry.kind === 'topup') {
+      rows.push({ id: entry.id, kind: 'topup', title: 'Isi saldo Biteship', detail: entry.note, amount: entry.amount, at: noon(entry.date) });
     }
   }
   for (const payout of payouts) {
@@ -77,7 +82,7 @@ export function shopBalance(start: BalanceStart, rows: BalanceRow[], orders: Ord
   const sum = (kinds: BalanceRow['kind'][]) => rows.reduce((n, row) => n + (kinds.includes(row.kind) ? row.amount : 0), 0);
   return {
     total: start.amount + rows.reduce((n, row) => n + row.amount, 0),
-    sales: sum(['order']), returned: sum(['cancelled', 'refund']), fees: sum(['fee']), paidOut: sum(['payout']),
+    sales: sum(['order']), returned: sum(['cancelled', 'refund']), fees: sum(['fee']), paidOut: sum(['payout']), topups: sum(['topup']),
     open: orders.reduce((n, order) => n + (['paid', 'processing', 'shipped'].includes(order.status) ? order.financials.total : 0), 0),
   };
 }

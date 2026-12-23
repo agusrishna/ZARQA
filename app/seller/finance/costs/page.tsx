@@ -6,9 +6,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useRole } from '@/lib/auth/useRole';
 import { EntryOrderError, MAX_ENTRIES, addFinanceEntry, useFinanceEntries, voidFinanceEntry } from '@/lib/data/financeEntries';
-import { ENTRY_KINDS, entryTotals, parseEntry, type EntryForm, type EntryKind } from '@/lib/seller/financeEntries';
+import { ENTRY_KINDS, costTotal, entryTotals, parseEntry, type EntryForm, type EntryKind } from '@/lib/seller/financeEntries';
 import { PERIOD_PRESETS, formatPeriod, jakartaDate, presetPeriod, type PeriodPreset } from '@/lib/seller/financePeriod';
 import { formatRupiah } from '@/lib/format';
+import { FeeRates } from '@/components/seller/FeeRates';
 import { Card, CardTitle, EmptyState, ErrorNote, Loading } from '@/components/seller/SellerUi';
 
 const field = 'mt-1 min-h-10 w-full rounded-md border border-neutral-300 bg-white px-3 text-sm text-neutral-900';
@@ -16,7 +17,7 @@ const labelOf = (kind: EntryKind) => ENTRY_KINDS.find((k) => k.id === kind)?.lab
 
 export default function SellerCostsPage() {
   const { user } = useAuth();
-  const { hasRole, loading } = useRole();
+  const { hasRole, isOwner, loading } = useRole();
   const allowed = hasRole('finance');
   const queries = useQueryClient();
   const [opened] = useState(() => new Date());
@@ -72,7 +73,7 @@ export default function SellerCostsPage() {
         </select></label>
       <Card label="Ringkasan biaya">
         <p className="text-sm text-neutral-700">Total dicatat</p>
-        <p className="mt-1 text-3xl font-semibold text-neutral-900">{totals ? formatRupiah(Object.values(totals).reduce((a, b) => a + b, 0)) : '–'}</p>
+        <p className="mt-1 text-3xl font-semibold text-neutral-900">{totals ? formatRupiah(costTotal(totals)) : '–'}</p>
         <dl className="mt-3 grid gap-1 text-sm">
           {ENTRY_KINDS.map(({ id, label }) => <div key={id} className="flex justify-between gap-2"><dt className="text-neutral-700">{label}</dt><dd className="tabular-nums">{totals ? formatRupiah(totals[id]) : '–'}</dd></div>)}
         </dl>
@@ -80,7 +81,7 @@ export default function SellerCostsPage() {
       </Card>
       <Card label="Tambah catatan">
         <CardTitle>Tambah catatan</CardTitle>
-        <p className="mt-1 text-xs text-neutral-600">Refund retur tercatat otomatis di sini. Tambahkan sendiri hanya refund yang dilakukan di luar ZARQA.</p>
+        <p className="mt-1 text-xs text-neutral-600">Refund retur, ongkir Biteship, dan biaya Midtrans (kalau tarifnya diisi) tercatat otomatis di sini. Tambahkan sendiri hanya refund yang dilakukan di luar ZARQA.</p>
         <form onSubmit={save} className="mt-3 grid grid-cols-1 gap-3 text-sm text-neutral-700 sm:grid-cols-2">
           <label className="sm:col-span-2">Jenis
             <select value={form.kind} onChange={(e) => set({ kind: e.target.value as EntryKind })} aria-describedby="entry-kind-hint" className={field}>
@@ -96,6 +97,7 @@ export default function SellerCostsPage() {
         </form>
         {message && <p role={message.ok ? 'status' : 'alert'} className={`mt-2 text-sm ${message.ok ? 'text-accent' : 'text-red-700'}`}>{message.text}</p>}
       </Card>
+      {isOwner && <FeeRates />}
       {isError ? <ErrorNote onRetry={() => { void refetch(); }}>Catatan belum dapat dimuat.</ErrorNote> : !entries ? <Loading>Memuat catatan…</Loading> : entries.length === 0 ? <EmptyState title="Belum ada refund atau biaya yang dicatat">{formatPeriod(period)}</EmptyState> : (
         <Card label="Riwayat catatan" className="py-1">
           <ul>

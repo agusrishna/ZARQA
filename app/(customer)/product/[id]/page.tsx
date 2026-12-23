@@ -63,8 +63,9 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           <StarRating value={product.ratingAvg} count={product.ratingCount} />
           <span>{formatSoldCount(product.soldCount)}</span>
           <span>·</span>
-          <span>{product.category}</span>
+          <span>{product.subcategory ? `${product.category} › ${product.subcategory}` : product.category}</span>
         </div>
+        {product.condition === 'used' && <p className="rounded-md bg-neutral-100 px-3 py-2 text-sm text-neutral-800"><strong className="font-semibold">Kondisi: Bekas.</strong> Baca deskripsi dan lihat foto sebelum membeli.</p>}
         {preorder > 0 && (
           <p className="flex items-center gap-2 rounded-md bg-accent-soft px-3 py-2 text-sm text-neutral-800">
             <CalendarClock size={18} className="shrink-0 text-accent" aria-hidden="true" />

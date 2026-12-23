@@ -107,9 +107,13 @@ service cloud.firestore {
       let attributes = request.resource.data.get('attributes', null);
       let chart = request.resource.data.get('sizeChartUrl', null);
       let preorder = request.resource.data.get('preorderDays', null);
+      let subcategory = request.resource.data.get('subcategory', null);
+      let condition = request.resource.data.get('condition', null);
       let size = request.resource.data.get('dimensions_cm', null);
       let publishAt = request.resource.data.get('publishAt', null);
       return (attributes == null || (attributes is map && attributes.size() <= 30))
+        && (subcategory == null || (subcategory is string && subcategory.size() >= 1 && subcategory.size() <= 40))
+        && (condition == null || condition == 'used')
         // Days to ship a pre-order product; checkout copies them to the order.
         && (preorder == null || (preorder is int && preorder >= 3 && preorder <= 30))
         // Packed size of one unit, for couriers that charge by volume.
@@ -254,12 +258,23 @@ service cloud.firestore {
 
     // Refunds and costs outside the order totals, written down by finance
     // staff. Like payouts: never edited or deleted, only cancelled once.
+    // Midtrans does not report its fee; the owner's rates let Functions work it out.
+    match /zarqa_settings/fees {
+      allow read: if isOwner() || hasRole('finance');
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['rates', 'updatedAt'])
+        && request.resource.data.rates is map
+        && request.resource.data.rates.keys().hasOnly(['bank_transfer', 'echannel', 'qris', 'gopay', 'shopeepay', 'cstore', 'cod'])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /zarqa_finance_entries/{entryId} {
       allow read: if isOwner() || hasRole('finance');
       allow create: if (isOwner() || hasRole('finance'))
         && request.resource.data.keys().hasAll(['kind', 'date', 'amount', 'orderId', 'note', 'createdBy', 'createdAt'])
         && request.resource.data.keys().hasOnly(['kind', 'date', 'amount', 'orderId', 'note', 'createdBy', 'createdAt'])
-        && request.resource.data.kind in ['refund', 'gateway_fee', 'courier', 'other']
+        && request.resource.data.kind in ['refund', 'gateway_fee', 'courier', 'topup', 'other']
         && request.resource.data.date is string
         && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && request.resource.data.amount is int
@@ -694,6 +709,16 @@ service cloud.firestore {
 
     // Warehouse origin and enabled couriers. Functions read it for rates and
     // pickups; until it exists they use the server configuration.
+    // Extra warehouses the owner ships from; services/warehouses.py reads them.
+    match /zarqa_settings/warehouses {
+      allow read: if isStaff();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['list', 'updatedAt'])
+        && request.resource.data.list is list && request.resource.data.list.size() <= 5
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /zarqa_settings/shipping {
       allow read: if isStaff();
       allow create, update: if isOwner()

@@ -135,7 +135,7 @@ export function renderPickingList(orders: Order[], opts: { fontCss?: string; pri
 
   const parcels = orders.map((order, index) => row(`<div class="n">${index + 1}</div>
 <div><div class="mono oid">${e(order.id)}</div><div class="name">${e(tidy(order.shipping.customer_name))}</div>${order.preorder ? '<span class="tag">PRE-ORDER</span>' : ''}</div>
-<div><div>${e(`${courierName(order)} ${tidy(order.shipping.courier_service).toUpperCase()}`)}</div><div class="mono">${e(tidy(order.shipping.waybill_number) || 'Belum ada resi')}</div></div>
+<div><div>${e(`${courierName(order)} ${tidy(order.shipping.courier_service).toUpperCase()}`)}</div><div class="mono">${e(tidy(order.shipping.waybill_number) || 'Belum ada resi')}</div>${order.shipping.origin ? `<div><b>Ambil di ${e(order.shipping.origin.name)}</b></div>` : ''}</div>
 <div>${order.items.map((item) => `<div><b>${item.quantity}×</b> ${e(pickName(item.name))} <span class="small">(${e(variant(item.color, item.size))})</span></div>`).join('')}</div>
 <div class="n">${box}</div>`)).join('');
 

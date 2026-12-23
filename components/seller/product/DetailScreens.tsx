@@ -27,7 +27,7 @@ export function CategoryScreen({ draft, change, onClose }: ScreenProps) {
   const term = search.trim();
   const names = [...new Set([draft.category, ...(products ?? []).map((product) => product.category)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
   const found = names.filter((name) => name.toLowerCase().includes(term.toLowerCase()));
-  const pick = (category: string) => { change({ category }); onClose(); };
+  const pick = (category: string) => { change({ category, ...(category === draft.category ? {} : { subcategory: '' }) }); onClose(); };
   const row = 'block min-h-[52px] w-full border-b border-neutral-100 px-4 text-left text-[15px]';
   return (
     <FormScreen title="Pilih Kategori" onClose={onClose} done={null}>
@@ -38,6 +38,26 @@ export function CategoryScreen({ draft, change, onClose }: ScreenProps) {
         {term && !names.some((name) => name.toLowerCase() === term.toLowerCase()) && <button type="button" onClick={() => pick(term)} className={cn(row, 'text-accent')}>+ Buat kategori “{term}”</button>}
       </div>
       <p className="p-4 text-xs text-neutral-600">Kategori toko mengikuti kategori yang dipakai produk aktif.</p>
+    </FormScreen>
+  );
+}
+
+export function SubcategoryScreen({ draft, change, onClose }: ScreenProps) {
+  const { data: products } = useActiveProductsQuery();
+  const [text, setText] = useState('');
+  const term = text.trim();
+  const names = [...new Set([draft.subcategory, ...(products ?? []).filter((p) => p.category === draft.category).map((p) => p.subcategory ?? '')].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+  const pick = (subcategory: string) => { change({ subcategory }); onClose(); };
+  const row = 'block min-h-[52px] w-full border-b border-neutral-100 px-4 text-left text-[15px]';
+  return (
+    <FormScreen title="Sub-kategori" onClose={onClose} done={null}>
+      <div className="bg-white">
+        <div className="p-3"><input type="search" value={text} maxLength={40} onChange={(e) => setText(e.target.value)} placeholder="Cari atau tulis sub-kategori baru" aria-label="Cari sub-kategori" className="min-h-11 w-full rounded-lg bg-neutral-100 px-3 text-base text-neutral-900" /></div>
+        <button type="button" aria-pressed={!draft.subcategory} onClick={() => pick('')} className={cn(row, draft.subcategory ? 'text-neutral-900' : 'text-accent')}>Tanpa sub-kategori</button>
+        {names.filter((name) => name.toLowerCase().includes(term.toLowerCase())).map((name) => <button key={name} type="button" aria-pressed={draft.subcategory === name} onClick={() => pick(name)} className={cn(row, draft.subcategory === name ? 'text-accent' : 'text-neutral-900')}>{name}</button>)}
+        {term && !names.some((name) => name.toLowerCase() === term.toLowerCase()) && <button type="button" onClick={() => pick(term)} className={cn(row, 'text-accent')}>+ Buat sub-kategori “{term}”</button>}
+      </div>
+      <p className="p-4 text-xs text-neutral-600">{draft.category ? `Bagian dari kategori ${draft.category}.` : 'Pilih kategori dulu.'}</p>
     </FormScreen>
   );
 }

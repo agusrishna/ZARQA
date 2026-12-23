@@ -95,3 +95,78 @@ def test_stale_version_cannot_withdraw_a_newer_refund_draft(service):
     with pytest.raises(service.ReturnError, match='Draf sudah berubah'):
         service._resolve(transaction, order, request, draft, 'owner', 'withdraw', {'revision': 1})
     transaction.update.assert_not_called()
+
+
+def docs(status, **request_extra):
+    order = Mock()
+    order.get.return_value.to_dict.return_value = {
+        'userId': 'buyer', 'payment': {'status': 'paid'}, 'status': 'completed', 'items': [{'price_at_purchase': 100000, 'quantity': 2}],
+        'financials': {'total': 215000, 'shipping_fee': 15000}, 'return_request': {'status': status},
+    }
+    request = Mock()
+    request.get.return_value.to_dict.return_value = {'status': status, 'items': [{'index': 0, 'quantity': 1}], 'reason_code': 'size', **request_extra}
+    return order, request
+
+
+@pytest.mark.parametrize('amount', [None, 0, 100000, 200000])
+def test_an_offer_must_be_less_than_the_full_return_amount(service, amount):
+    order, request = docs('submitted')
+    with pytest.raises(service.ReturnError, match='lebih kecil'):
+        service._review(Mock(), order, request, 'staff', 'offered', 'n', amount)
+
+
+def test_an_offer_is_made_once_and_waits_for_the_buyer(service):
+    order, request = docs('submitted')
+    transaction = Mock()
+    assert service._review(transaction, order, request, 'staff', 'offered', 'Simpan barangnya', 40000) == 'offered'
+    saved = transaction.update.call_args_list[0].args[1]
+    assert saved['offer'] == {'amount': 40000, 'note': 'Simpan barangnya'} and saved['offer_due_at'] > 0 and 'refund_amount' not in saved
+    order, request = docs('submitted', offer={'amount': 40000})
+    with pytest.raises(service.ReturnError, match='sekali'):
+        service._review(Mock(), order, request, 'staff', 'offered', 'n', 30000)
+
+
+def test_only_the_buyer_accepts_and_gets_the_offered_amount(service):
+    order, request = docs('offered', offer={'amount': 40000, 'note': 'n'})
+    with pytest.raises(service.ReturnError):
+        service._advance(Mock(), order, request, 'other', 'accept_offer', {})
+    with patch.object(service, '_start_refund') as refund:
+        assert service._advance(Mock(), order, request, 'buyer', 'accept_offer', {}) == 'refund_processing'
+    assert refund.call_args.args[3] == 40000
+
+
+@pytest.mark.parametrize('action,actor', [('decline_offer', 'buyer'), ('lapse_offer', 'system')])
+def test_a_refused_or_ignored_offer_goes_back_to_review(service, action, actor):
+    order, request = docs('offered', offer={'amount': 40000, 'note': 'n'})
+    transaction = Mock()
+    with patch.object(service, '_start_refund') as refund:
+        assert service._advance(transaction, order, request, actor, action, {'respond_days': 2}) == 'submitted'
+    refund.assert_not_called()
+    saved = transaction.update.call_args_list[0].args[1]
+    assert saved['offer']['declined'] and saved['respond_due_at'] > 0
+
+
+def test_one_appeal_in_time_after_a_refusal(service):
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    ask = {'note': 'Mohon dicek lagi', 'photos': []}
+    order, request = docs('declined', reviewedAt=now)
+    assert service._advance(Mock(), order, request, 'buyer', 'appeal', ask) == 'appealed'
+    for extra in ({'reviewedAt': now - timedelta(days=4)}, {'reviewedAt': now, 'appeal': {'result': 'rejected'}}):
+        order, request = docs('declined', **extra)
+        with pytest.raises(service.ReturnError):
+            service._advance(Mock(), order, request, 'buyer', 'appeal', ask)
+
+
+@pytest.mark.parametrize('origin,reason,expected', [('declined', 'size', 'approved'), ('declined', 'not_received', 'refund_processing'),
+                                                   ('closed_no_refund', 'size', 'refund_processing')])
+def test_a_granted_appeal_asks_for_the_goods_only_when_they_are_still_out(service, origin, reason, expected):
+    order, request = docs('appealed', appeal={'note': 'n', 'from': origin}, reason_code=reason)
+    with patch.object(service, '_start_refund') as refund:
+        assert service._resolve(Mock(), order, request, Mock(), 'owner', 'appeal_grant', {'amount': 100000, 'note': 'ok'}) == expected
+    assert refund.called == (expected == 'refund_processing')
+
+
+def test_a_rejected_appeal_restores_the_refusal(service):
+    order, request = docs('appealed', appeal={'note': 'n', 'from': 'declined'})
+    assert service._resolve(Mock(), order, request, Mock(), 'owner', 'appeal_reject', {'note': 'Tetap ditolak'}) == 'declined'

@@ -8,7 +8,7 @@ import { toMs } from '@/lib/product/flashSale';
 export interface DraftVariant extends ProductVariant { price: number; isNew?: boolean }
 
 export interface ProductDraft {
-  name: string; description: string; category: string;
+  name: string; description: string; category: string; subcategory: string; used: boolean;
   images: string[]; videoUrl: string;
   attributes: Record<string, string>;
   sizeGuide: string; sizeChartUrl: string;
@@ -31,6 +31,7 @@ export const VIDEO_MAX_BYTES = 10 * 1024 * 1024; // Same limit as storage.rules.
 export function draftFrom(product?: Product & { base_hpp?: number }): ProductDraft {
   return {
     name: product?.name ?? '', description: product?.description ?? '', category: product?.category ?? '',
+    subcategory: product?.subcategory ?? '', used: product?.condition === 'used',
     images: product?.images ?? [], videoUrl: product?.videoUrl ?? '',
     attributes: cleanAttributes(product?.attributes),
     sizeGuide: product?.sizeGuide ?? '', sizeChartUrl: product?.sizeChartUrl ?? '',
@@ -60,6 +61,9 @@ export function splitPrices(variants: DraftVariant[]): { price: number; variants
     variants: variants.map((draft) => {
       const variant: ProductVariant & { isNew?: boolean } = { ...draft };
       delete variant.isNew;
+      // A copied variant starts in the main warehouse; a saved one keeps its own split.
+      delete variant.at;
+      delete variant.held;
       if (draft.price === price) delete variant.price;
       return variant;
     }),

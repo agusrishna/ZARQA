@@ -5,6 +5,7 @@ from google.cloud import firestore
 
 from services.returns_service import ReturnError
 from services.stock_service import with_restock
+from services.warehouses import order_warehouse
 from shared.firestore_client import db
 from shared.transactions import transact
 
@@ -72,7 +73,7 @@ def _apply(transaction, order_ref, return_ref, movement_ref, actor, action, sele
             products[pid] = (reference, variants)
         reference, variants = products[pid]
         try:
-            variants = with_restock(variants, item['sku'], item['quantity'])
+            variants = with_restock(variants, item['sku'], item['quantity'], order_warehouse(order))
         except ValueError:
             raise ReturnError('not_ready', 'SKU atau saldo stok berubah. Periksa katalog.') from None
         products[pid] = (reference, variants)

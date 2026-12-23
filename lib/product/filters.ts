@@ -7,9 +7,10 @@ export interface CatalogFilters {
   min: number | null;
   max: number | null;
   inStock: boolean;
+  subs: string[];
 }
 
-export const NO_FILTERS: CatalogFilters = { sizes: [], colors: [], min: null, max: null, inStock: false };
+export const NO_FILTERS: CatalogFilters = { sizes: [], colors: [], min: null, max: null, inStock: false, subs: [] };
 
 const MAX_VALUES = 20;
 const MAX_VALUE_LENGTH = 40;
@@ -33,11 +34,11 @@ export function parseFilters(params: Params): CatalogFilters {
   let min = price(params.get('min'));
   let max = price(params.get('max'));
   if (min !== null && max !== null && min > max) [min, max] = [max, min];
-  return { sizes: list(params.get('size')), colors: list(params.get('color')), min, max, inStock: params.get('stok') === '1' };
+  return { sizes: list(params.get('size')), colors: list(params.get('color')), min, max, inStock: params.get('stok') === '1', subs: list(params.get('sub')) };
 }
 
 export function activeFilterCount(f: CatalogFilters) {
-  return f.sizes.length + f.colors.length + (f.min !== null || f.max !== null ? 1 : 0) + (f.inStock ? 1 : 0);
+  return f.sizes.length + f.colors.length + (f.min !== null || f.max !== null ? 1 : 0) + (f.inStock ? 1 : 0) + f.subs.length;
 }
 
 const SIZE_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', '3XL', '4XL', 'ALL SIZE'];
@@ -84,6 +85,7 @@ export function facetOptions(products: Product[]) {
 
 // Size, colour and stock must hold for the same variant: "M in black, in stock".
 export function matchesFilters(product: Product, f: CatalogFilters) {
+  if (f.subs.length && !f.subs.includes(product.subcategory ?? '')) return false;
   if (f.min !== null && product.price < f.min) return false;
   if (f.max !== null && product.price > f.max) return false;
   if (!f.sizes.length && !f.colors.length && !f.inStock) return true;
@@ -106,6 +108,7 @@ export function catalogHref(path: string, f: CatalogFilters, sort: SearchSort, p
   if (f.min !== null) params.set('min', String(f.min));
   if (f.max !== null) params.set('max', String(f.max));
   if (f.inStock) params.set('stok', '1');
+  if (f.subs.length) params.set('sub', f.subs.join(','));
   if (sort !== parseSearchSort(null, Boolean(query.trim()))) params.set('sort', sort);
   if (page > 1) params.set('page', String(page));
   const search = params.toString();

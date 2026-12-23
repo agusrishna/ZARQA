@@ -24,7 +24,7 @@ test('the balance follows orders, refunds, fees and payouts', () => {
     { ...entry, id: 'v', kind: 'gateway_fee', amount: 8_000, voided: true },
   ], [payout('P1', 60_000, 500), payout('P2', 90_000, 0, true)]);
   const balance = shopBalance({ date: '2027-01-01', amount: 5_000 }, rows, orders);
-  assert.deepEqual(balance, { total: 5_000 + 200_000 - 40_000 - 1_500 - 60_000, sales: 200_000, returned: -40_000, fees: -1_500, paidOut: -60_000, open: 50_000 });
+  assert.deepEqual(balance, { total: 5_000 + 200_000 - 40_000 - 1_500 - 60_000, sales: 200_000, returned: -40_000, fees: -1_500, paidOut: -60_000, topups: 0, open: 50_000 });
   assert.equal(new Set(rows.map((row) => row.id)).size, rows.length);
   assert.ok(rows.every((row, i) => i === 0 || rows[i - 1].at >= row.at));
 });

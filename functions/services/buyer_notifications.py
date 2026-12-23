@@ -27,6 +27,7 @@ SHIPPING_NOTICES = {
 }
 RETURN_NOTICES = {
     'approved': ('Retur disetujui', 'Pengajuan retur pesanan {order} disetujui. Kirim barang sesuai petunjuk.'),
+    'offered': ('Ada tawaran refund', 'Toko menawarkan refund sebagian untuk pesanan {order}. Jawab di detail pesanan.'),
     'declined': ('Retur ditolak', 'Pengajuan retur pesanan {order} ditolak. Lihat alasannya di detail pesanan.'),
     'received': ('Barang retur diterima', 'Barang retur pesanan {order} sudah kami terima dan akan diperiksa.'),
     'return_shipped': ('Resi retur tercatat', 'Resi pengembalian pesanan {order} sudah tercatat.'),

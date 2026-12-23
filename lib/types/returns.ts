@@ -1,11 +1,13 @@
 export const activeReturnStatuses = [
-  'submitted', 'approved', 'return_shipped', 'received', 'inspection_review', 'inspected', 'refund_drafted', 'refund_processing',
+  'submitted', 'offered', 'appealed', 'approved', 'return_shipped', 'received', 'inspection_review', 'inspected', 'refund_drafted', 'refund_processing',
 ] as const;
 
 export type ReturnStatus = typeof activeReturnStatuses[number] | 'declined' | 'closed_no_refund' | 'refunded';
 
 export const returnLabels: Record<ReturnStatus, string> = {
   submitted: 'Retur menunggu peninjauan',
+  offered: 'Menunggu jawaban atas tawaran refund',
+  appealed: 'Banding sedang ditinjau',
   approved: 'Pengajuan retur disetujui',
   declined: 'Pengajuan retur ditolak',
   return_shipped: 'Resi pengembalian tercatat',
@@ -26,6 +28,8 @@ export interface ReturnSummary {
   resolution_note?: string;
   reason_code?: string;
   refund_amount?: number;
+  offer?: { amount: number; note: string; accepted?: boolean; declined?: boolean };
+  appeal?: { note: string; from: ReturnStatus; result?: 'granted' | 'rejected'; answer?: string };
 }
 
 export interface StaffReturn extends ReturnSummary {
@@ -36,5 +40,7 @@ export interface StaffReturn extends ReturnSummary {
   // Seconds; past these the system decides for the shop.
   respond_due_at?: number;
   inspect_due_at?: number;
+  offer_due_at?: number;
+  appeal_photos?: string[];
   stock_disposition?: 'restocked' | 'no_restock';
 }

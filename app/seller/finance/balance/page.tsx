@@ -91,7 +91,7 @@ function Balance({ start, now, uid, onChanged }: { start: BalanceStart; now: Dat
   const list = rows.filter((row) => tab === 'all' || (row.amount > 0) === (tab === 'in'));
   const lines: Array<[string, number]> = balance ? [
     [`Sisa dana ${day(start.date)}`, start.amount], ['Pembayaran pesanan', balance.sales], ['Dibatalkan dan refund', balance.returned],
-    ['Biaya yang dicatat', balance.fees], ['Sudah masuk rekening', balance.paidOut],
+    ['Biaya yang dicatat', balance.fees], ...(balance.topups ? [['Isi saldo Biteship', balance.topups] as [string, number]] : []), ['Sudah masuk rekening', balance.paidOut],
   ] : [];
 
   return (

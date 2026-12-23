@@ -50,7 +50,7 @@ function Note({label}: {label: string}) {
 
 export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
   const {id} = use(params);
-  const {hasRole} = useRole();
+  const {hasRole,isOwner} = useRole();
   const canReview = hasRole('returns_manager');
   const canHandleParcel = hasRole('returns_manager', 'warehouse_manager', 'warehouse_staff');
   const canStock = hasRole('returns_manager', 'warehouse_manager');
@@ -96,6 +96,9 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
       {request.refund_amount ? <p>Refund disetujui {formatRupiah(request.refund_amount)}</p> : null}
       {status==='submitted' && request.respond_due_at && <p className="text-sm text-amber-900">Tanpa keputusan sampai {formatShippingTime(request.respond_due_at)}, pengajuan disetujui otomatis.</p>}
       {status==='received' && request.inspect_due_at && <p className="text-sm text-amber-900">Tanpa hasil pemeriksaan sampai {formatShippingTime(request.inspect_due_at)}, refund diproses otomatis.</p>}
+      {request.offer && <p className="text-sm">Tawaran {formatRupiah(request.offer.amount)}{request.offer.accepted ? ' diterima pembeli' : request.offer.declined ? ' tidak diterima' : ''}</p>}
+      {request.appeal && <p className="whitespace-pre-wrap break-words text-sm">Banding pembeli: {request.appeal.note}{request.appeal.result && ` · ${request.appeal.result==='granted' ? 'Diterima' : 'Ditolak'}: ${request.appeal.answer}`}</p>}
+      {request.appeal_photos?.length ? <div className="flex flex-wrap gap-2">{request.appeal_photos.map(path=><ChatPhoto key={path} path={path}/>)}</div> : null}
       {[request.reason,request.decision_note,request.inspection_note,request.resolution_note].filter(Boolean)
         .map((note,index)=><p key={index} className="whitespace-pre-wrap break-words">{note}</p>)}
       {request.return_shipping && <p>{request.return_shipping.courier} · Resi {request.return_shipping.waybill}</p>}
@@ -104,17 +107,27 @@ export default function ReturnDetail({params}: {params: Promise<{id:string}>}) {
     {order && <RefundPanel order={order}/>}
     {status==='submitted' && (canReview ? (
       <Operation label="Simpan keputusan" submit={data=>reviewReturn({
-        orderId,decision:read(data,'decision') as 'approved'|'declined',decisionNote:read(data,'note'),
-        ...(suggested>0 && read(data,'decision')==='approved' ? {amount:Number(read(data,'amount'))} : {}),
+        orderId,decision:read(data,'decision') as 'approved'|'declined'|'offered',decisionNote:read(data,'note'),
+        ...(suggested>0 && read(data,'decision')!=='declined' ? {amount:Number(read(data,'amount'))} : {}),
       })}>
         <label>Keputusan<select name="decision" required defaultValue="" className={inputClass}>
-          <option value="">Pilih keputusan</option><option value="approved">Setujui pengajuan</option><option value="declined">Tolak pengajuan</option>
+          <option value="">Pilih keputusan</option><option value="approved">Setujui pengajuan</option>{suggested>1 && !request?.offer && <option value="offered">Tawarkan refund sebagian</option>}<option value="declined">Tolak pengajuan</option>
         </select></label>
-        {suggested>0 && <label>Nominal refund kalau disetujui (rupiah)<input key={suggested} type="number" name="amount" min={1} max={total} step={1} required defaultValue={suggested} className={inputClass}/>
-          <span className="text-xs text-neutral-600">{reason?.refundOnly ? 'Barang tidak dikirim balik. Refund langsung diproses setelah disetujui.' : 'Refund diproses setelah barang diterima dan dinyatakan sesuai.'}</span></label>}
+        {suggested>0 && <label>Nominal refund kalau disetujui atau ditawarkan (rupiah)<input key={suggested} type="number" name="amount" min={1} max={total} step={1} required defaultValue={suggested} className={inputClass}/>
+          <span className="text-xs text-neutral-600">{reason?.refundOnly ? 'Barang tidak dikirim balik. Refund langsung diproses setelah disetujui.' : 'Refund diproses setelah barang diterima dan dinyatakan sesuai.'} Untuk tawaran, isi nominal yang lebih kecil; pembeli tidak mengirim barang.</span></label>}
         <Note label="Pesan untuk pembeli"/>
       </Operation>
     ) : <p>Menunggu keputusan admin retur.</p>)}
+    {status==='offered' && <p role="note" className="rounded border bg-white p-3 text-sm">Menunggu pembeli menjawab tawaran {request?.offer && formatRupiah(request.offer.amount)}{request?.offer_due_at ? `, paling lambat ${formatShippingTime(request.offer_due_at)}` : ''}.</p>}
+    {status==='appealed' && (isOwner ? <>
+      <Operation label="Terima banding" submit={data=>resolveReturn({orderId,action:'appeal_grant',amount:Number(read(data,'amount')),note:read(data,'note')})}>
+        <label>Nominal refund (rupiah)<input key={suggested} type="number" name="amount" min={1} max={total} step={1} required defaultValue={request?.refund_amount ?? (suggested || total)} className={inputClass}/></label>
+        <Note label="Pesan untuk pembeli"/>
+      </Operation>
+      <details><summary>Tolak banding</summary>
+        <Operation label="Konfirmasi tolak banding" submit={data=>resolveReturn({orderId,action:'appeal_reject',note:read(data,'note')})}><Note label="Alasan untuk pembeli"/></Operation>
+      </details>
+    </> : <p>Menunggu keputusan owner atas banding pembeli.</p>)}
     {status==='approved' && <p role="note" className="rounded border bg-white p-3 text-sm">
       Menunggu pembeli mengirim barangnya. Pembeli mengisi kurir dan nomor resi di rincian pesanannya, lalu tombol penerimaan paket muncul di sini.
     </p>}

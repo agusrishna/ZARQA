@@ -12,6 +12,17 @@ Dokumen ini mendampingi [Grandplan 1 · Foundation](GRANDPLAN.md). Status di sin
 | 5 Peralihan | CI `main` lulus pada `f2a8b21`; Rules, 45 Functions (`ACTIVE`), dan web staging terbit dari commit itu, 30 indeks dari `801f985`; rollback web sudah dilatih; App Check terpasang di klien staging; katalog staging berisi 18 produk (22 Desember 2026) | Regresi 74 rute untuk pembeli, owner, dan kepala gudang serta menu tujuh peran lain lulus di emulator; layar Seller Center baru belum dibuka dengan akun staf di staging; webhook Biteship testing dan ID area gudang belum dikonfirmasi lewat provider; alur pesanan sandbox end-to-end belum diuji penuh; alert dan observabilitas belum siap; izin rilis CI masih grant sementara |
 | 6 Optimasi | Ada pengukuran lokal katalog dan checkout untuk pembanding; LCP, INP, dan CLS pengunjung nyata dicatat anonim per perangkat dan p75-nya tampil di Performa toko | Baseline trafik nyata, p75 Core Web Vitals, biaya per order, hipotesis dan eksperimen |
 
+## Belum dirilis: cabang `zarqa-remaining` (23 Desember 2026)
+
+Sudah lulus di komputer lokal (semua tes, 13 alur Foundation, semua rute, dan cek layar), **belum di staging**:
+
+- Kondisi produk baru atau bekas, sub-kategori, dan salinan katalog bersama (`/api/catalog`) untuk halaman pembeli.
+- Retur: satu tawaran refund sebagian yang diterima atau ditolak pembeli, dan satu banding pembeli yang diputuskan owner.
+- Ongkir Biteship tercatat otomatis; biaya Midtrans diperkirakan dari tarif yang diisi owner di Refund dan biaya; isi saldo Biteship bisa dicatat.
+- Sampai lima gudang tambahan dengan stok per varian. Satu pesanan dikirim utuh dari satu gudang; total stok tetap yang membatasi penjualan.
+
+Rilisnya memakai Rules dan Functions baru; tidak ada Function baru, jadi rencana invoker tetap. Yang belum bisa dibuktikan tanpa provider asli: harga kurir pada jawaban pembuatan pesanan Biteship.
+
 ## Uji Foundation di emulator
 
 `npm run test:foundation` membuat build web, menyalakan emulator Auth, Firestore, Functions, Storage, dan Pub/Sub, lalu menjalankan dua bagian. Butuh `functions/venv`, Chrome, dan `playwright-core` di `.rust-local` (atau `ZARQA_PLAYWRIGHT_DIR`). Selesai dalam sekitar 90 detik.
@@ -114,3 +125,4 @@ Empat data gudang pickup dari foto pemilik disimpan sebagai secret GitHub enviro
 Pembaruan Foundation 21 Desember 2026: Biteship testing key lokal yang berawalan biteship_test. disimpan tanpa ditampilkan sebagai versi aktif ZARQA_STAGING_BITESHIP_API_KEY. Preflight staging dan 17 tes discovery Functions lulus lokal. Dua secret Midtrans Sandbox masih kosong; grant IAM Functions dan Scheduler sementara serta deploy CI menunggu keduanya.
 
 Pembaruan berikutnya: pemilik menambah Signature Secret Key Sandbox; Server Key Sandbox sempat masuk sebagai versi baru pada wadah Production. Nilainya dipindahkan tanpa ditampilkan ke ZARQA_STAGING_MIDTRANS_SERVER_KEY, lalu versi salah tempat dinonaktifkan; versi Production sebelumnya tetap aktif. Server Key Sandbox mengautentikasi GET status order acak (HTTP 200, status_code 404), tanpa membuat transaksi. Grant dua jam roles/cloudfunctions.developer ke akun CI ditolak auto-review karena persetujuan belum menyebut role, penerima, dan cakupan seluruh project secara eksplisit. Tidak ada Functions atau Scheduler yang dideploy.
+- Pada 23 Desember 2026, [PR #140](https://github.com/agusrishna/ZARQA/pull/140) (notifikasi HP, bantuan AI staf, promo otomatis, ikon ZARQA) terbit ke staging dari `fda76d0`: [Rules](https://github.com/agusrishna/ZARQA/actions/runs/51191877356), [rekonsiliasi invoker](https://github.com/agusrishna/ZARQA/actions/runs/51196614925), [Functions](https://github.com/agusrishna/ZARQA/actions/runs/51198077635), lalu [web](https://github.com/agusrishna/ZARQA/actions/runs/51199564526). Percobaan Functions pertama gagal memasang invoker `ai_assist`, dan rekonsiliasi pertama gagal karena layanan `on_shop_message_created` belum punya `zarqaStagingRunIamSetter` untuk akun CI; keduanya diberi binding itu per layanan lalu diulang. 46 Functions `ACTIVE`, `ai_assist` tanpa login menjawab 401, tidak ada log error, dan grant sementara sudah dicabut. Runtime staging diberi role tetap `zarqaStagingAiPush` atas persetujuan pemilik. Belum dicoba di staging dengan akun: layar Promo Otomatis, jawaban AI, dan notifikasi ke HP asli.

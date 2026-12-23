@@ -7,6 +7,7 @@ from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from adapters import biteship
+from services.finance_auto import record_courier_cost
 from services.shipment_sync import (
     EXCEPTION_STATES, PROVIDER_STAGES, RECOVERY_DELAY_SECONDS, RECOVERY_FIELD, TERMINAL, shipment_patch,
 )
@@ -14,6 +15,7 @@ from shared.firestore_client import db
 from shared.payment_state import can_ship
 from shared.transactions import transact
 from services.shipping_settings import load_shipping_settings
+from services.warehouses import with_origin
 
 
 # A request may still be running at Biteship for a moment after our timeout.
@@ -54,6 +56,7 @@ def _claim(transaction, ref):
 
     try:
         settings = load_shipping_settings(db=db)
+        settings = with_origin(settings, shipping.get('origin'))
         payload = biteship.prepare_pickup(ref.id, order, *([settings] if settings else []))
     except biteship.BiteshipError:
         return None, 'invalid_pickup_data'
@@ -129,6 +132,10 @@ def request_order_pickup(order_id):
     try:
         accepted = biteship.create_pickup(payload)
         stored_waybill, booking = transact(_finish, ref, accepted)
+        try:
+            record_courier_cost(db, order_id, accepted)
+        except Exception:
+            logging.error('Could not record the courier cost for %s.', order_id)
         if booking == 'review':
             return None, 'review'
     except biteship.PickupRefused as refusal:

@@ -28,6 +28,8 @@ REASONS = {
 }
 MAX_PHOTOS = 5
 CLOSED_STATES = {'declined', 'closed_no_refund', 'refunded'}
+OFFER_DAYS = 2  # An offer the buyer does not answer lapses and the request is reviewed again.
+APPEAL_DAYS = 3  # To object to a refusal; once per order, decided by the owner.
 REFUND_STATES = {'refund_processing', 'refunded'}
 
 
@@ -60,6 +62,18 @@ def clean_claim(uid, order_id, reason_code, items, photos):
         raise ReturnError('invalid', 'Lampirkan minimal satu foto bukti.')
     return {'reason_code': reason_code, 'photos': photos,
             'items': sorted(({'index': i['index'], 'quantity': i['quantity']} for i in items), key=lambda i: i['index'])}
+
+
+def clean_appeal(uid, order_id, note, photos):
+    """A buyer's objection to a refusal: words, and optionally more photos."""
+    photos = [] if photos is None else photos
+    path = re.compile(f'return_photos/{re.escape(uid)}/{re.escape(order_id)}/[A-Za-z0-9]{{20}}[.]jpg')
+    if not isinstance(note, str) or not 1 <= len(note.strip()) <= 1000:
+        raise ReturnError('invalid', 'Tulis alasan banding sampai 1000 karakter.')
+    if (not isinstance(photos, list) or len(photos) > MAX_PHOTOS
+            or any(not isinstance(p, str) or not path.fullmatch(p) for p in photos)):
+        raise ReturnError('invalid', 'Foto bukti tidak valid.')
+    return {'note': note.strip(), 'photos': photos}
 
 
 def refund_amount(order, request):
@@ -141,12 +155,20 @@ def _review(transaction, order_ref, return_ref, reviewer, decision, note, amount
     order = order_ref.get(transaction=transaction).to_dict()
     if not order or order.get('return_request', {}).get('status') != 'submitted':
         raise ReturnError('not_ready', 'Status pesanan berubah. Periksa kembali pengajuan.')
-    if decision == 'approved' and not _returnable(order):
+    if decision in ('approved', 'offered') and not _returnable(order):
         raise ReturnError('not_ready', 'Pesanan sudah tidak memenuhi syarat pengajuan.')
 
     now, visible, audit = firestore.SERVER_TIMESTAMP, {'status': decision, 'decision_note': note}, {}
     if 'respond_due_at' in request:
         audit['respond_due_at'] = firestore.DELETE_FIELD
+    if decision == 'offered':
+        full = refund_amount(order, request) if request.get('items') else 0
+        if request.get('offer'):
+            raise ReturnError('not_ready', 'Tawaran hanya bisa dibuat sekali. Setujui atau tolak pengajuan ini.')
+        if type(amount) is not int or not 1 <= amount < full:
+            raise ReturnError('invalid_amount', 'Tawaran harus lebih kecil dari nominal retur penuh.')
+        visible['offer'] = {'amount': amount, 'note': note}
+        audit['offer_due_at'] = time.time() + OFFER_DAYS * DAY
     if decision == 'approved' and request.get('items'):
         total = (order.get('financials') or {}).get('total', 0)
         amount = refund_amount(order, request) if amount is None else amount
@@ -178,9 +200,12 @@ def review_return(order_id, reviewer, decision, note, amount=None):
     )
 
 
+BUYER_STEPS = {'ship', 'accept_offer', 'decline_offer', 'appeal'}
+
+
 def _advance(transaction, order_ref, return_ref, actor, action, details):
     order = order_ref.get(transaction=transaction).to_dict() or {}
-    if not order or (action == 'ship' and order.get('userId') != actor):
+    if not order or (action in BUYER_STEPS and order.get('userId') != actor):
         raise ReturnError('not_found', 'Pesanan tidak ditemukan.')
     request = return_ref.get(transaction=transaction).to_dict() or {}
     status = request.get('status')
@@ -189,7 +214,34 @@ def _advance(transaction, order_ref, return_ref, actor, action, details):
         raise ReturnError('not_ready', 'Status pengajuan retur berubah. Muat ulang pesanan.')
 
     now = firestore.SERVER_TIMESTAMP
-    if action == 'ship':
+    if action in ('accept_offer', 'decline_offer', 'lapse_offer'):
+        offer = request.get('offer') or {}
+        if action == 'accept_offer' and status in REFUND_STATES and offer.get('accepted'):
+            return status
+        if status != 'offered':
+            raise ReturnError('not_ready', 'Tawaran ini sudah tidak berlaku.')
+        audit = {'offer_due_at': firestore.DELETE_FIELD}
+        if action == 'accept_offer':
+            if not _returnable(order):
+                raise ReturnError('not_ready', 'Pesanan sudah tidak memenuhi syarat pengajuan.')
+            visible = {'status': 'refund_processing', 'refund_amount': offer['amount'], 'offer': {**offer, 'accepted': True}}
+            _start_refund(transaction, order_ref, order, offer['amount'], actor, time.time())
+        else:
+            visible = {'status': 'submitted', 'offer': {**offer, 'declined': True}}
+            rule = REASONS.get(request.get('reason_code'), {})
+            if details.get('respond_days') and not rule.get('refund_only'):
+                audit['respond_due_at'] = time.time() + details['respond_days'] * DAY
+    elif action == 'appeal':
+        if status == 'appealed':
+            return status
+        decided = request.get('resolutionAt') if status == 'closed_no_refund' else request.get('reviewedAt')
+        if status not in ('declined', 'closed_no_refund') or request.get('appeal'):
+            raise ReturnError('not_ready', 'Banding hanya bisa diajukan sekali setelah retur ditolak.')
+        if decided is not None and time.time() > decided.timestamp() + APPEAL_DAYS * DAY:
+            raise ReturnError('not_ready', f'Batas banding {APPEAL_DAYS} hari sudah lewat.')
+        visible = {'status': 'appealed', 'appeal': {'note': details['note'], 'from': status}}
+        audit = {'appeal_photos': details['photos'], 'appealedAt': now}
+    elif action == 'ship':
         if request.get('return_shipping') == details:
             return status
         if status != 'approved' or not _returnable(order):
@@ -250,7 +302,28 @@ def _resolve(transaction, order_ref, return_ref, draft_ref, actor, action, detai
         raise ReturnError('not_ready', 'Status pengajuan retur berubah. Muat ulang pesanan.')
 
     now = firestore.SERVER_TIMESTAMP
-    if action == 'draft':
+    if action in ('appeal_grant', 'appeal_reject'):
+        appeal = request.get('appeal') or {}
+        if status != 'appealed':
+            if appeal.get('result') == ('granted' if action == 'appeal_grant' else 'rejected'):
+                return status
+            raise ReturnError('not_ready', 'Tidak ada banding yang menunggu keputusan.')
+        note = details['note']
+        if action == 'appeal_reject':
+            visible = {'status': appeal['from'], 'appeal': {**appeal, 'result': 'rejected', 'answer': note}}
+        else:
+            total = (order.get('financials') or {}).get('total')
+            amount = details['amount']
+            if not _returnable(order):
+                raise ReturnError('not_ready', 'Pesanan sudah tidak memenuhi syarat refund.')
+            if type(total) is not int or type(amount) is not int or not 1 <= amount <= total:
+                raise ReturnError('invalid_amount', 'Nominal refund harus positif dan tidak melebihi total pembayaran.')
+            visible = {'status': 'approved', 'refund_amount': amount, 'appeal': {**appeal, 'result': 'granted', 'answer': note}}
+            # Goods the shop already holds, or that never need to come back, are refunded now.
+            if appeal['from'] == 'closed_no_refund' or REASONS.get(request.get('reason_code'), {}).get('refund_only') or not request.get('items'):
+                visible['status'] = 'refund_processing'
+                _start_refund(transaction, order_ref, order, amount, actor, time.time())
+    elif action == 'draft':
         if status == 'refund_drafted' and draft.get('status') == 'draft':
             if all(draft.get(key) == details[key] for key in ('amount', 'note')):
                 return status

@@ -61,6 +61,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
             ))}
           </ol>
         )}
+        {order.shipping.origin && <p className="mt-1 text-sm font-medium">Kirim dari gudang {order.shipping.origin.name}</p>}
         {order.shipping.waybill_number && <p className="mt-1 text-sm">No. Resi: <span className="font-mono">{order.shipping.waybill_number}</span></p>}
         {!!order.shipping.auto_pickup_at && order.shipping.status === 'pending' && !order.shipping.pickup_state && (
           <p className="mt-1 text-sm text-accent">Driver dipanggil otomatis mulai {formatShippingTime(order.shipping.auto_pickup_at)}. Siapkan paketnya.</p>

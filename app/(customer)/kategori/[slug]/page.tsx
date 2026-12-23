@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Suspense, use, useMemo } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import { useActiveProductsQuery } from '@/lib/data/useProducts';
+import { useCatalogQuery } from '@/lib/data/useProducts';
 import { slugify } from '@/lib/slug';
 import { ProductGrid } from '@/components/customer/ProductGrid';
 import { CatalogToolbar } from '@/components/customer/CatalogToolbar';
@@ -33,10 +33,11 @@ function CategoryPageInner({ slug }: { slug: string }) {
   const filters = useMemo(() => parseFilters(new URLSearchParams(query)), [query]);
   const sort = parseSearchSort(params.get('sort'), false);
   const page = parseSearchPage(params.get('page'));
-  const { data: products, isLoading, isError } = useActiveProductsQuery();
+  const { data: products, isLoading, isError } = useCatalogQuery();
 
   const inCategory = useMemo(() => (products ?? []).filter((p) => slugify(p.category) === slug), [products, slug]);
   const facets = useMemo(() => facetOptions(inCategory), [inCategory]);
+  const subs = useMemo(() => [...new Set(inCategory.map((p) => p.subcategory ?? '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id')), [inCategory]);
   const results = useMemo(
     () => searchProducts(inCategory.filter((p) => matchesFilters(p, filters)), '', sort),
     [inCategory, filters, sort]
@@ -66,6 +67,15 @@ function CategoryPageInner({ slug }: { slug: string }) {
         </div>
       ) : (
         <>
+          {subs.length > 0 && (
+            <div role="group" aria-label="Sub-kategori" className="flex gap-2 overflow-x-auto bg-white px-3 pb-2">
+              {['', ...subs].map((name) => {
+                const active = name ? filters.subs.includes(name) : filters.subs.length === 0;
+                return <button key={name} type="button" aria-pressed={active} onClick={() => go({ ...filters, subs: name ? [name] : [] })}
+                  className={`min-h-9 shrink-0 rounded-full border px-4 text-sm ${active ? 'border-accent bg-accent-soft text-accent' : 'border-neutral-200 text-neutral-700'}`}>{name || 'Semua'}</button>;
+              })}
+            </div>
+          )}
           <CatalogToolbar sort={sort} onSort={(next) => go(filters, next)} showRelevance={false} count={results.length}
             filters={filters} sizes={facets.sizes} colors={facets.colors} priceRange={facets.priceRange} onChange={(next) => go(next)} />
           <p className="px-3 pt-3 text-xs text-neutral-600" aria-live="polite">{results.length} dari {inCategory.length} produk</p>

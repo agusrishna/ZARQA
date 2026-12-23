@@ -39,6 +39,7 @@ export function ProductCard({ product }: { product: Product }) {
         <div className="flex flex-1 flex-col gap-1.5 p-2">
           <p className="line-clamp-2 min-h-10 text-sm leading-5 text-neutral-900">
             {tag.flash && <span className="mr-1 rounded-sm bg-accent px-1 py-0.5 text-[10px] font-semibold text-white">Flash Sale</span>}
+            {product.condition === 'used' && <span className="mr-1 rounded-sm border border-neutral-500 px-1 text-[10px] font-semibold text-neutral-700">Bekas</span>}
             {!!product.preorderDays && <span className="mr-1 rounded-sm border border-accent px-1 text-[10px] font-semibold text-accent">Pre-Order</span>}
             {product.name}
           </p>

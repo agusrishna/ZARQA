@@ -24,12 +24,12 @@ from services.attribution import record_order_attribution
 from services.visit_analytics import AnalyticsError, record_events
 from adapters import biteship, midtrans, vertex
 from services.checkout_timing import CheckoutTiming
-from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items
+from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items, choose_origin
 from services.stock_service import InsufficientStockError
 from services.stats_service import apply_paid_order_stats
 from services.review_service import apply_review_created
 from services.return_inventory import record_inventory
-from services.returns_service import ReturnError, advance_return, clean_claim, request_return, resolve_return, review_return
+from services.returns_service import BUYER_STEPS, ReturnError, advance_return, clean_appeal, clean_claim, request_return, resolve_return, review_return
 from services.pickup_service import call_due_drivers, request_order_pickup
 from services.cod import CodError, cancel_cod, confirm_cod
 from services.shipment_followup import FollowupError, never_collected, resolve_returned_shipment
@@ -52,6 +52,7 @@ from services.buyer_notifications import deliver_order_notices, purge_old_notice
 from services.order_chat import record_message, record_shop_message
 from services.product_schedule import publish_due_products
 from services.push import forget_devices
+from services.finance_auto import on_order_change as record_order_costs
 from services.promo_planner import KINDS as PROMO_KINDS, apply_plan, dismiss_plan, plan_now, run_promo_rounds
 from services.ai_assist import AssistError, answer_question, draft_reply
 from services.audit_log import purge_old_audit, record_action, record_write
@@ -60,6 +61,7 @@ from services.stock_count import StockCountError, record_stock_count
 from services.customer_summary import apply_customer_events
 from services.staff_notifications import deliver_staff_order_notices, purge_old_staff_notices
 from services.shipping_settings import load_shipping_settings, needs_point
+from services.warehouses import with_origin
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
@@ -101,11 +103,12 @@ def calculate_shipping(req: https_fn.CallableRequest) -> dict:
 
     try:
         packages = shipment_items(items)
+        origin = choose_origin(items)
     except CheckoutError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
 
     try:
-        settings = load_shipping_settings(db=db)
+        settings = with_origin(load_shipping_settings(db=db), origin)
         couriers = biteship.get_rates(destination_district_id, packages, *([settings, req.data.get('destination_point')] if settings else []))
     except biteship.BiteshipError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(exc)) from exc
@@ -356,6 +359,11 @@ def on_order_paid_aggregate(event: firestore_fn.Event) -> None:
     before = (event.data.before.to_dict() if event.data.before else None) or {}
     after = (event.data.after.to_dict() if event.data.after else None) or {}
 
+    try:
+        record_order_costs(db, event.params['orderId'], before, after)
+    except Exception:
+        logging.exception('Automatic cost entry failed')
+
     before_status = before.get('payment', {}).get('status')
     after_status = after.get('payment', {}).get('status')
 
@@ -574,7 +582,7 @@ def review_return_request(req: https_fn.CallableRequest) -> dict:
     data = req.data if isinstance(req.data, dict) else {}
     order_id, note = _return_details(data, 'decisionNote')
     decision = data.get('decision')
-    if decision not in ('approved', 'declined'):
+    if decision not in ('approved', 'declined', 'offered'):
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Keputusan retur tidak valid.')
     try:
@@ -594,11 +602,11 @@ def advance_return_request(req: https_fn.CallableRequest) -> dict:
                                   message='Silakan masuk terlebih dahulu.')
     data = req.data if isinstance(req.data, dict) else {}
     action = data.get('action')
-    if action not in ('ship', 'receive', 'inspect'):
+    if action not in ('ship', 'receive', 'inspect', 'accept_offer', 'decline_offer', 'appeal'):
         raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                   message='Langkah retur tidak valid.')
 
-    actor = req.auth.uid if action == 'ship' else require_role(req, {'returns_manager', 'warehouse_manager', 'warehouse_staff'})
+    actor = req.auth.uid if action in BUYER_STEPS else require_role(req, {'returns_manager', 'warehouse_manager', 'warehouse_staff'})
     order_id = _return_order_id(data)
     details = {}
     if action == 'ship':
@@ -616,16 +624,20 @@ def advance_return_request(req: https_fn.CallableRequest) -> dict:
             raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                       message='Pilih hasil pemeriksaan.')
         details = {'result': result, 'note': note}
-    else:
+    elif action == 'receive':
         details = {'inspect_days': load_return_settings(db)['autoApproveDays']}
+    elif action == 'decline_offer':
+        details = {'respond_days': load_return_settings(db)['autoApproveDays']}
 
     try:
+        if action == 'appeal':
+            details = clean_appeal(actor, order_id, data.get('note'), data.get('photos'))
         status = advance_return(order_id, actor, action, details)
     except ReturnError as error:
         raise _return_failure(error) from None
     if status == 'refund_processing':
         try_refund(order_id)
-    if action != 'ship':
+    if action not in BUYER_STEPS:
         record_action(actor, f'return_{action}', 'order', order_id, f'Retur {order_id}', details)
     return {'status': status}
 
@@ -648,7 +660,10 @@ def resolve_return_request(req: https_fn.CallableRequest) -> dict:
         record_action(actor, action, 'order', order_id, f'Refund {order_id}',
                       {'referensi': reference.strip()} if action == 'refund_sent' else {})
         return {'status': status}
-    if action in ('draft', 'refund'):
+    if action in ('appeal_grant', 'appeal_reject'):
+        # The owner settles a dispute over a staff decision.
+        require_role(req, {'owner'})
+    if action in ('draft', 'refund', 'appeal_grant'):
         _, note = _return_details(data, 'note')
         amount = data.get('amount')
         if type(amount) is not int or amount < 1:
@@ -661,7 +676,7 @@ def resolve_return_request(req: https_fn.CallableRequest) -> dict:
             raise https_fn.HttpsError(code=https_fn.FunctionsErrorCode.INVALID_ARGUMENT,
                                       message='Versi draf tidak valid. Muat ulang halaman.')
         details = {'revision': revision}
-    elif action == 'close':
+    elif action in ('close', 'appeal_reject'):
         _, note = _return_details(data, 'note')
         details = {'note': note}
     else:

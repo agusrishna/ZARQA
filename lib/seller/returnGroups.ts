@@ -5,8 +5,8 @@ export interface ReturnGroup { id: string; label: string; statuses: ReturnStatus
 // Queues by who has to act next and on what.
 export const RETURN_GROUPS: ReturnGroup[] = [
   { id: 'active', label: 'Semua aktif', statuses: [...activeReturnStatuses] },
-  { id: 'review', label: 'Perlu ditinjau', statuses: ['submitted'] },
-  { id: 'buyer', label: 'Menunggu kiriman pembeli', statuses: ['approved'] },
+  { id: 'review', label: 'Perlu ditinjau', statuses: ['submitted', 'appealed'] },
+  { id: 'buyer', label: 'Menunggu kiriman pembeli', statuses: ['offered', 'approved'] },
   { id: 'parcel', label: 'Periksa barang', statuses: ['return_shipped', 'received'] },
   { id: 'refund', label: 'Putuskan refund', statuses: ['inspected', 'inspection_review', 'refund_drafted'] },
   { id: 'refunding', label: 'Refund diproses', statuses: ['refund_processing'] },
@@ -15,6 +15,8 @@ export const RETURN_GROUPS: ReturnGroup[] = [
 
 export const RETURN_ACTION: Record<ReturnStatus, { action: string; urgent: boolean }> = {
   submitted: { action: 'Tinjau Pengajuan', urgent: true },
+  offered: { action: 'Lihat Tawaran', urgent: false },
+  appealed: { action: 'Putuskan Banding', urgent: true },
   approved: { action: 'Lihat Rincian', urgent: false },
   return_shipped: { action: 'Catat Penerimaan', urgent: true },
   received: { action: 'Periksa Barang', urgent: true },

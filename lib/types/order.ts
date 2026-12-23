@@ -100,6 +100,8 @@ export interface Order {
     delivered_at?: number;
     auto_complete_at?: number;
     parcel_stock?: 'restocked' | 'no_restock';
+    // Set when the order ships from an extra warehouse.
+    origin?: { id: string; name: string; originName: string; originPhone: string; originAreaLabel: string };
     previous_shipments?: Array<{ biteship_order_id: string; waybill_number: string; provider_status: string; closed_at: number }>;
     customer_name: string;
     phone: string;
