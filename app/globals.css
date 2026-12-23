@@ -30,3 +30,25 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* App-like touch behaviour */
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+a, button, summary, label, [role="button"], [role="switch"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+@layer base {
+  a, button, summary { transition: opacity 120ms ease, transform 120ms ease; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+}
+button:not(:disabled):active, a:active, summary:active { opacity: 0.72; }
+button:not(:disabled):active { transform: scale(0.98); }
+nav { user-select: none; }
+@media (display-mode: standalone) { html { overscroll-behavior-y: contain; } }
+/* Smaller text in a field makes iPhone zoom into it on focus. */
+@media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em); } }
+
+@keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
+/* Opacity only: a transform would move the fixed bars inside the page. */
+.page-in { animation: page-in 180ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

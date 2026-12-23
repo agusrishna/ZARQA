@@ -1,17 +1,25 @@
 'use client';
 
-import { useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { MessageCircle, ShoppingCart } from 'lucide-react';
 import type { Product } from '@/lib/types/product';
-import { VariantBottomSheet } from '@/components/customer/VariantBottomSheet';
+
+// The sheet and its drawer library are fetched after the page is usable.
+const loadSheet = () => import('@/components/customer/VariantBottomSheet').then((m) => m.VariantBottomSheet);
+const VariantBottomSheet = dynamic(loadSheet, { ssr: false });
 
 export function StickyBuyBar({ product }: { product: Product }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'cart' | 'buy'>('buy');
+  const [used, setUsed] = useState(false);
+
+  useEffect(() => { const later = window.setTimeout(() => { void loadSheet(); }, 1500); return () => window.clearTimeout(later); }, []);
 
   function openSheet(nextMode: 'cart' | 'buy') {
     setMode(nextMode);
+    setUsed(true);
     setOpen(true);
   }
 
@@ -24,7 +32,7 @@ export function StickyBuyBar({ product }: { product: Product }) {
         </button>
         <button type="button" onClick={() => openSheet('buy')} className="flex-1 bg-accent text-sm font-semibold text-white">Beli Sekarang</button>
       </div>
-      <VariantBottomSheet product={product} open={open} mode={mode} onOpenChange={setOpen} />
+      {used && <VariantBottomSheet product={product} open={open} mode={mode} onOpenChange={setOpen} />}
     </>
   );
 }
