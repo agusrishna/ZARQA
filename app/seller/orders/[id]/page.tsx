@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { use, useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
-import type { Order } from '@/lib/types/order';
+import type { Order, PaymentStatus } from '@/lib/types/order';
+import { ORDER_STATUS_LABEL } from '@/lib/seller/orderTabs';
 import { useRole } from '@/lib/auth/useRole';
 import { MessageCircle } from 'lucide-react';
 import { ShipmentFollowup } from '@/components/seller/ShipmentFollowup';
@@ -14,6 +15,10 @@ import { RefundPanel } from '@/components/seller/RefundPanel';
 import { ParcelStock } from '@/components/seller/ParcelStock';
 import { formatShippingTime, shippingHistory, shippingLabel, shippingNeedsAttention } from '@/lib/shipping/status';
 import { OrderAmounts } from '@/components/OrderAmounts';
+
+const PAYMENT_LABEL: Record<PaymentStatus, string> = {
+  pending: 'Belum dibayar', cod: 'COD, belum diterima', paid: 'Lunas', expired: 'Lewat batas waktu', failed: 'Gagal', refunded: 'Sudah direfund',
+};
 
 function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
@@ -45,7 +50,7 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
       <div className="rounded-lg border border-neutral-200 bg-white p-3">
         <p className="text-xs text-neutral-500">No. Pesanan</p>
         <p className="font-mono text-sm font-semibold">{order.id}</p>
-        <p className="mt-1 text-sm">Status: {order.status} · Pembayaran: {order.payment.status === 'cod' ? 'COD, belum diterima' : order.payment.status} · Pengiriman: {shippingLabel(order.shipping)}</p>
+        <p className="mt-1 text-sm">Status: {ORDER_STATUS_LABEL[order.status]} · Pembayaran: {PAYMENT_LABEL[order.payment.status]} · Pengiriman: {shippingLabel(order.shipping)}</p>
         {shippingNeedsAttention(order.shipping) && (
           <p role="status" className="mt-2 rounded-md bg-amber-50 p-2 text-sm text-amber-900">
             Perlu tindakan: {shippingLabel(order.shipping)}. Pilih kirim ulang atau {order.payment.method === 'cod' ? 'batalkan' : 'refund'} di bawah.

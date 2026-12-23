@@ -97,7 +97,12 @@ export default function SellerCostsPage() {
         </form>
         {message && <p role={message.ok ? 'status' : 'alert'} className={`mt-2 text-sm ${message.ok ? 'text-accent' : 'text-red-700'}`}>{message.text}</p>}
       </Card>
-      {isOwner && <FeeRates />}
+      {isOwner && (
+        <details>
+          <summary className="min-h-12 cursor-pointer rounded-xl bg-white px-4 py-3 text-sm font-semibold text-neutral-900">Atur tarif biaya Midtrans (cukup sekali)</summary>
+          <div className="mt-3"><FeeRates /></div>
+        </details>
+      )}
       {isError ? <ErrorNote onRetry={() => { void refetch(); }}>Catatan belum dapat dimuat.</ErrorNote> : !entries ? <Loading>Memuat catatan…</Loading> : entries.length === 0 ? <EmptyState title="Belum ada refund atau biaya yang dicatat">{formatPeriod(period)}</EmptyState> : (
         <Card label="Riwayat catatan" className="py-1">
           <ul>

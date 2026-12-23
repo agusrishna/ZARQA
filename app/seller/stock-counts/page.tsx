@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useRole } from '@/lib/auth/useRole';
+import { StockTabs } from '@/components/seller/StockTabs';
 import { useCountSuggestionInputs, useStockCounts } from '@/lib/data/stockCounts';
 import { countSuggestions, netDifference, stockCountCsv } from '@/lib/seller/stockCount';
 
@@ -35,6 +36,7 @@ export default function StockCountsPage() {
 
   return (
     <section className="mx-auto grid grid-cols-1 max-w-4xl gap-3">
+      <StockTabs />
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Riwayat stock opname</h1>

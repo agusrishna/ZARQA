@@ -122,7 +122,7 @@ function ProductList() {
         )}
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 rounded-t-xl bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-2px_8px_rgb(0_0_0/0.06)]">
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 rounded-t-xl lg:bottom-0 bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-2px_8px_rgb(0_0_0/0.06)]">
         <Link href="/seller/products/new" className="mx-auto flex min-h-12 max-w-3xl items-center justify-center rounded-lg bg-accent text-base font-medium text-white">Tambah Produk Baru</Link>
       </div>
 

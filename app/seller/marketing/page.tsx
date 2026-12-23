@@ -5,9 +5,10 @@ import { useEffect, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { BadgePercent, BarChart3, Boxes, Coins, Newspaper, Palette, Send, Sparkles, TicketPercent, Zap } from 'lucide-react';
 import { db } from '@/lib/firebase/client';
+import { useSimpleMode } from '@/lib/seller/simpleMode';
 import { useRole } from '@/lib/auth/useRole';
 import { MAX_CAMPAIGNS_SHOWN, campaignStatus, formatWib, parseCampaign, sortForManagement, type CampaignStatus, type HomeCampaign } from '@/lib/storefront/campaigns';
-import { Card, CardTitle, Loading, PillButton, PillRow } from '@/components/seller/SellerUi';
+import { Card, CardTitle, Loading, PillButton, PillRow, RowLink } from '@/components/seller/SellerUi';
 
 const FILTERS: Array<{ id: CampaignStatus | 'all'; label: string }> = [
   { id: 'all', label: 'Semua' }, { id: 'live', label: 'Berlangsung' }, { id: 'scheduled', label: 'Terjadwal' }, { id: 'ended', label: 'Selesai' },
@@ -17,6 +18,7 @@ const STATUS = { live: 'Berlangsung', scheduled: 'Terjadwal', ended: 'Selesai' }
 export default function SellerMarketingPage() {
   const { hasRole, isOwner, loading } = useRole();
   const canDecorate = hasRole('catalog_manager', 'marketing');
+  const simple = useSimpleMode();
   const [campaigns, setCampaigns] = useState<HomeCampaign[]>();
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<CampaignStatus | 'all'>('all');
@@ -27,11 +29,13 @@ export default function SellerMarketingPage() {
     () => setError('Daftar kampanye belum dapat dimuat.')), []);
 
   if (loading) return <Loading />;
+  const promos = [
+    { href: '/seller/discounts', label: 'Potongan harga', detail: 'Turunkan harga produk untuk beberapa hari', icon: BadgePercent, show: isOwner },
+    { href: '/seller/vouchers', label: 'Voucher', detail: 'Kode potongan yang dipakai pembeli saat bayar', icon: TicketPercent, show: hasRole('marketing') },
+    { href: '/seller/flash-sale', label: 'Flash sale', detail: 'Harga murah dengan hitung mundur dan jumlah terbatas', icon: Zap, show: isOwner },
+  ].filter((promo) => promo.show);
   const tools = [
     { href: '/seller/promo-ai', label: 'Promo Otomatis', icon: Sparkles, show: isOwner },
-    { href: '/seller/vouchers', label: 'Voucher', icon: TicketPercent, show: hasRole('marketing') },
-    { href: '/seller/flash-sale', label: 'Flash Sale', icon: Zap, show: isOwner },
-    { href: '/seller/discounts', label: 'Diskon Toko', icon: BadgePercent, show: isOwner },
     { href: '/seller/bundles', label: 'Paket & Kombo', icon: Boxes, show: isOwner },
     { href: '/seller/broadcasts', label: 'Siaran', icon: Send, show: isOwner },
     { href: '/seller/settings/loyalty', label: 'Poin ZARQA', icon: Coins, show: isOwner },
@@ -51,8 +55,17 @@ export default function SellerMarketingPage() {
         {canDecorate && <Link href="/seller/storefront#kampanye" className="shrink-0 rounded-md bg-white px-4 py-2 text-sm font-semibold text-accent">{live ? 'Kelola' : 'Jadwalkan'}</Link>}
       </section>
 
-      <Card label="Alat pemasaran">
-        <CardTitle>Alat pemasaran</CardTitle>
+      {promos.length > 0 && (
+        <Card label="Buat promo">
+          <CardTitle>Buat promo</CardTitle>
+          <div className="mt-1">
+            {promos.map(({ href, label, detail, icon: Icon }) => <RowLink key={href} href={href} icon={<Icon size={20} />} title={label} detail={detail} />)}
+          </div>
+        </Card>
+      )}
+
+      <details className="rounded-xl bg-white p-4">
+        <summary className="cursor-pointer text-sm font-semibold text-neutral-900">Alat lainnya</summary>
         <ul className="mt-4 grid grid-cols-4 gap-x-2 gap-y-5 lg:grid-cols-8">
           {tools.map(({ href, label, icon: Icon }) => (
             <li key={href}><Link href={href} className="flex flex-col items-center gap-1.5 text-center text-xs text-neutral-800">
@@ -60,9 +73,9 @@ export default function SellerMarketingPage() {
             </Link></li>
           ))}
         </ul>
-      </Card>
+      </details>
 
-      {isOwner && (
+      {isOwner && !simple && (
         <Card label="Hasil promosi">
           <CardTitle href="/seller/attribution" more="Buka">Hasil promosi</CardTitle>
           <p className="mt-1 text-sm text-neutral-700">Lihat kanal, kampanye, dan voucher yang menghasilkan pesanan dibayar.</p>

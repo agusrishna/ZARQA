@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {
-  Banknote, Boxes, ClipboardCheck, ExternalLink, FileSearch, Landmark, LifeBuoy, Package, Palette, Printer, ReceiptText, Truck, HandCoins, Undo2, UserRound, UsersRound, Wallet,
+  Boxes, ExternalLink, FileSearch, LifeBuoy, Megaphone, Package, Palette, Printer, Truck, HandCoins, Undo2, UserRound, UsersRound, Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useRole } from '@/lib/auth/useRole';
@@ -10,6 +10,7 @@ import { useShopCounts } from '@/lib/data/shopCounts';
 import { useActiveProductsQuery } from '@/lib/data/useProducts';
 import { shopRating } from '@/lib/seller/performance';
 import { orderTabHref } from '@/lib/seller/orderTabs';
+import { setShowAllMenus, useSimpleMode } from '@/lib/seller/simpleMode';
 import { Avatar, Card, CardTitle, RowLink, figure } from '@/components/seller/SellerUi';
 
 const ROLE_LABEL: Record<string, string> = {
@@ -21,11 +22,11 @@ export default function SellerMenuPage() {
   const { user } = useAuth();
   const { isOwner, hasRole, roles } = useRole();
   const { data: counts } = useShopCounts();
+  const simple = useSimpleMode();
   const { data: products } = useActiveProductsQuery();
   const rating = products ? shopRating(products) : undefined;
   const canOrders = hasRole('operations', 'warehouse_manager', 'warehouse_staff', 'customer_support', 'returns_manager', 'finance');
   const canStock = hasRole('operations', 'warehouse_manager', 'warehouse_staff', 'catalog_manager');
-  const canCount = hasRole('operations', 'warehouse_manager', 'warehouse_staff');
   const canDecorate = hasRole('catalog_manager', 'marketing');
 
   return (
@@ -56,10 +57,7 @@ export default function SellerMenuPage() {
         <Card label="Keuangan">
           <CardTitle>Keuangan</CardTitle>
           <div className="mt-1">
-            <RowLink href="/seller/finance/balance" icon={<Banknote size={20} />} title="Saldo toko" />
-            <RowLink href="/seller/finance/income" icon={<Wallet size={20} />} title="Penghasilan saya" />
-            <RowLink href="/seller/finance" icon={<ReceiptText size={20} />} title="Ringkasan keuangan" />
-            <RowLink href="/seller/payments" icon={<Landmark size={20} />} title="Rekonsiliasi pembayaran" />
+            <RowLink href="/seller/finance" icon={<Wallet size={20} />} title="Uang" detail="Penjualan, saldo, dan pengeluaran" />
           </div>
         </Card>
       )}
@@ -69,9 +67,8 @@ export default function SellerMenuPage() {
           <CardTitle>Produk dan gudang</CardTitle>
           <div className="mt-1">
             {hasRole('catalog_manager', 'warehouse_manager') && <RowLink href="/seller/products" icon={<Package size={20} />} title="Produk saya" />}
-            {canStock && <RowLink href="/seller/stock" icon={<Boxes size={20} />} title="Stok menipis" />}
-            {canCount && <RowLink href="/seller/stock-counts" icon={<ClipboardCheck size={20} />} title="Riwayat stock opname" />}
-            {isOwner && <RowLink href="/seller/dead-stock" icon={<Boxes size={20} />} title="Stok mati" />}
+            {canStock && <RowLink href="/seller/stock" icon={<Boxes size={20} />} title="Stok" detail="Hampir habis, hitung stok, dan barang tidak laku" />}
+            {hasRole('marketing') && <RowLink href="/seller/marketing" icon={<Megaphone size={20} />} title="Pemasaran" detail="Buat promo dan voucher" />}
           </div>
         </Card>
       )}
@@ -79,9 +76,17 @@ export default function SellerMenuPage() {
       <Card label="Kontak dan bantuan">
         <CardTitle>Kontak dan bantuan</CardTitle>
         <div className="mt-1">
-          <RowLink href="/seller/assistant" icon={<LifeBuoy size={20} />} title="Pusat panduan" />
+          <RowLink href="/seller/assistant" icon={<LifeBuoy size={20} />} title="Asisten dan panduan" />
           {hasRole('customer_support', 'operations') && <RowLink href="/seller/customers" icon={<UsersRound size={20} />} title="Pelanggan" />}
         </div>
+      </Card>
+
+      <Card label="Tampilan menu">
+        <label className="flex items-center justify-between gap-3">
+          <span><span className="block text-sm font-semibold text-neutral-900">Tampilkan semua menu</span>
+            <span className="block text-xs text-neutral-600">Matikan supaya hanya yang sering dipakai yang tampil.</span></span>
+          <input type="checkbox" role="switch" checked={!simple} onChange={(event) => setShowAllMenus(event.target.checked)} className="size-5 shrink-0 accent-[var(--color-accent)]" />
+        </label>
       </Card>
 
       <Card label="Pengaturan">
@@ -93,7 +98,7 @@ export default function SellerMenuPage() {
           {isOwner && <RowLink href="/seller/settings/returns" icon={<Undo2 size={20} />} title="Retur dan refund" detail="Batas waktu dan refund otomatis" />}
           {canOrders && <RowLink href="/seller/settings/label" icon={<Printer size={20} />} title="Pengaturan cetak label" detail="Format kertas dan desain resi" />}
           {isOwner && <RowLink href="/seller/users" icon={<UsersRound size={20} />} title="Akses staf" />}
-          {isOwner && <RowLink href="/seller/audit" icon={<FileSearch size={20} />} title="Log audit" />}
+          {isOwner && !simple && <RowLink href="/seller/audit" icon={<FileSearch size={20} />} title="Log audit" />}
         </div>
       </Card>
     </div>

@@ -43,6 +43,8 @@ async function account(label, roles) {
 const NOISE = /Download the React DevTools|emulator|Failed to load resource: net::ERR_(FAILED|ABORTED|BLOCKED)|webpack-hmr|preload|\[Fast Refresh\]/i;
 async function phone(browser, label) {
   const context = await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, locale: 'id-ID', timezoneId: 'Asia/Jakarta'});
+  // Every seller shortcut, so the walk opens pages that simple mode leaves out.
+  await context.addInitScript(() => { try { localStorage.setItem('zarqa-seller-semua-menu', '1'); } catch { /* about:blank has no storage */ } });
   // The test never talks to anything outside this computer.
   await context.route(url => !['localhost', '127.0.0.1'].includes(url.hostname), route => route.abort());
   const page = await context.newPage();
