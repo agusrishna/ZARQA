@@ -88,11 +88,17 @@ async function asClient(who, path, fields, times = []) {
   }]})});
   return response.status;
 }
-async function runSchedule(name) {
+async function runSchedule(name, again = true) {
   const response = await fetch(`http://127.0.0.1:5001/functions/projects/${PROJECT}/triggers/us-central1-${name}-0`, {
     method: 'POST', headers: {'content-type': 'application/json'}, body: '{}',
   });
-  assert.equal(response.status, 200, `${name}: ${await response.text()}`);
+  const text = await response.text();
+  // The scheduled jobs may run twice safely, as in production.
+  if (again && !response.ok && text.includes('ECONNRESET')) {
+    console.log(`note  ${name}: the emulator dropped the connection, asking once more`);
+    return runSchedule(name, false);
+  }
+  assert.equal(response.status, 200, `${name}: ${text}`);
 }
 
 const products = new Map();
