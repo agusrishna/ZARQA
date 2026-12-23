@@ -63,7 +63,15 @@ jobs:
           : "${GCP_WORKLOAD_IDENTITY_PROVIDER:?Set GCP_WORKLOAD_IDENTITY_PROVIDER in the staging environment}"
           : "${GCP_DEPLOY_SERVICE_ACCOUNT:?Set GCP_DEPLOY_SERVICE_ACCOUNT in the staging environment}"
 
+      - name: Restore installed web packages
+        id: web-packages
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: web-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+
       - name: Install locked deploy dependencies
+        if: steps.web-packages.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Authenticate to Google Cloud
