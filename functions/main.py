@@ -52,6 +52,7 @@ from services.buyer_notifications import deliver_order_notices, purge_old_notice
 from services.order_chat import record_message, record_shop_message
 from services.product_schedule import publish_due_products
 from services.push import forget_devices
+from services.finance_auto import on_order_change as record_order_costs
 from services.promo_planner import KINDS as PROMO_KINDS, apply_plan, dismiss_plan, plan_now, run_promo_rounds
 from services.ai_assist import AssistError, answer_question, draft_reply
 from services.audit_log import purge_old_audit, record_action, record_write
@@ -355,6 +356,11 @@ def cancel_unpaid_order(req: https_fn.CallableRequest) -> dict:
 def on_order_paid_aggregate(event: firestore_fn.Event) -> None:
     before = (event.data.before.to_dict() if event.data.before else None) or {}
     after = (event.data.after.to_dict() if event.data.after else None) or {}
+
+    try:
+        record_order_costs(db, event.params['orderId'], before, after)
+    except Exception:
+        logging.exception('Automatic cost entry failed')
 
     before_status = before.get('payment', {}).get('status')
     after_status = after.get('payment', {}).get('status')

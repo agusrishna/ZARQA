@@ -7,6 +7,7 @@ from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from adapters import biteship
+from services.finance_auto import record_courier_cost
 from services.shipment_sync import (
     EXCEPTION_STATES, PROVIDER_STAGES, RECOVERY_DELAY_SECONDS, RECOVERY_FIELD, TERMINAL, shipment_patch,
 )
@@ -129,6 +130,10 @@ def request_order_pickup(order_id):
     try:
         accepted = biteship.create_pickup(payload)
         stored_waybill, booking = transact(_finish, ref, accepted)
+        try:
+            record_courier_cost(db, order_id, accepted)
+        except Exception:
+            logging.error('Could not record the courier cost for %s.', order_id)
         if booking == 'review':
             return None, 'review'
     except biteship.PickupRefused as refusal:

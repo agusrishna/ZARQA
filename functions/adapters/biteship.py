@@ -326,10 +326,13 @@ def create_pickup(payload: dict) -> dict:
     status = data.get('status')
     courier = data.get('courier')
     waybill = courier.get('waybill_id') if isinstance(courier, dict) else None
+    price = data.get('price')
     return {
         'biteship_order_id': provider_id,
         'status': normalize_status(status),
         'waybill_number': waybill.strip() if isinstance(waybill, str) and len(waybill) <= 128 else '',
+        # What the courier charges the shop, when Biteship says.
+        **({'price': price} if type(price) is int and price > 0 else {}),
     }
 
 

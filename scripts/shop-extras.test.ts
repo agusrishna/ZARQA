@@ -42,7 +42,7 @@ test('refunds and costs are parsed strictly and cancelled ones do not count', ()
   assert.deepEqual(parseEntry(form, '2026-12-22'), { entry: { kind: 'refund', date: '2026-12-20', amount: 25000, orderId: 'ORD-1', note: '' } });
   for (const bad of [{ amount: '0' }, { amount: '2,5' }, { date: '2026-12-23' }, { orderId: 'a/b' }, { kind: 'other' as const }]) assert.ok('error' in parseEntry({ ...form, ...bad }, '2026-12-22'), JSON.stringify(bad));
   const entry = (kind: StoredEntry['kind'], amount: number, voided = false): StoredEntry => ({ id: 'x', kind, amount, voided, date: '2026-12-20', orderId: '', note: '' });
-  assert.deepEqual(entryTotals([entry('refund', 5), entry('refund', 7, true), entry('courier', 3)]), { refund: 5, gateway_fee: 0, courier: 3, other: 0 });
+  assert.deepEqual(entryTotals([entry('refund', 5), entry('refund', 7, true), entry('courier', 3)]), { refund: 5, gateway_fee: 0, courier: 3, topup: 0, other: 0 });
 });
 
 test('a parcel size is all or nothing and a schedule belongs to a hidden product', () => {

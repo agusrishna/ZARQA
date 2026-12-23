@@ -3,15 +3,16 @@ import { PAYOUT_MAX, rupiah } from '@/lib/seller/payouts';
 /** Money that left the shop outside the order totals, written down by hand. */
 export const ENTRY_KINDS = [
   { id: 'refund', label: 'Refund ke pembeli', hint: 'Untuk retur atau pengembalian sebagian. Pesanan yang dibatalkan penuh sudah dikurangi otomatis.' },
-  { id: 'gateway_fee', label: 'Biaya Midtrans', hint: 'Biaya yang sudah kamu tulis di Pencairan dana ikut dihitung, jadi jangan dicatat dua kali.' },
-  { id: 'courier', label: 'Ongkir ke kurir', hint: 'Biaya kirim yang benar-benar ditagih Biteship atau kurir.' },
+  { id: 'gateway_fee', label: 'Biaya Midtrans', hint: 'Kalau tarif di bawah sudah diisi, biaya tiap pembayaran tercatat otomatis. Biaya yang sudah kamu tulis di Pencairan dana ikut dihitung, jadi jangan dicatat dua kali.' },
+  { id: 'courier', label: 'Ongkir ke kurir', hint: 'Ongkir Biteship tercatat otomatis saat jemput dipesan. Isi sendiri hanya untuk kiriman di luar ZARQA.' },
+  { id: 'topup', label: 'Isi saldo Biteship', hint: 'Uang dari rekening ke Biteship. Bukan biaya; hanya menambah saldo toko.' },
   { id: 'other', label: 'Biaya lain', hint: 'Misalnya kemasan atau iklan.' },
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number]['id'];
 
 export interface FinanceEntry { kind: EntryKind; date: string; amount: number; orderId: string; note: string }
 // method is set on refunds the server recorded: how the buyer got the money back.
-export interface StoredEntry extends FinanceEntry { id: string; voided: boolean; method?: 'midtrans' | 'transfer' }
+export interface StoredEntry extends FinanceEntry { id: string; voided: boolean; method?: 'midtrans' | 'transfer'; auto?: boolean }
 export interface EntryForm { kind: EntryKind; date: string; amount: string; orderId: string; note: string }
 
 export function parseEntry(form: EntryForm, today: string): { entry: FinanceEntry } | { error: string } {
@@ -26,8 +27,11 @@ export function parseEntry(form: EntryForm, today: string): { entry: FinanceEntr
   return { entry: { kind: form.kind, date: form.date, amount, orderId, note } };
 }
 
+/** A top-up moves money between the shop's own accounts, so it is not a cost. */
+export const costTotal = (totals: Record<EntryKind, number>) => totals.refund + totals.gateway_fee + totals.courier + totals.other;
+
 export function entryTotals(entries: StoredEntry[]) {
-  const totals: Record<EntryKind, number> = { refund: 0, gateway_fee: 0, courier: 0, other: 0 };
+  const totals: Record<EntryKind, number> = { refund: 0, gateway_fee: 0, courier: 0, topup: 0, other: 0 };
   for (const entry of entries) if (!entry.voided) totals[entry.kind] += entry.amount;
   return totals;
 }
