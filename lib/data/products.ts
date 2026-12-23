@@ -1,3 +1,4 @@
+import { cleanColorImages } from '@/lib/product/colorImages';
 import 'server-only';
 
 import { adminDb } from '@/lib/firebase/admin';
@@ -38,6 +39,7 @@ function toProduct(id: string, data: FirebaseFirestore.DocumentData): Product {
     description: data.description,
     sizeGuide: typeof data.sizeGuide === 'string' ? data.sizeGuide : undefined,
     sizeChartUrl: typeof data.sizeChartUrl === 'string' ? data.sizeChartUrl : undefined,
+    colorImages: cleanColorImages(data.colorImages),
     attributes: cleanAttributes(data.attributes),
     category: data.category,
     subcategory: typeof data.subcategory === 'string' ? data.subcategory : undefined,

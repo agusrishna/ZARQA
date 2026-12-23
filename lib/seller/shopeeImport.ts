@@ -31,7 +31,7 @@ export interface ShopeeConversion {
   warnings: string[];
 }
 
-type Existing = Pick<Product, 'id' | 'name' | 'images'>;
+type Existing = Pick<Product, 'id' | 'name' | 'images' | 'colorImages'>;
 
 type Record = Map<string, string>;
 
@@ -145,6 +145,16 @@ export function shopeeToCsv(sheets: ShopeeSheet[], existing: Existing[] = []): S
       ? [...mediaRow.entries()].filter(([key, value]) => /^et_title_option_\d+_for_variation_1$/.test(key) && value).map(([, value]) => value)
       : [];
 
+    // Photos belong to the options of the first tier, so only colours there have one.
+    const optionPhotos = new Map<string, string>();
+    if (mediaRow && !firstIsSize) {
+      for (const [key, option] of mediaRow) {
+        const n = /^et_title_option_(\d+)_for_variation_1$/.exec(key)?.[1];
+        const url = n ? mediaRow.get(`et_title_option_image_${n}_for_variation_1`) ?? '' : '';
+        if (option && isShopeeImage(url)) optionPhotos.set(option, url);
+      }
+    }
+
     const prices = rows.map((r) => wholeNumber(r.get('et_title_variation_price')));
     if (prices.some((price) => Number.isNaN(price) || price <= 0)) {
       warnings.push(`${name}: harga Shopee tidak valid, produk dilewati.`);
@@ -192,6 +202,7 @@ export function shopeeToCsv(sheets: ShopeeSheet[], existing: Existing[] = []): S
         String(weight), 'ya', textCell(description), textCell(images[0] ?? ''),
         textCell(sku), textCell(size), textCell(color), Number.isNaN(stock) ? '0' : String(stock),
         prices[i] > productPrice ? String(prices[i]) : '', textCell(images.slice(1).join(' ')),
+        textCell(matchedProduct?.colorImages?.[color] ?? optionPhotos.get(color) ?? ''),
       ].join(','));
       variantCount++;
     }

@@ -47,6 +47,8 @@ export interface Product {
   sizeGuide?: string;
   // Picture of the size table, shown with the guide.
   sizeChartUrl?: string;
+  // One photo per colour name, shown when the buyer picks a colour.
+  colorImages?: Record<string, string>;
   // Filled-in details by field id, see lib/product/attributes.ts.
   attributes?: Record<string, string>;
   category: string;

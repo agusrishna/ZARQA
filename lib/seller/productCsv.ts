@@ -5,7 +5,7 @@ import { validateProductForSale } from '@/lib/seller/validateProduct';
 // with an empty product_id and the same name form one new product.
 export const PRODUCT_CSV_HEADER = [
   'product_id', 'name', 'category', 'price', 'compare_at_price', 'weight_grams', 'is_active',
-  'description', 'image_url', 'sku', 'size', 'color', 'stock', 'variant_price', 'extra_image_urls',
+  'description', 'image_url', 'sku', 'size', 'color', 'stock', 'variant_price', 'extra_image_urls', 'color_image_url',
 ] as const;
 // Optional: a file without them keeps variant prices and other images as they are.
 // variant_price is empty when the variant costs the product price.
@@ -40,6 +40,7 @@ export function productsToCsv(products: Product[]) {
         intCell(p.weight_grams), p.isActive ? 'ya' : 'tidak', textCell(p.description ?? ''), textCell(p.images?.[0] ?? ''),
         textCell(v.sku), textCell(v.size), textCell(v.color), intCell(v.stock),
         intCell(v.price), textCell((p.images ?? []).slice(1).join(' ')),
+        textCell(p.colorImages?.[v.color] ?? ''),
       ].join(','));
     }
   }
@@ -95,6 +96,8 @@ export interface ImportGroup {
   imageUrl: string;
   // null when the file has no extra_image_urls column.
   extraImages: string[] | null;
+  // null when the file has no color_image_url column; colours without one keep their photo.
+  colorImages: Record<string, string> | null;
   // The file has a variant_price column, so an empty cell clears a variant price.
   variantPrices: boolean;
   variants: ProductVariant[];
@@ -111,6 +114,8 @@ function parseInt0(value: string): number {
   if (/^\d{1,3}(\.\d{3})+$/.test(trimmed)) return Number(trimmed.replace(/\./g, ''));
   return /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
 }
+
+const colorPhoto = (color: string, url: string): Record<string, string> => (url ? { [color]: url } : {});
 
 function parseActive(value: string): boolean | null {
   const v = value.trim().toLowerCase();
@@ -168,6 +173,7 @@ export function parseProductCsv(text: string): ParseResult {
         key, ...(productId ? { productId } : {}), lines: [line], ...rest,
         extraImages: extraText === null ? null : extraText.split(' ').filter(Boolean),
         variantPrices: index.has('variant_price'), variants: [variant],
+        colorImages: index.has('color_image_url') ? colorPhoto(variant.color, get('color_image_url')) : null,
       });
       return;
     }
@@ -175,6 +181,7 @@ export function parseProductCsv(text: string): ParseResult {
     const differs = (Object.keys(fields) as (keyof typeof fields)[]).find((f) => current[f] !== fields[f]);
     if (differs) return fail(`Data produk berbeda dengan baris ${existing.lines[0]} untuk produk yang sama (${differs}).`);
     existing.lines.push(line);
+    if (existing.colorImages) Object.assign(existing.colorImages, colorPhoto(variant.color, get('color_image_url')));
     existing.variants.push(variant);
   });
 
@@ -238,6 +245,7 @@ export function planImport(groups: ImportGroup[], existing: Map<string, Product>
     if ((base.description ?? '') !== group.description) changes.push('deskripsi');
     if ((base.images?.[0] ?? '') !== group.imageUrl) changes.push('gambar utama');
     if (group.extraImages !== null && (base.images ?? []).slice(1).join(' ') !== group.extraImages.join(' ')) changes.push('gambar lain');
+    if (Object.entries(group.colorImages ?? {}).some(([color, url]) => base.colorImages?.[color] !== url)) changes.push('foto warna');
     const known = new Map(base.variants.map((v) => [v.sku, v]));
     for (const v of group.variants) {
       const old = known.get(v.sku);
@@ -274,6 +282,7 @@ export function productFields(group: ImportGroup, base?: Product) {
     price: group.price,
     weight_grams: group.weight,
     images: importedImages(group, base),
+    ...(Object.keys(group.colorImages ?? {}).length ? { colorImages: { ...base?.colorImages, ...group.colorImages } } : {}),
     isActive: group.isActive,
   };
 }

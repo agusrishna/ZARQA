@@ -106,6 +106,7 @@ service cloud.firestore {
     function validProductDetails() {
       let attributes = request.resource.data.get('attributes', null);
       let chart = request.resource.data.get('sizeChartUrl', null);
+      let colorImages = request.resource.data.get('colorImages', null);
       let preorder = request.resource.data.get('preorderDays', null);
       let subcategory = request.resource.data.get('subcategory', null);
       let condition = request.resource.data.get('condition', null);
@@ -121,7 +122,8 @@ service cloud.firestore {
             && validCm(size.get('length', null)) && validCm(size.get('width', null)) && validCm(size.get('height', null))))
         // A hidden product with this time is shown by Functions once it comes.
         && (publishAt == null || publishAt is timestamp)
-        && (chart == null || (chart is string && chart.size() <= 1000));
+        && (chart == null || (chart is string && chart.size() <= 1000))
+        && (colorImages == null || (colorImages is map && colorImages.size() <= 50));
     }
 
     function isWarehouse() {

@@ -9,6 +9,7 @@ import type { Product, ProductVariant } from '@/lib/types/product';
 import { reconcileVariants } from '@/lib/seller/reconcileVariants';
 import { EXPORT_MAX_PRODUCTS, mergedVariants, productFields, type PlanItem } from '@/lib/seller/productCsv';
 import { copyShopeeImages } from '@/lib/data/shopeeImages';
+import { cleanColorImages } from '@/lib/product/colorImages';
 
 function toProduct(id: string, data: DocumentData): Product {
   return {
@@ -22,6 +23,7 @@ function toProduct(id: string, data: DocumentData): Product {
     weight_grams: data.weight_grams ?? 0,
     variants: Array.isArray(data.variants) ? data.variants : [],
     images: Array.isArray(data.images) ? data.images : [],
+    colorImages: cleanColorImages(data.colorImages),
     isActive: data.isActive === true,
     soldCount: data.soldCount ?? 0,
     createdAt: data.createdAt?.toMillis?.() ?? 0,
@@ -46,6 +48,16 @@ export async function fetchProductsById(ids: string[]) {
   return found;
 }
 
+// Shopee photos, the colour ones included, are copied to Storage first.
+async function copyPhotos(productId: string, images: string[], colorImages: Record<string, string> | undefined) {
+  const colors = Object.entries(colorImages ?? {});
+  const copied = await copyShopeeImages(productId, [...images, ...colors.map(([, url]) => url)]);
+  return {
+    images: copied.slice(0, images.length),
+    ...(colors.length ? { colorImages: Object.fromEntries(colors.map(([color], i) => [color, copied[images.length + i]])) } : {}),
+  };
+}
+
 // Saves one previewed product. Stock edits are checked against what the
 // preview read, so a sale in between is not overwritten.
 export async function applyPlanItem(item: PlanItem): Promise<string> {
@@ -54,11 +66,10 @@ export async function applyPlanItem(item: PlanItem): Promise<string> {
   if (item.action === 'create') {
     const ref = doc(collection(db, 'products'));
     const fields = productFields(group);
-    // Images from a Shopee export are copied to Storage first.
-    const images = await copyShopeeImages(ref.id, fields.images);
+    const photos = await copyPhotos(ref.id, fields.images, fields.colorImages);
     const batch = writeBatch(db);
     batch.set(ref, {
-      ...fields, images, ...compare, id: ref.id, soldCount: 0,
+      ...fields, ...photos, ...compare, id: ref.id, soldCount: 0,
       variants: reconcileVariants([], group.variants, []),
       createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     });
@@ -69,14 +80,14 @@ export async function applyPlanItem(item: PlanItem): Promise<string> {
   const base = item.base;
   const ref = doc(db, 'products', base.id);
   const fields = productFields(group, base);
-  const images = await copyShopeeImages(base.id, fields.images);
+  const photos = await copyPhotos(base.id, fields.images, fields.colorImages);
   await runTransaction(db, async (transaction) => {
     const latest = await transaction.get(ref);
     if (!latest.exists()) throw new Error('Produk sudah dihapus.');
     const current = latest.data().variants;
     if (!Array.isArray(current)) throw new Error('Data varian produk tidak valid.');
     transaction.update(ref, {
-      ...fields, images,
+      ...fields, ...photos,
       compareAtPrice: group.compareAtPrice > 0 ? group.compareAtPrice : deleteField(),
       variants: reconcileVariants(base.variants, mergedVariants(base, group), current as ProductVariant[]),
       updatedAt: serverTimestamp(),

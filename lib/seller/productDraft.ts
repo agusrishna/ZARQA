@@ -12,6 +12,7 @@ export interface ProductDraft {
   images: string[]; videoUrl: string;
   attributes: Record<string, string>;
   sizeGuide: string; sizeChartUrl: string;
+  colorImages: Record<string, string>;
   variants: DraftVariant[];
   weight: number;
   /** All three are NaN while the size is not filled in. */
@@ -35,6 +36,7 @@ export function draftFrom(product?: Product & { base_hpp?: number }): ProductDra
     images: product?.images ?? [], videoUrl: product?.videoUrl ?? '',
     attributes: cleanAttributes(product?.attributes),
     sizeGuide: product?.sizeGuide ?? '', sizeChartUrl: product?.sizeChartUrl ?? '',
+    colorImages: product?.colorImages ?? {},
     variants: (product?.variants ?? []).map((variant) => ({ ...variant, price: variantPrice(product!, variant) })),
     weight: product?.weight_grams ?? NaN,
     size: product?.dimensions_cm ?? { length: NaN, width: NaN, height: NaN },
