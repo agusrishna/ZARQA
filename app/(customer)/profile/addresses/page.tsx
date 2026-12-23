@@ -13,6 +13,7 @@ export default function AddressesPage() {
   const { addresses, loading, upsert, remove, setDefault } = useAddresses();
   const [editing, setEditing] = useState<Address | 'new' | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
 
   if (!authLoading && !user) {
     return (
@@ -24,9 +25,15 @@ export default function AddressesPage() {
 
   async function handleSave(address: Address) {
     setSaving(true);
-    await upsert(address);
-    setSaving(false);
-    setEditing(null);
+    setSaveError(false);
+    try {
+      await upsert(address);
+      setEditing(null);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
   }
 
   if (editing) {
@@ -38,9 +45,10 @@ export default function AddressesPage() {
         <AddressForm
           initial={editing === 'new' ? undefined : editing}
           onSave={handleSave}
-          onCancel={() => setEditing(null)}
+          onCancel={() => { setSaveError(false); setEditing(null); }}
           saving={saving}
         />
+        {saveError && <p role="alert" className="mt-2 text-sm text-red-600">Alamat belum tersimpan. Coba lagi.</p>}
       </div>
     );
   }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import type { UserProfile } from '@/lib/types/stats';
@@ -30,7 +30,10 @@ export function useAddresses() {
 
   async function save(next: Address[]) {
     if (!uid) return;
-    await updateDoc(doc(db, 'users', uid), { addresses: next, updatedAt: Date.now() });
+    const ref = doc(db, 'users', uid);
+    if ((await getDoc(ref)).exists()) return updateDoc(ref, { addresses: next, updatedAt: Date.now() });
+    // Sign-in is shared with other apps in the project, so an account can arrive without a shop profile.
+    await setDoc(ref, { uid, email: user?.email ?? '', displayName: user?.displayName ?? '', addresses: next, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   }
 
   async function upsert(address: Address) {

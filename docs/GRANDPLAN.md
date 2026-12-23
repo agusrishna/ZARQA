@@ -1,6 +1,6 @@
 # ZARQA Fashion • Grandplan 1 · Foundation
 
-**Grandplan 1 · Foundation** membangun fondasi satu toko ZARQA: transaksi yang aman, pengalaman belanja lengkap, operasional gudang dan staf, sampai siap diuji di staging. Grandplan ini selesai ketika gate tahap 0–5 di [status rilis](RELEASE_STATUS.md) lulus. Grandplan berikutnya ditulis sebagai dokumen baru, dan dokumen ini tetap menjadi catatan fondasinya.
+**Grandplan 1 · Foundation** membangun fondasi satu toko ZARQA: transaksi yang aman, pengalaman belanja lengkap, operasional gudang dan staf, sampai siap diuji di staging. Grandplan ini selesai ketika gate tahap 0, 1, 3, 4, dan 5 di [status rilis](RELEASE_STATUS.md) lulus. Pada 23 Desember 2026 pemilik mengeluarkan tahap 2 (Fondasi Rust) dari Grandplan 1: toko berjalan di Next.js, prototipe Rust tetap ada di repo tetapi tidak menjadi syarat lulus. Grandplan berikutnya ditulis sebagai dokumen baru, dan dokumen ini tetap menjadi catatan fondasinya.
 
 ## Arah arsitektur saat ini
 
@@ -261,7 +261,7 @@ Tahapan 0 sampai 4 mencatat pekerjaan dan syarat fitur yang masih berlaku. Arah 
 |---|---|---|
 | 0 • Baseline | Bekukan daftar rute, rekam alur lama, sediakan emulator bersih dan fixture lintas bahasa | Build dan pengujian dapat diulang dari checkout bersih tanpa kredensial produksi |
 | 1 • Integritas transaksi | T1–T6, perbaikan reservasi, kontrak Snap, webhook dan pemulihan | Skenario sukses, gagal, konkurensi, retry dan kedaluwarsa lulus. Tidak ada selisih stok atau pembayaran ganda |
-| 2 • Fondasi Rust | Modul bertipe, desain responsif, sesi privat, SSR katalog, pencarian dan media | Katalog terbaca sebelum WASM aktif, semua role diuji dan akses silang ditolak |
+| 2 • Fondasi Rust (dikeluarkan dari Grandplan 1) | Modul bertipe, desain responsif, sesi privat, SSR katalog, pencarian dan media | Katalog terbaca sebelum WASM aktif, semua role diuji dan akses silang ditolak |
 | 3 • Pembelian | Dua jalur beli, alamat, voucher, ongkir, Snap sandbox, histori dan ulasan | Customer menyelesaikan dua jalur dari ponsel dan dapat melanjutkan pembayaran setelah menutup halaman |
 | 4 • Operasional | T7–T8, label, pelacakan, retur, akses staf, impor dan laporan | Gudang memproses beberapa order dan mencetak ulang label tanpa pesanan kurir ganda. Owner dapat mencocokkan laporan dengan ledger |
 | 5 • Peralihan | Uji regresi seluruh rute, pemantauan, peluncuran terbatas dan latihan rollback | Tidak ada isu kritis terbuka. Stok, pembayaran dan hak akses konsisten sepanjang siklus order dan kedaluwarsa |

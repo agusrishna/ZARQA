@@ -83,6 +83,8 @@ async function look(page, who, path, offered = false) {
   try {
     const response = await page.goto(ORIGIN + path, {waitUntil: 'domcontentloaded'});
     if (!response || response.status() >= 400) return note(label, 'HTTP ' + response?.status());
+    // A redirect can finish after the first paint and would cut off the next visit.
+    if (REDIRECTS[path]) await page.waitForURL(ORIGIN + REDIRECTS[path]);
     // Loading text must end, and the page must say something.
     await page.waitForFunction(() => {
       const text = document.body.innerText.trim();

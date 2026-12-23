@@ -1,5 +1,6 @@
 'use client';
 
+import { durationText } from '@/lib/shipping/durationText';
 import type { CourierOption } from '@/lib/functions/callable';
 import { formatRupiah } from '@/lib/format';
 import { SERVICE_GROUPS, groupOf } from '@/lib/shipping/services';
@@ -63,7 +64,7 @@ export function CourierSelector({
               disabled={disabled}
               onChange={() => onSelect(c)}
             />
-            {c.courier_name} · {c.courier_service_name} ({c.duration})
+            {c.courier_name} · {c.courier_service_name} ({durationText(c.duration)})
             {showCod && c.available_for_cash_on_delivery && <span className="ml-1.5 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">COD</span>}
           </span>
           <span className="font-medium">{formatRupiah(c.price)}</span>
