@@ -87,7 +87,8 @@ export default function SellerOrderDetailPage({ params }: { params: Promise<{ id
           Perlu tindakan: {shippingLabel(order.shipping)}. Pilih kirim ulang atau {order.payment.method === 'cod' ? 'batalkan' : 'refund'} di bawah.
         </p>
       )}
-      {pickup.outcome && <PickupBatchFeedback outcome={pickup.outcome} />}
+      {/* One order: the page itself shows success, so the summary is only for a problem. */}
+      {pickup.outcome && pickup.outcome.issues.length + pickup.outcome.unconfirmed.length + pickup.outcome.notAttempted.length > 0 && <PickupBatchFeedback outcome={pickup.outcome} />}
       {pickup.error && <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">{pickup.error}</p>}
 
       <section className={card}>
