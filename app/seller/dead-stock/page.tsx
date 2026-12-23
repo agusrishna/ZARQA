@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useRole } from '@/lib/auth/useRole';
+import { StockTabs } from '@/components/seller/StockTabs';
 import { formatRupiah } from '@/lib/format';
 import { MAX_SALE_ORDERS, useCosts, useDeadStockInputs } from '@/lib/data/deadStock';
 import { DEAD_WINDOWS, deadStock, lastSales, tiedUpValue, type DeadWindow } from '@/lib/seller/deadStock';
@@ -20,6 +21,7 @@ export default function DeadStockPage() {
 
   return (
     <section className="mx-auto grid grid-cols-1 max-w-4xl gap-3">
+      <StockTabs />
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Stok mati</h1>

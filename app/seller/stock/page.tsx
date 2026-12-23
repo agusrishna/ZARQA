@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useRole } from '@/lib/auth/useRole';
+import { StockTabs } from '@/components/seller/StockTabs';
 import { REPORT_ALERTS, saveStockThreshold, useStockAlerts, useStockThreshold } from '@/lib/data/stock';
 import { MAX_LOW_STOCK, SALES_DAYS, daysLeft, rankLowStock } from '@/lib/seller/lowStock';
 
@@ -59,6 +60,7 @@ export default function SellerStockPage() {
   const rows = rankLowStock(alerts ?? []);
   return (
     <section className="mx-auto max-w-4xl space-y-4">
+      <StockTabs />
       <div>
         <h1 className="font-serif text-3xl text-neutral-900 max-lg:sr-only">Stok menipis</h1>
         <p className="mt-1 text-sm text-neutral-700">

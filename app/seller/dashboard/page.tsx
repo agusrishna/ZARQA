@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {
-  BarChart3, Boxes, ChevronRight, Megaphone, MessageCircle, Package, ReceiptText, RotateCcw, Send, TicketPercent, Timer, TriangleAlert,
+  BarChart3, Boxes, ChevronRight, LifeBuoy, Megaphone, MessageCircle, Package, ReceiptText, RotateCcw, Send, TicketPercent, Timer, TriangleAlert,
   Truck, Users, Wallet, Zap, type LucideIcon,
 } from 'lucide-react';
 import { useRole } from '@/lib/auth/useRole';
@@ -10,6 +10,7 @@ import { useShopCounts } from '@/lib/data/shopCounts';
 import { useStockAlerts } from '@/lib/data/stock';
 import { useStaffNotices } from '@/lib/data/staffNotices';
 import { orderTabHref } from '@/lib/seller/orderTabs';
+import { useSimpleMode } from '@/lib/seller/simpleMode';
 import { helpForGroup } from '@/lib/seller/help';
 import { Avatar, Card, CardTitle, figure } from '@/components/seller/SellerUi';
 import { TodayCard } from '@/components/seller/TodayCard';
@@ -41,6 +42,7 @@ function AdviceCard({ icon: Icon, title, detail, href, action }: Advice) {
 export default function SellerDashboardPage() {
   const { hasRole, isOwner } = useRole();
   const { data: counts } = useShopCounts();
+  const simple = useSimpleMode();
   const { notices } = useStaffNotices(1);
   const canOrders = hasRole('operations', 'warehouse_manager', 'warehouse_staff', 'customer_support', 'returns_manager', 'finance');
   const canReturns = hasRole('operations', 'warehouse_manager', 'warehouse_staff', 'returns_manager');
@@ -60,14 +62,15 @@ export default function SellerDashboardPage() {
   const tools: Array<{ label: string; href: string; icon: LucideIcon; show: boolean }> = [
     { label: 'Produk Saya', href: '/seller/products', icon: Package, show: canProducts },
     { label: 'Pesanan', href: '/seller/orders', icon: ReceiptText, show: canOrders },
-    { label: 'Keuangan', href: '/seller/finance', icon: Wallet, show: hasRole('finance') },
-    { label: 'Performa Toko', href: '/seller/performance', icon: BarChart3, show: hasRole('operations', 'marketing', 'finance') },
+    { label: 'Uang', href: '/seller/finance', icon: Wallet, show: hasRole('finance') },
+    { label: 'Performa Toko', href: '/seller/performance', icon: BarChart3, show: !simple && hasRole('operations', 'marketing', 'finance') },
     { label: 'Pemasaran', href: '/seller/marketing', icon: Megaphone, show: hasRole('marketing') },
-    { label: 'Voucher', href: '/seller/vouchers', icon: TicketPercent, show: hasRole('marketing') },
-    { label: 'Stok Menipis', href: '/seller/stock', icon: Boxes, show: canStock },
+    { label: 'Voucher', href: '/seller/vouchers', icon: TicketPercent, show: !simple && hasRole('marketing') },
+    { label: 'Stok', href: '/seller/stock', icon: Boxes, show: canStock },
     { label: 'Retur', href: '/seller/returns', icon: RotateCcw, show: canReturns },
-    { label: 'Pelanggan', href: '/seller/customers', icon: Users, show: canChat },
-    { label: 'Siaran', href: '/seller/broadcasts', icon: Send, show: isOwner },
+    { label: 'Pelanggan', href: '/seller/customers', icon: Users, show: !simple && canChat },
+    { label: 'Siaran', href: '/seller/broadcasts', icon: Send, show: !simple && isOwner },
+    { label: 'Asisten', href: '/seller/assistant', icon: LifeBuoy, show: true },
   ].filter((tool) => tool.show);
 
   const advice: Advice[] = [

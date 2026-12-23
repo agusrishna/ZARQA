@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowLeft, Bell, House, LifeBuoy, Megaphone, MessageCircle, Search, UserRound } from 'lucide-react';
+import { ArrowLeft, Bell, House, MessageCircle, Package, ReceiptText, Search, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useRole } from '@/lib/auth/useRole';
@@ -10,6 +10,7 @@ import { useShopCounts } from '@/lib/data/shopCounts';
 import { UNREAD_CAP, useStaffUnreadCount } from '@/lib/data/staffNotices';
 import { PushRefresh } from '@/components/PushRefresh';
 import { SELLER_TABS, sellerPage } from '@/lib/seller/pageTitles';
+import { useSimpleMode } from '@/lib/seller/simpleMode';
 import { cn } from '@/lib/cn';
 
 function CountBadge({ count, className }: { count: number; className?: string }) {
@@ -24,8 +25,8 @@ function CountBadge({ count, className }: { count: number; className?: string })
 const iconButton = 'relative inline-flex h-10 w-10 items-center justify-center rounded-full text-neutral-800 focus-visible:outline-2 focus-visible:outline-accent';
 
 const TAB_TITLE: Record<string, string> = {
-  '/seller/dashboard': 'ZARQA', '/seller/messages': 'Chat', '/seller/assistant': 'Asisten Penjual',
-  '/seller/marketing': 'Pusat Pemasaran', '/seller/menu': 'Saya',
+  '/seller/dashboard': 'ZARQA', '/seller/orders': 'Pesanan', '/seller/messages': 'Chat',
+  '/seller/products': 'Produk Saya', '/seller/menu': 'Saya',
 };
 
 export default function SellerLayout({ children }: { children: ReactNode }) {
@@ -34,6 +35,7 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { data: counts } = useShopCounts();
   const unread = useStaffUnreadCount(isStaff ? user?.uid : undefined);
+  const simple = useSimpleMode();
 
   if (authLoading || loading) {
     return <p role="status" className="p-6 text-center text-neutral-600">Memuat…</p>;
@@ -56,9 +58,9 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
 
   const tabs = [
     { href: '/seller/dashboard', label: 'Beranda', icon: House, badge: 0 },
+    ...(canOrders ? [{ href: '/seller/orders', label: 'Pesanan', icon: ReceiptText, badge: counts?.toShip ?? 0, what: 'perlu dikirim' }] : []),
     ...(canChat ? [{ href: '/seller/messages', label: 'Chat', icon: MessageCircle, badge: chats }] : []),
-    { href: '/seller/assistant', label: 'Asisten', icon: LifeBuoy, badge: 0 },
-    ...(hasRole('marketing') ? [{ href: '/seller/marketing', label: 'Pemasaran', icon: Megaphone, badge: 0 }] : []),
+    ...(hasRole('catalog_manager', 'warehouse_manager') ? [{ href: '/seller/products', label: 'Produk', icon: Package, badge: 0 }] : []),
     { href: '/seller/menu', label: 'Saya', icon: UserRound, badge: 0 },
   ];
 
@@ -73,16 +75,16 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
         <Link href="/seller/dashboard" className="hidden shrink-0 text-lg font-bold text-neutral-900 lg:block">ZARQA Seller Center</Link>
         <nav aria-label="Navigasi seller desktop" className="hidden flex-1 flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm text-neutral-700 lg:flex">
           {canOrders && <Link href="/seller/orders">Pesanan</Link>}
-          {hasRole('returns_manager', 'operations', 'warehouse_manager', 'warehouse_staff') && <Link href="/seller/returns">Retur</Link>}
+          {!simple && hasRole('returns_manager', 'operations', 'warehouse_manager', 'warehouse_staff') && <Link href="/seller/returns">Retur</Link>}
           {canChat && <Link href="/seller/messages">Chat</Link>}
-          {canChat && <Link href="/seller/customers">Pelanggan</Link>}
+          {!simple && canChat && <Link href="/seller/customers">Pelanggan</Link>}
           {hasRole('catalog_manager', 'warehouse_manager') && <Link href="/seller/products">Produk</Link>}
           {hasRole('marketing') && <Link href="/seller/marketing">Pemasaran</Link>}
-          {hasRole('finance') && <Link href="/seller/finance">Keuangan</Link>}
-          {hasRole('operations', 'marketing', 'finance') && <Link href="/seller/performance">Performa</Link>}
-          {hasRole('catalog_manager', 'marketing') && <Link href="/seller/storefront">Dekorasi toko</Link>}
-          {isOwner && <Link href="/seller/users">Staf</Link>}
-          <Link href="/seller/assistant">Asisten</Link>
+          {hasRole('finance') && <Link href="/seller/finance">Uang</Link>}
+          {!simple && hasRole('operations', 'marketing', 'finance') && <Link href="/seller/performance">Performa</Link>}
+          {!simple && hasRole('catalog_manager', 'marketing') && <Link href="/seller/storefront">Dekorasi toko</Link>}
+          {!simple && isOwner && <Link href="/seller/users">Staf</Link>}
+          {!simple && <Link href="/seller/assistant">Asisten</Link>}
           <Link href="/seller/menu">Semua menu</Link>
         </nav>
         <div className="flex shrink-0 items-center">
@@ -101,10 +103,10 @@ export default function SellerLayout({ children }: { children: ReactNode }) {
       <main className={cn('flex-1 p-3 lg:p-6 lg:pb-6', isTab ? 'pb-24' : 'pb-6')}>{children}</main>
       {isTab && (
         <nav aria-label="Navigasi seller ponsel dan tablet" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
-          {tabs.map(({ href, label, icon: Icon, badge }) => {
+          {tabs.map(({ href, label, icon: Icon, badge, what = 'belum dibalas' }: { href: string; label: string; icon: typeof House; badge: number; what?: string }) => {
             const active = pathname === href;
             return (
-              <Link key={href} href={href} aria-current={active ? 'page' : undefined} aria-label={badge ? `${label}, ${badge} belum dibalas` : undefined}
+              <Link key={href} href={href} aria-current={active ? 'page' : undefined} aria-label={badge ? `${label}, ${badge} ${what}` : undefined}
                 className={cn('flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px]', active ? 'font-semibold text-accent' : 'text-neutral-600')}>
                 <span className="relative"><Icon size={21} strokeWidth={active ? 2.4 : 1.8} aria-hidden="true" /><CountBadge count={badge} className="-right-2.5 -top-1.5" /></span>
                 {label}

@@ -48,6 +48,7 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
 
   const change = useCallback((patch: Partial<ProductDraft>) => { setDraft((current) => ({ ...current, ...patch })); setDirty(true); setError(null); }, []);
   const changeImages = useCallback((edit: (images: string[]) => string[]) => { setDraft((current) => ({ ...current, images: edit(current.images) })); setDirty(true); setError(null); }, []);
@@ -64,6 +65,12 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
   const highest = Math.max(...draft.variants.map((variant) => variant.price));
   const filled = Object.keys(cleanAttributes(draft.attributes)).length;
   const gaps = listingGaps(draft);
+  // What is already set behind the fold is named on the button, so nothing is hidden by surprise.
+  const extras = [
+    draft.used && 'Bekas', draft.preorderDays !== 0 && 'Pre-Order', draft.publishAt > 0 && 'Jadwal tayang',
+    draft.compareAtPrice > 0 && 'Harga coret', (draft.minPerOrder > 1 || draft.maxPerOrder > 0 || draft.maxPerBuyer > 0) && 'Batas beli',
+    isOwner && draft.baseHpp > 0 && 'HPP', filled > 0 && 'Atribut',
+  ].filter(Boolean);
 
   async function save(isActive: boolean, publishAt = 0) {
     if (saving || uploading) return;
@@ -80,7 +87,8 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
       || (size === 'invalid' && `Isi panjang, lebar, dan tinggi paket 1 sampai ${PARCEL_MAX_CM} cm, atau kosongkan ketiganya.`)
       || (publishAt > 0 && isPast(publishAt) && 'Waktu tayang sudah lewat. Pilih waktu yang akan datang.')
       || null;
-    if (problem) { setError(problem); return; }
+    // The complaint may be about a folded field.
+    if (problem) { setError(problem); setMore(true); return; }
     setSaving(true);
     setError(null);
     try {
@@ -177,36 +185,49 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
         <textarea value={draft.description} rows={8} maxLength={Math.max(DESCRIPTION_MAX, initial?.description?.length ?? 0)} onChange={(e) => change({ description: e.target.value })} placeholder="Bahan, model, isi paket, dan cara perawatan" className="w-full resize-y bg-transparent text-base focus:outline-none" />
       </label>
 
-      <FormCard><OpenRow icon={<List {...icon} />} title="Kategori" required value={draft.category || 'Pilih'} muted={!draft.category} onClick={() => open('kategori')} />
-        <OpenRow icon={<ListTree {...icon} />} title="Sub-kategori" value={draft.subcategory || 'Tidak ada'} muted={!draft.subcategory} onClick={() => open('subkategori')} /></FormCard>
-      <FormCard><SwitchRow icon={<Recycle {...icon} />} title="Barang bekas" detail="Matikan untuk barang baru. Pembeli melihat label Bekas." checked={draft.used} onChange={(used) => change({ used })} /></FormCard>
-      <FormCard><OpenRow icon={<MessageSquareText {...icon} />} title="Atribut" value={`Terisi ${filled}/${ATTRIBUTES.length}`} muted onClick={() => open('atribut')} /></FormCard>
+      <FormCard><OpenRow icon={<List {...icon} />} title="Kategori" required value={draft.category || 'Pilih'} muted={!draft.category} onClick={() => open('kategori')} /></FormCard>
 
       <FormCard label="Penjualan">
         <OpenRow icon={<FolderTree {...icon} />} title="Variasi" required value={draft.variants.length ? draft.variants.map((v) => `${v.color}, ${v.size}`).join(', ') : 'Isi warna dan ukuran'} muted={!draft.variants.length} onClick={() => open('variasi')} />
         <OpenRow icon={<Tag {...icon} />} title="Harga" required value={Number.isFinite(price) ? (highest > price ? `${formatRupiah(price)} - ${formatRupiah(highest)}` : formatRupiah(price)) : 'Belum diisi'} muted={!Number.isFinite(price)} onClick={() => open('variasi')} />
-        <FieldRow icon={<BadgePercent {...icon} />} title="Harga coret"><NumberInput money value={draft.compareAtPrice || NaN} onChange={(value) => change({ compareAtPrice: value || 0 })} placeholder="Tidak ada" className={inlineInput} /></FieldRow>
         <OpenRow icon={<Layers {...icon} />} title="Stok" required value={variants.every((v) => Number.isFinite(v.stock)) ? stockOf({ variants }).toLocaleString('id-ID') : 'Belum lengkap'} onClick={() => open('variasi')} />
         <OpenRow icon={<Ruler {...icon} />} title="Tabel Ukuran" value={draft.sizeChartUrl || draft.sizeGuide.trim() ? 'Terisi' : 'Belum diisi'} muted onClick={() => open('ukuran')} />
-        <FieldRow icon={<ShoppingBag {...icon} />} title="Minimal pembelian" detail="Per pesanan, semua variasi"><NumberInput value={draft.minPerOrder} onChange={(minPerOrder) => change({ minPerOrder })} placeholder="1" className={inlineInput} /></FieldRow>
-        <FieldRow icon={<ShoppingBag {...icon} />} title="Maksimal per pesanan"><NumberInput value={draft.maxPerOrder || NaN} onChange={(value) => change({ maxPerOrder: value || 0 })} placeholder="Tanpa batas" className={inlineInput} /></FieldRow>
-        <FieldRow icon={<ShoppingBag {...icon} />} title="Maksimal per pembeli"><NumberInput value={draft.maxPerBuyer || NaN} onChange={(value) => change({ maxPerBuyer: value || 0 })} placeholder="Tanpa batas" className={inlineInput} /></FieldRow>
-        {isOwner && <FieldRow icon={<Wallet {...icon} />} title="HPP" detail="Hanya terlihat owner"><NumberInput money value={draft.baseHpp || NaN} onChange={(value) => change({ baseHpp: value || 0 })} placeholder="Belum diisi" className={inlineInput} /></FieldRow>}
       </FormCard>
 
       <FormCard label="Pengiriman">
         <OpenRow icon={<Truck {...icon} />} title="Ongkos Kirim" required value={Number.isFinite(draft.weight) ? `${draft.weight.toLocaleString('id-ID')} g${parcelSize(draft.size) && parcelSize(draft.size) !== 'invalid' ? `, ${draft.size.length}×${draft.size.width}×${draft.size.height} cm` : ''}` : 'Isi berat'} muted={!Number.isFinite(draft.weight)} onClick={() => open('ongkir')} />
-        <OpenRow icon={<CalendarClock {...icon} />} title="Pre-Order" value={draft.preorderDays === 0 ? 'Tidak' : Number.isFinite(draft.preorderDays) ? `${draft.preorderDays} hari` : 'Isi jumlah hari'} onClick={() => open('preorder')} />
       </FormCard>
 
-      {!active && <FormCard label="Penayangan"><OpenRow icon={<CalendarPlus {...icon} />} title="Jadwal Tayang" value={draft.publishAt ? formatWib(draft.publishAt / 1000) : 'Langsung'} muted={!draft.publishAt} onClick={() => open('jadwal')} /></FormCard>}
+      <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="flex min-h-14 items-center gap-3 rounded-xl bg-white px-3 text-left">
+        <span className="min-w-0 flex-1"><span className="block text-[15px] font-medium text-neutral-900">Pengaturan tambahan</span>
+          <span className="block truncate text-xs text-neutral-600">{extras.length ? `Terisi: ${extras.join(', ')}` : 'Boleh dilewati: pre-order, barang bekas, HPP, batas beli, dan lainnya'}</span></span>
+        <ChevronRight size={18} aria-hidden="true" className={more ? 'shrink-0 rotate-90 text-neutral-500' : 'shrink-0 text-neutral-500'} />
+      </button>
 
-      {initial && (
-        <FormCard label="Promosi dan gudang">
-          {isOwner && <OpenRow icon={<Zap {...icon} />} title="Flash Sale" value={initial.flashSale ? 'Diatur' : 'Tidak ada'} muted onClick={() => open('flash')} />}
-          {hasRole('warehouse_manager') && <OpenRow icon={<ClipboardCheck {...icon} />} title="Stock Opname" onClick={() => open('opname')} />}
-          <OpenRow icon={<History {...icon} />} title="Riwayat Stok" onClick={() => open('riwayat')} />
-        </FormCard>
+      {more && (
+        <>
+          <FormCard><OpenRow icon={<ListTree {...icon} />} title="Sub-kategori" value={draft.subcategory || 'Tidak ada'} muted={!draft.subcategory} onClick={() => open('subkategori')} />
+            <OpenRow icon={<MessageSquareText {...icon} />} title="Atribut" value={`Terisi ${filled}/${ATTRIBUTES.length}`} muted onClick={() => open('atribut')} /></FormCard>
+          <FormCard><SwitchRow icon={<Recycle {...icon} />} title="Barang bekas" detail="Matikan untuk barang baru. Pembeli melihat label Bekas." checked={draft.used} onChange={(used) => change({ used })} /></FormCard>
+          <FormCard label="Harga dan batas beli">
+            <FieldRow icon={<BadgePercent {...icon} />} title="Harga coret"><NumberInput money value={draft.compareAtPrice || NaN} onChange={(value) => change({ compareAtPrice: value || 0 })} placeholder="Tidak ada" className={inlineInput} /></FieldRow>
+            <FieldRow icon={<ShoppingBag {...icon} />} title="Minimal pembelian" detail="Per pesanan, semua variasi"><NumberInput value={draft.minPerOrder} onChange={(minPerOrder) => change({ minPerOrder })} placeholder="1" className={inlineInput} /></FieldRow>
+            <FieldRow icon={<ShoppingBag {...icon} />} title="Maksimal per pesanan"><NumberInput value={draft.maxPerOrder || NaN} onChange={(value) => change({ maxPerOrder: value || 0 })} placeholder="Tanpa batas" className={inlineInput} /></FieldRow>
+            <FieldRow icon={<ShoppingBag {...icon} />} title="Maksimal per pembeli"><NumberInput value={draft.maxPerBuyer || NaN} onChange={(value) => change({ maxPerBuyer: value || 0 })} placeholder="Tanpa batas" className={inlineInput} /></FieldRow>
+            {isOwner && <FieldRow icon={<Wallet {...icon} />} title="HPP" detail="Modal per barang, hanya terlihat owner"><NumberInput money value={draft.baseHpp || NaN} onChange={(value) => change({ baseHpp: value || 0 })} placeholder="Belum diisi" className={inlineInput} /></FieldRow>}
+          </FormCard>
+          <FormCard label="Waktu">
+            <OpenRow icon={<CalendarClock {...icon} />} title="Pre-Order" value={draft.preorderDays === 0 ? 'Tidak' : Number.isFinite(draft.preorderDays) ? `${draft.preorderDays} hari` : 'Isi jumlah hari'} onClick={() => open('preorder')} />
+            {!active && <OpenRow icon={<CalendarPlus {...icon} />} title="Jadwal Tayang" value={draft.publishAt ? formatWib(draft.publishAt / 1000) : 'Langsung'} muted={!draft.publishAt} onClick={() => open('jadwal')} />}
+          </FormCard>
+          {initial && (
+            <FormCard label="Promosi dan gudang">
+              {isOwner && <OpenRow icon={<Zap {...icon} />} title="Flash Sale" value={initial.flashSale ? 'Diatur' : 'Tidak ada'} muted onClick={() => open('flash')} />}
+              {hasRole('warehouse_manager') && <OpenRow icon={<ClipboardCheck {...icon} />} title="Stock Opname" onClick={() => open('opname')} />}
+              <OpenRow icon={<History {...icon} />} title="Riwayat Stok" onClick={() => open('riwayat')} />
+            </FormCard>
+          )}
+        </>
       )}
 
       <div className="fixed inset-x-0 bottom-0 z-20 bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-2px_8px_rgb(0_0_0/0.06)]">

@@ -118,7 +118,7 @@ test('every seller page has a phone title and an existing parent', () => {
     }
   };
   walk('app/seller', '/seller');
-  const tabs = ['/seller', '/seller/dashboard', '/seller/messages', '/seller/assistant', '/seller/marketing', '/seller/menu'];
+  const tabs = ['/seller', '/seller/dashboard', '/seller/orders', '/seller/messages', '/seller/products', '/seller/menu'];
   for (const route of routes.filter((r) => !tabs.includes(r))) {
     const page = sellerPage(route.replace(/\[[^\]]+\]/, 'x1'));
     assert.notEqual(page.title, 'Seller Center', route);

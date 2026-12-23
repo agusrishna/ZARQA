@@ -60,7 +60,7 @@ function TotalsTable({ title, totals, note }: { title: string; totals: FinanceTo
   );
 }
 
-function FinanceContent({ period }: { period: FinancePeriod }) {
+function FinanceContent({ period, detailed }: { period: FinancePeriod; detailed: boolean }) {
   const router = useRouter();
   const { hasRole, loading } = useRole();
   const isOwner = hasRole('finance');
@@ -84,7 +84,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
       return;
     }
     setRangeError('');
-    router.push(periodHref(next));
+    router.push(`${periodHref(next)}&rinci=1`);
   }
 
   const net = summary ? summary.paid.total - summary.cancelledAfterPayment.total : 0;
@@ -96,7 +96,19 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
 
   return (
     <section className="mx-auto grid grid-cols-1 max-w-4xl gap-3">
-      <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Keuangan</h1>
+      <h1 className="text-xl font-semibold text-neutral-900 max-lg:sr-only">Uang</h1>
+      <div className="flex flex-wrap items-end gap-2">
+        {PERIOD_PRESETS.map((preset) => {
+          const target = presetPeriod(preset.id, new Date());
+          const active = target.from === period.from && target.to === period.to;
+          return (
+            <Link key={preset.id} href={periodHref(target)} aria-current={active ? 'page' : undefined}
+              className={`rounded-full border px-3 py-1 text-sm ${active ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300 text-neutral-800'}`}>
+              {preset.label}
+            </Link>
+          );
+        })}
+      </div>
       <Card label="Penjualan bersih">
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm text-neutral-700">Penjualan bersih</p>
@@ -115,32 +127,23 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
         <p className="mt-3 rounded-md bg-neutral-100 px-3 py-2 text-xs text-neutral-700">Dana disimpan dan dicairkan oleh Midtrans ke rekening yang terdaftar di sana, bukan oleh ZARQA.{summary && summary.paid.codTotal > 0 && ` ${formatRupiah(summary.paid.codTotal)} dari pesanan COD dicairkan oleh Biteship.`}</p>
       </Card>
       <Card label="Alat keuangan" className="py-1">
-        <RowLink href="/seller/finance/balance" icon={<PiggyBank size={20} />} title="Saldo toko" detail="Dana yang belum masuk rekening, Midtrans dan COD jadi satu" />
-        <RowLink href="/seller/finance/income" icon={<Wallet size={20} />} title="Penghasilan pesanan" detail="Yang masih berjalan dan yang sudah selesai" />
-        <RowLink href="/seller/finance/costs" icon={<Coins size={20} />} title="Refund dan biaya" detail="Catat refund, biaya Midtrans, dan tagihan kurir" />
-        <RowLink href="/seller/finance/payouts" icon={<Banknote size={20} />} title="Pencairan dana" detail="Catatan dana Midtrans yang masuk rekening" />
-        <RowLink href="/seller/payments" icon={<Landmark size={20} />} title="Rekonsiliasi pembayaran" detail="Catatan pembayaran yang perlu ditinjau" />
+        <RowLink href="/seller/finance/balance" icon={<PiggyBank size={20} />} title="Saldo toko" detail="Uang yang belum masuk rekening" />
+        <RowLink href="/seller/finance/costs" icon={<Coins size={20} />} title="Pengeluaran" detail="Refund, biaya Midtrans, dan ongkir kurir" />
         <RowLink href="/seller/orders?tab=cancelled&sub=refund" icon={<ScrollText size={20} />} title="Dana perlu dikembalikan" detail="Refund yang diproses atau perlu ditransfer" />
       </Card>
-      <div className="px-1">
-        <h2 className="text-base font-semibold text-neutral-900">Rincian periode</h2>
-        <p className="text-sm text-neutral-600">
-          {formatPeriod(period)} · tanggal WIB. Pesanan dihitung pada hari pembayarannya dikonfirmasi.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap items-end gap-2">
-        {PERIOD_PRESETS.map((preset) => {
-          const target = presetPeriod(preset.id, new Date());
-          const active = target.from === period.from && target.to === period.to;
-          return (
-            <Link key={preset.id} href={periodHref(target)} aria-current={active ? 'page' : undefined}
-              className={`rounded-full border px-3 py-1 text-sm ${active ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300 text-neutral-800'}`}>
-              {preset.label}
-            </Link>
-          );
-        })}
-        <form onSubmit={applyRange} className="flex flex-wrap items-end gap-2 text-sm text-neutral-700">
+      <details className="rounded-xl bg-white px-4">
+        <summary className="min-h-12 cursor-pointer py-3 text-sm font-semibold text-neutral-900">Lanjutan</summary>
+        <RowLink href="/seller/finance/income" icon={<Wallet size={20} />} title="Penghasilan pesanan" detail="Yang masih berjalan dan yang sudah selesai" />
+        <RowLink href="/seller/finance/payouts" icon={<Banknote size={20} />} title="Pencairan dana" detail="Catatan dana Midtrans yang masuk rekening" />
+        <RowLink href="/seller/payments" icon={<Landmark size={20} />} title="Rekonsiliasi pembayaran" detail="Catatan pembayaran yang perlu ditinjau" />
+      </details>
+      <details open={detailed} className="group">
+        <summary className="min-h-12 cursor-pointer rounded-xl bg-white px-4 py-3 text-sm font-semibold text-neutral-900">Rincian lengkap dan unduh data</summary>
+        <div className="mt-3 grid grid-cols-1 gap-3">
+      <p className="px-1 text-sm text-neutral-600">
+        {formatPeriod(period)} · tanggal WIB. Pesanan dihitung pada hari pembayarannya dikonfirmasi.
+      </p>
+      <form onSubmit={applyRange} className="flex flex-wrap items-end gap-2 text-sm text-neutral-700">
           <label className="grid gap-1">Dari
             <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setRangeError(''); }}
               className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-neutral-900" />
@@ -151,7 +154,6 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
           </label>
           <button type="submit" className="rounded-md border border-neutral-300 px-3 py-1.5 font-medium">Terapkan</button>
         </form>
-      </div>
       {rangeError && <p role="alert" className="text-sm text-red-700">{rangeError}</p>}
 
       {report.error ? (
@@ -176,7 +178,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
                 {summary.daily.map((row) => (
                   <tr key={row.day} className="border-b border-neutral-100">
                     <td className="p-2">
-                      <Link className="underline" href={periodHref({ from: row.day, to: row.day })}>{formatPeriod({ from: row.day, to: row.day })}</Link>
+                      <Link className="underline" href={`${periodHref({ from: row.day, to: row.day })}&rinci=1`}>{formatPeriod({ from: row.day, to: row.day })}</Link>
                     </td>
                     <td className="p-2 text-right tabular-nums">{row.orders.toLocaleString('id-ID')}</td>
                     <td className="p-2 text-right tabular-nums">{formatRupiah(row.total)}</td>
@@ -235,6 +237,8 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
           </button>
         )}
       </section>
+        </div>
+      </details>
     </section>
   );
 }
@@ -242,7 +246,7 @@ function FinanceContent({ period }: { period: FinancePeriod }) {
 function FinanceFromUrl() {
   const searchParams = useSearchParams();
   const period = parsePeriod(searchParams, new Date()) ?? presetPeriod('month', new Date());
-  return <FinanceContent key={`${period.from}:${period.to}`} period={period} />;
+  return <FinanceContent key={`${period.from}:${period.to}`} period={period} detailed={searchParams.has('rinci')} />;
 }
 
 export default function SellerFinancePage() {
