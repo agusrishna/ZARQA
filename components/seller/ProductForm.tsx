@@ -1,5 +1,7 @@
 'use client';
 
+import { cleanColorImages } from '@/lib/product/colorImages';
+import { colorsOf } from '@/lib/seller/productDraft';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Timestamp, collection, deleteField, doc, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore';
@@ -104,6 +106,7 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
         ...optional('attributes', filled ? attributes : null),
         ...optional('sizeGuide', draft.sizeGuide.trim()),
         ...optional('sizeChartUrl', draft.sizeChartUrl),
+        ...optional('colorImages', cleanColorImages(draft.colorImages, colorsOf(variants))),
         ...optional('compareAtPrice', draft.compareAtPrice),
         ...optional('minPerOrder', draft.minPerOrder > 1 ? draft.minPerOrder : null),
         ...optional('maxPerOrder', draft.maxPerOrder),
@@ -243,7 +246,7 @@ export function ProductForm({ initial, onDirty }: { initial?: Product & { base_h
       {step === 'kategori' && <CategoryScreen {...screen} />}
       {step === 'subkategori' && <SubcategoryScreen {...screen} />}
       {step === 'atribut' && <AttributesScreen {...screen} />}
-      {step === 'variasi' && <VariationsScreen {...screen} image={draft.images[0]} />}
+      {step === 'variasi' && <VariationsScreen {...screen} productId={productId} />}
       {step === 'ukuran' && <SizeChartScreen {...screen} productId={productId} />}
       {step === 'ongkir' && <ShippingScreen {...screen} />}
       {step === 'preorder' && <PreorderScreen {...screen} />}

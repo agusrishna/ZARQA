@@ -132,3 +132,10 @@ test('the image proxy fetches only Shopee images, without redirects, under the s
   const big = new Uint8Array(SHOPEE_IMAGE_MAX_BYTES + 1);
   await assert.rejects(fetchShopeeImage('https://cf.shopee.co.id/file/a', fake(big, { 'content-type': 'image/png' })), /terlalu besar/);
 });
+
+test('colour photos come from the variation images of media_info', () => {
+  const withPhotos = sheet('media_info', ['et_title_product_id', 'et_title_variation_1', 'et_title_option_1_for_variation_1', 'et_title_option_image_1_for_variation_1'],
+    [['11', 'Warna', 'Hitam', 'https://cf.shopee.co.id/file/warna-hitam']]);
+  const out = shopeeToCsv([sales, shipping, withPhotos]);
+  assert.ok(out.csv.includes('"https://cf.shopee.co.id/file/warna-hitam"'));
+});
