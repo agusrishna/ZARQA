@@ -22,6 +22,7 @@ from services.bundles import active_bundles, below_cost_with_voucher, bundle_lin
 from shared.transactions import transact
 from services.flash_sale import claim_patch, flash_price, promo_price, unit_price
 from services.stock_service import InsufficientStockError, find_variant, with_reserved_delta
+from services.warehouses import load_warehouses, origin_of, pick_warehouse, with_origin
 from services.voucher_scope import in_scope, scoped_base
 
 
@@ -98,8 +99,22 @@ def _resolve_voucher(transaction, voucher_code: str | None, subtotal: int,
     return voucher, discount
 
 
+def choose_origin(items):
+    """The extra warehouse these items ship from, or None for the main one."""
+    warehouses = load_warehouses(db)
+    if not warehouses:
+        return None
+    items = normalize(items)
+    refs = _product_refs(items)
+    products = {s.id: s.to_dict() for s in db.get_all(list(refs.values()), field_paths=['variants']) if s.exists}
+    lines = [(find_variant((products.get(i['productId']) or {}).get('variants', []), i['sku']), i['quantity']) for i in items]
+    if any(variant is None for variant, _ in lines):
+        return None
+    return origin_of(pick_warehouse(lines, warehouses))
+
+
 def validate_courier(courier: dict, destination_district_id: str, packages: list[dict],
-                     point: dict | None = None) -> dict:
+                     point: dict | None = None, origin: dict | None = None) -> dict:
     """Validates the client-selected courier against live Biteship rates.
 
     The client picks a courier from the list returned by calculate_shipping,
@@ -115,7 +130,7 @@ def validate_courier(courier: dict, destination_district_id: str, packages: list
     if not isinstance(courier_code, str) or not courier_code.strip():
         raise CheckoutError('Ekspedisi tidak valid')
 
-    settings = load_shipping_settings(db=db)
+    settings = with_origin(load_shipping_settings(db=db), origin)
     # Passed only when the owner saved settings, so the call stays the same otherwise.
     rates = biteship.get_rates(destination_district_id, packages, *([settings, point] if settings else []))
     matching = next(
@@ -272,7 +287,7 @@ def _buyer_units(transaction, uid, product_ids):
 
 def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
                               quoted_packages, voucher_code, order_ref, fingerprint, expected_total, points=None,
-                              shipping_voucher_code=None, cod=None):
+                              shipping_voucher_code=None, cod=None, origin=None):
     order_id = order_ref.id
     existing = order_ref.get(transaction=transaction)
     if existing.exists:
@@ -356,7 +371,8 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
         item_costs.append({'sku': variant['sku'], 'hpp_at_purchase': hpp})
 
         current_variants = staged_variant_updates.get(product_ref, variants)
-        staged_variant_updates[product_ref] = with_reserved_delta(current_variants, item['sku'], qty)
+        staged_variant_updates[product_ref] = with_reserved_delta(
+            current_variants, item['sku'], qty, (origin or {}).get('id'))
 
     # Voucher lookup also happens in the read phase (Firestore transactions
     # require all reads before any write) — discount is server-computed,
@@ -385,6 +401,11 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
 
     # Shipping fee is validated server-side against live Biteship rates —
     # the client-provided price is never used directly.
+    warehouses = load_warehouses(db) if origin else []
+    if origin:
+        lines = [(find_variant(product_data[i['productId']].get('variants', []), i['sku']), int(i['quantity'])) for i in items_input]
+        if (pick_warehouse(lines, warehouses) or {}).get('id') != origin['id']:
+            raise ShippingQuoteChangedError('Stok gudang berubah. Hitung ulang ongkir.')
     if packages != quoted_packages:
         raise ShippingQuoteChangedError('Produk berubah. Hitung ulang ongkir.')
     shipping_fee = courier['price']
@@ -450,6 +471,7 @@ def _run_checkout_transaction(transaction, uid, items_input, shipping, courier,
                if isinstance(courier.get('available_collection_method'), list) else {}),
             **({'auto_call_minutes': courier['auto_call_minutes']} if courier.get('auto_call_minutes') else {}),
             'status': 'pending',
+            **({'origin': origin} if origin else {}),
             'customer_name': shipping['customer_name'],
             'phone': shipping['phone'],
             'address': shipping['address'],
@@ -532,7 +554,9 @@ def run_checkout(
     with timing.measure('catalog_and_package'):
         packages = shipment_items(items)
     with timing.measure('courier_quote'):
-        validated = validate_courier(courier, destination_district_id, packages, clean_point(shipping['address']))
+        origin = choose_origin(items)
+        validated = validate_courier(courier, destination_district_id, packages, clean_point(shipping['address']),
+                                     *([origin] if origin else []))
     try:
         cod_rules = check_buyer(uid, validated) if cod else None
     except CodError as exc:
@@ -543,6 +567,7 @@ def run_checkout(
             # before telling someone to retry while units are still left.
             return transact(_run_checkout_transaction, uid, items, shipping, validated, packages,
                             voucher_code, ref, fingerprint, expected_total, points, shipping_voucher_code, cod_rules,
+                            *([origin] if origin else []),
                             attempts=8)
     except Aborted as exc:
         raise CheckoutError('Stok sedang diperbarui. Silakan coba lagi.') from exc

@@ -16,6 +16,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from services.flash_sale import release_patch
 from services.loyalty import stage_refund
 from services.stock_service import with_restock
+from services.warehouses import order_warehouse
 from services.webhook_ledger import confirm_cod_order
 from shared.firestore_client import db
 from shared.transactions import transact
@@ -100,7 +101,7 @@ def release_plan(transaction, order, restock):
         entry[2] += item['quantity']
         if restock:
             try:
-                entry[1] = {**entry[1], 'variants': with_restock(entry[1]['variants'], item['sku'], item['quantity'])}
+                entry[1] = {**entry[1], 'variants': with_restock(entry[1]['variants'], item['sku'], item['quantity'], order_warehouse(order))}
             except (KeyError, TypeError, ValueError):
                 raise CodError('Stok produk berubah, jadi pesanan belum bisa dibatalkan. Hubungi tim ZARQA.') from None
     vouchers = []

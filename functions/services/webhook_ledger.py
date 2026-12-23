@@ -8,6 +8,7 @@ from services.loyalty import stage_refund
 from shared.transactions import transact
 from services.flash_sale import release_patch
 from services.stock_service import find_variant, with_permanent_deduction, with_reserved_delta
+from services.warehouses import order_warehouse
 
 SETTLED_STATUSES = {'settlement', 'capture'}
 TERMINAL_FAILURE_STATUSES = {'expire', 'cancel', 'deny'}
@@ -91,8 +92,8 @@ def _apply(transaction, order_id, transaction_id, status, amount, scheduled, man
         variant = find_variant(variants, sku)
         if not variant or not 0 < qty <= variant['reserved'] <= variant['stock']:
             raise ValueError('Inconsistent reservation')
-        updated = (with_permanent_deduction(variants, sku, qty) if paid
-                   else with_reserved_delta(variants, sku, -qty))
+        updated = (with_permanent_deduction(variants, sku, qty, order_warehouse(order)) if paid
+                   else with_reserved_delta(variants, sku, -qty, order_warehouse(order)))
         changes[pid] = ref, updated, count + qty
 
     now = firestore.SERVER_TIMESTAMP

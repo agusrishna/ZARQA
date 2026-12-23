@@ -24,7 +24,7 @@ from services.attribution import record_order_attribution
 from services.visit_analytics import AnalyticsError, record_events
 from adapters import biteship, midtrans, vertex
 from services.checkout_timing import CheckoutTiming
-from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items
+from services.checkout_service import CheckoutError, ShippingQuoteChangedError, run_checkout, shipment_items, choose_origin
 from services.stock_service import InsufficientStockError
 from services.stats_service import apply_paid_order_stats
 from services.review_service import apply_review_created
@@ -61,6 +61,7 @@ from services.stock_count import StockCountError, record_stock_count
 from services.customer_summary import apply_customer_events
 from services.staff_notifications import deliver_staff_order_notices, purge_old_staff_notices
 from services.shipping_settings import load_shipping_settings, needs_point
+from services.warehouses import with_origin
 from services.payment_review import ReviewError, resolve_payment_review
 
 STAGING_RUNTIME_SERVICE_ACCOUNT = 'zarqa-staging-functions@zarqa-erp-system.iam.gserviceaccount.com'
@@ -102,11 +103,12 @@ def calculate_shipping(req: https_fn.CallableRequest) -> dict:
 
     try:
         packages = shipment_items(items)
+        origin = choose_origin(items)
     except CheckoutError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
 
     try:
-        settings = load_shipping_settings(db=db)
+        settings = with_origin(load_shipping_settings(db=db), origin)
         couriers = biteship.get_rates(destination_district_id, packages, *([settings, req.data.get('destination_point')] if settings else []))
     except biteship.BiteshipError as exc:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.FAILED_PRECONDITION, str(exc)) from exc

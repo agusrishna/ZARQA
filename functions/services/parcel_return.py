@@ -11,6 +11,7 @@ from services.return_inventory import _selected_items
 from services.returns_service import ReturnError
 from services.shipment_followup import RESHIPPABLE
 from services.stock_service import with_restock
+from services.warehouses import order_warehouse
 from shared.firestore_client import db
 from shared.payment_state import is_cod
 from shared.transactions import transact
@@ -65,7 +66,7 @@ def _apply(transaction, order_ref, record_ref, actor, action, selection, note):
             products[pid] = (reference, variants)
         reference, variants = products[pid]
         try:
-            products[pid] = (reference, with_restock(variants, item['sku'], item['quantity']))
+            products[pid] = (reference, with_restock(variants, item['sku'], item['quantity'], order_warehouse(order)))
         except ValueError:
             raise ParcelError('not_ready', 'SKU atau saldo stok berubah. Periksa katalog.') from None
 

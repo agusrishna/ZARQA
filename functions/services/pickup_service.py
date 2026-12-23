@@ -15,6 +15,7 @@ from shared.firestore_client import db
 from shared.payment_state import can_ship
 from shared.transactions import transact
 from services.shipping_settings import load_shipping_settings
+from services.warehouses import with_origin
 
 
 # A request may still be running at Biteship for a moment after our timeout.
@@ -55,6 +56,7 @@ def _claim(transaction, ref):
 
     try:
         settings = load_shipping_settings(db=db)
+        settings = with_origin(settings, shipping.get('origin'))
         payload = biteship.prepare_pickup(ref.id, order, *([settings] if settings else []))
     except biteship.BiteshipError:
         return None, 'invalid_pickup_data'
